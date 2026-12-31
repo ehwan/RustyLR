@@ -6,6 +6,34 @@ use rusty_lr_core::parser::nonterminal::NonTerminalType::{PlusLeft, PlusRight};
 use std::fmt::Write;
 
 impl Grammar {
+    /// Inspect the list folds selected after [building the grammar](Self::build_grammar).
+    /// This reads the same rules and packing decisions used to generate code.
+    /// It does not emit Rust or run user actions. A terminal fold is instead
+    /// encoded on its shift in the final automaton.
+    pub fn list_fold_plan(&self) -> crate::grammar::ListFoldPlan {
+        use rusty_lr_core::parser::table::FoldAction;
+        let tables = self.table_plan();
+        let mut rules = Vec::with_capacity(self.builder.rules.len());
+        for (lhs, nt) in self.nonterminals.iter().enumerate() {
+            for rule in &nt.rules {
+                let action = if rule.is_used {
+                    self.planned_list_fold(lhs, rule, rules.len())
+                } else {
+                    None
+                };
+                rules.push(action.unwrap_or(FoldAction::None));
+            }
+        }
+        crate::grammar::ListFoldPlan {
+            rules,
+            direct: !matches!(tables.packed, PackedTables::Disabled(_)),
+            has_conflicts: tables.has_conflicts,
+            has_merges: !self.merges.is_empty(),
+            default_location: !self.custom_location
+                && !crate::grammar::input::is_integer_range(&self.location_typename),
+        }
+    }
+
     /// Explain layout selection, packed tables and repetition optimizations
     /// after [building the grammar](Self::build_grammar), without emitting Rust.
     /// Byte estimates cover lookup arrays only. A list reduction's eligibility

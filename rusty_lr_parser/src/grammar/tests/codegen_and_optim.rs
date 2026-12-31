@@ -1568,6 +1568,16 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
                     g.planned_list_fold(nt, &g.nonterminals[nt].rules[local], id)
                 })
                 .collect();
+            let plan = g.list_fold_plan();
+            assert_eq!(plan.rules.len(), g.builder.rules.len());
+            assert_eq!(
+                plan.rules
+                    .iter()
+                    .copied()
+                    .filter(|f| f.rule().is_some())
+                    .collect::<Vec<_>>(),
+                folds
+            );
             assert_eq!(folds.len(), 2);
             assert!(folds.iter().any(|f| match f {
                 FoldAction::Init { .. } => valued,
@@ -1595,6 +1605,12 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
         ] {
             let g = build(body.clone());
             let code = g.emit_compiletime().to_string();
+            assert!(
+                g.list_fold_plan()
+                    .rules
+                    .iter()
+                    .all(|f| *f == FoldAction::None)
+            );
             assert!(!code.contains("fn planned_list_fold"), "{body}");
             assert!(!code.contains("const HAS_LIST_FOLDS"), "{body}");
         }

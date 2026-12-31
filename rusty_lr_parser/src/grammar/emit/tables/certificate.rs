@@ -1,27 +1,7 @@
 //! Export the inputs and outputs of table packing. All validation lives in Lean.
-use super::{Cell, Grammar, Rows};
+use super::{Cell, Rows};
 use rusty_lr_core::parser::table::BorrowedRows;
 use serde_json::{Value, json};
-
-impl Grammar {
-    pub(in crate::grammar::emit) fn table_source(&self) -> Value {
-        let states: Vec<_> = self
-            .states
-            .iter()
-            .map(crate::grammar::verification::row)
-            .collect();
-        let rules: Vec<_> = self
-            .builder
-            .rules
-            .iter()
-            .map(|r| (r.rule.lhs, r.rule.rhs.len()))
-            .collect();
-        json!({
-            "states": states, "rules": rules, "terminals": self.terminal_classes.len(),
-            "starts": self.start_rule_names.len(), "nonterms": self.nonterminals.len()
-        })
-    }
-}
 
 impl Rows<'_> {
     pub(super) fn snapshot(&self) -> Value {

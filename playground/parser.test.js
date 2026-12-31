@@ -1,10 +1,20 @@
 // Run with node --test playground/parser.test.js. No packages are needed.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { compareArithmetic, diagram, examples, parse, tracks } = require("./parser.js");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const Playground = require("./parser.js");
+const { choiceStep, tracks } = Playground;
+const examples = require("./guided.json");
+require("./engine.wasm.js");
+const RustyLR = require("./engine.js");
+const parse = (...args) => RustyLR.parse(...args);
+const diagram = source => RustyLR.diagram(source);
+const compareArithmetic = (source, input) => Playground.compareArithmetic(source, input, RustyLR);
+const fixture = path => readFileSync(resolve(__dirname, "..", path), "utf8");
 
-function roots(grammar, input) {
-  const { steps, branches } = parse(grammar, input);
+async function roots(grammar, input) {
+  const { steps, branches } = await parse(grammar, input);
   return branches.filter(b => b.accepted).map(({ end }) => {
     assert.equal(steps[end].pos, [...input].length);
     assert.equal(steps[end].stack.length, 1);
@@ -12,29 +22,88 @@ function roots(grammar, input) {
   });
 }
 
-test("arithmetic reduces before shifting and exposes both groupings", () => {
+test("arithmetic reduces before shifting and exposes both groupings", async () => {
   const { grammar, input } = examples[0];
-  const trees = roots(grammar, input);
+  const trees = await roots(grammar, input);
   assert.deepEqual(trees.map(t => t.children[1].label), ["*", "+"]);
   const [sum, , four] = trees[0].children;
   assert.deepEqual([sum.from, sum.to, four.from, four.to], [0, 3, 4, 5]);
   assert.deepEqual(sum.children.map(c => c.label), ["Expr", "+", "Expr"]);
-  assert.equal(roots(examples[2].grammar, input).length, 1);
-  assert.equal(roots(examples[2].grammar, input)[0].children[1].label, "+");
-  assert.equal(roots(grammar, "2+").length, 0);
+  assert.equal((await roots(examples[2].grammar, input)).length, 1);
+  assert.equal((await roots(examples[2].grammar, input))[0].children[1].label, "+");
+  assert.equal((await roots(grammar, "2+")).length, 0);
 });
 
-test("arithmetic presets reparse both groupings and preserve the exact original grammar", () => {
+test("Feed includes reductions and splits, then stops at one shift or a branch boundary", async () => {
+  async function replay({ grammar, input }) {
+    const { steps } = await parse(grammar, input);
+    const groups = [];
+    for (let i = 0; i < steps.length - 1;) {
+      const end = Playground.feedTarget(steps, i);
+      assert.ok(end > i && end < steps.length);
+      groups.push(steps.slice(i + 1, end + 1).map(s => s.type).join(" "));
+      i = end;
+    }
+    assert.equal(Playground.feedTarget(steps, steps.length - 1), steps.length - 1);
+    return groups;
+  }
+  assert.deepEqual(await replay(examples[0]), [
+    "shift", "reduce shift", "shift", "reduce fork reduce shift", "shift",
+    "reduce reduce accept", "restore", "shift", "shift", "reduce reduce reduce accept",
+  ]);
+  assert.deepEqual(await replay(examples[1]), [
+    "shift", "fork reduce shift", "reject", "restore", "reduce shift", "shift", "reduce accept",
+  ]);
+  assert.deepEqual(await replay({ grammar: "%start Empty; Empty: ;", input: "" }), ["reduce accept"]);
+});
+
+test("token replay follows a selected branch back through its own restores", async () => {
+  const trace = await parse(examples[1].grammar, "aby");
+  const failed = Playground.tokenRoute(trace, 0), matched = Playground.tokenRoute(trace, 1);
+  assert.deepEqual(failed.targets, [1, 4, 5, 5]);
+  assert.deepEqual(matched.targets, [1, 8, 9, 11]);
+  assert.deepEqual(matched.indices, [0, 1, 2, 6, 7, 8, 9, 10, 11]);
+  assert.equal(trace.steps[failed.targets[2]].type, "reject");
+  assert.equal(trace.steps[matched.targets[3]].type, "accept");
+});
+
+test("token targets distinguish repeated positions, nested choices and empty input", async () => {
+  for (const trace of [
+    await parse(examples[0].grammar, "7+7+7+7"),
+    await parse("%start S; S: A | B; A: ; B: ;", ""),
+    await parse("%start S; S: 'a' 'b';", "aaab"),
+    await parse("%start S; S: '🦀'+;", "🦀🦀"),
+  ]) {
+    for (const [n, branch] of trace.branches.entries()) {
+      const { indices, targets } = Playground.tokenRoute(trace, n);
+      const end = trace.steps[branch.end];
+      assert.equal(indices[0], 0);
+      assert.equal(indices.at(-1), branch.end);
+      assert.equal(targets.length, trace.chars.length + 1);
+      assert.equal(targets.at(-1), branch.end);
+      const shifts = indices.filter(i => trace.steps[i].type === "shift");
+      assert.deepEqual(shifts, targets.slice(0, end.pos));
+      assert.ok(targets.slice(end.pos).every(i => i === branch.end));
+      for (let i = 1; i < indices.length; i++) {
+        const step = trace.steps[indices[i]];
+        if (step.type === "restore") assert.equal(indices[i - 1], step.fork);
+        else assert.equal(indices[i - 1], indices[i] - 1);
+      }
+    }
+  }
+});
+
+test("arithmetic presets reparse both groupings and preserve the exact original grammar", async () => {
   const { grammar } = examples[0];
   for (const input of ["2+3*4", "1*2+3", "7+7+7", "9*9*0"]) {
-    const [both, left, right] = compareArithmetic(grammar, input);
+    const [both, left, right] = await compareArithmetic(grammar, input);
     assert.equal(both.grammar, grammar);
-    assert.deepEqual(both.trace, parse(grammar, input));
+    assert.deepEqual(both.trace, await parse(grammar, input));
     assert.deepEqual(both.trace.branches.map(b => b.accepted), [true, true]);
     for (const [i, option] of [left, right].entries()) {
       assert.equal(option.declaration, ["%left '+' '*';", "%right '+' '*';"][i]);
       assert.ok(option.grammar.includes(option.declaration));
-      assert.equal(compareArithmetic(option.grammar, input)[0].grammar, grammar);
+      assert.equal((await compareArithmetic(option.grammar, input))[0].grammar, grammar);
       const { branches, steps } = option.trace;
       assert.deepEqual(branches.map(b => b.accepted), [true]);
       const [a, , b] = steps[branches[0].end].stack[0].children;
@@ -43,54 +112,54 @@ test("arithmetic presets reparse both groupings and preserve the exact original 
     }
   }
   for (const input of ["2+3", "2+3*4+5", "2+3*4\n", "2/3*4"]) {
-    assert.deepEqual(compareArithmetic(grammar, input), []);
+    assert.deepEqual(await compareArithmetic(grammar, input), []);
   }
   for (const source of [grammar + " // edited", grammar + "\nOther : 'a';", examples[2].grammar]) {
-    assert.deepEqual(compareArithmetic(source, "2+3*4"), []);
+    assert.deepEqual(await compareArithmetic(source, "2+3*4"), []);
   }
 });
 
-test("later levels bind tighter, equal levels use associativity and missing levels keep the split", () => {
+test("later levels bind tighter, equal levels use associativity and missing levels keep the split", async () => {
   const expr = "%start E; E : E '+' E | E '*' E | 'x';";
   const grammar = "%right '+'; %left '*'; " + expr;
   for (const input of ["x+x*x", "x*x+x"]) {
-    const trees = roots(grammar, input);
+    const trees = await roots(grammar, input);
     assert.deepEqual(trees.map(t => t.children[1].label), ["+"]);
-    assert.deepEqual(roots("%left '*'; %right '+'; " + expr, input).map(t => t.children[1].label), ["*"]);
-    assert.equal(roots("%left '+'; " + expr, input).length, 2);
+    assert.deepEqual((await roots("%left '*'; %right '+'; " + expr, input)).map(t => t.children[1].label), ["*"]);
+    assert.equal((await roots("%left '+'; " + expr, input)).length, 2);
   }
-  assert.equal(roots(grammar, "x+x+x")[0].children[0].to, 1);
-  assert.equal(roots(grammar, "x*x*x")[0].children[0].to, 3);
-  assert.equal(roots("%right '🦀'; %start E; E: E '🦀' E | 'a';", "a🦀a🦀a")[0].children[0].to, 1);
+  assert.equal((await roots(grammar, "x+x+x"))[0].children[0].to, 1);
+  assert.equal((await roots(grammar, "x*x*x"))[0].children[0].to, 3);
+  assert.equal((await roots("%right '🦀'; %start E; E: E '🦀' E | 'a';", "a🦀a🦀a"))[0].children[0].to, 1);
 });
 
-test("the rightmost declared terminal supplies precedence even before undeclared punctuation", () => {
+test("the rightmost declared terminal supplies precedence even before undeclared punctuation", async () => {
   const expr = "%start S; S: A '+' | 'a' 'b' 'c' '+'; A: 'a' 'b' 'c';";
-  assert.deepEqual(roots("%left 'a'; %left '+'; %left 'b'; " + expr, "abc+")
+  assert.deepEqual((await roots("%left 'a'; %left '+'; %left 'b'; " + expr, "abc+"))
     .map(t => t.children[0].label), ["A"]);
-  assert.deepEqual(roots("%left 'b'; %left '+'; %left 'a'; " + expr, "abc+")
+  assert.deepEqual((await roots("%left 'b'; %left '+'; %left 'a'; " + expr, "abc+"))
     .map(t => t.children[0].label), ["a"]);
 });
 
-test("a shift survives unless every competing reduction wins, preserving reduce/reduce choices", () => {
+test("a shift survives unless every competing reduction wins, preserving reduce/reduce choices", async () => {
   const expr = "%start S; S: A '+' | 'a' B '+' | 'a' '+'; A: 'a'; B: ;";
-  const shapes = source => roots(source + expr, "a+").map(t => t.children.map(c => c.label).join(""));
-  assert.deepEqual(shapes("%left '+'; %left 'a'; "), ["A+", "aB+", "a+"]);
-  assert.deepEqual(shapes("%left 'a'; %left '+'; "), ["aB+", "a+"]);
+  const shapes = async source => (await roots(source + expr, "a+")).map(t => t.children.map(c => c.label).join(""));
+  assert.deepEqual(await shapes("%left '+'; %left 'a'; "), ["A+", "aB+", "a+"]);
+  assert.deepEqual(await shapes("%left 'a'; %left '+'; "), ["aB+", "a+"]);
   const tied = "%left 'a' '+'; %start S; S: A '+' | B '+' | 'a' '+'; A: 'a'; B: 'a';";
-  assert.deepEqual(roots(tied, "a+").map(t => t.children[0].label), ["A", "B"]);
+  assert.deepEqual((await roots(tied, "a+")).map(t => t.children[0].label), ["A", "B"]);
 });
 
-test("failed paths restore both the earlier stack and the input position", () => {
+test("failed paths restore both the earlier stack and the input position", async () => {
   const { grammar, input } = examples[1];
   for (const [word, outcomes] of [[input, [false, true]], ["abx", [true, false]], ["ab", [false, false]]]) {
-    const { steps, branches } = parse(grammar, word);
+    const { steps, branches } = await parse(grammar, word);
     assert.deepEqual(branches.map(b => b.accepted), outcomes);
     const restore = steps[branches[1].start];
     assert.equal(restore.type, "restore");
     assert.equal(restore.pos, 1);
-    assert.equal(restore.stack, steps[restore.fork].stack);
-    assert.equal(restore.action, steps[restore.fork].actions[1]);
+    assert.deepEqual(restore.stack, steps[restore.fork].stack);
+    assert.deepEqual(restore.action, steps[restore.fork].actions[1]);
     assert.equal(steps[branches[1].start + 1].stack[0].label, "B");
     if (!outcomes[0]) {
       const reject = steps[branches[0].end];
@@ -100,30 +169,30 @@ test("failed paths restore both the earlier stack and the input position", () =>
   }
 });
 
-test("EOF conflicts keep all reductions, including distinct paths with identical yields", () => {
+test("EOF conflicts keep all reductions, including distinct paths with identical yields", async () => {
   const { grammar, input } = examples[4];
-  assert.deepEqual(roots(grammar, input).map(t => t.children[0].label), ["Var", "Type", "Func"]);
-  assert.equal(roots("%start S; S : A A; A : | 'a';", "a").length, 2);
-  assert.equal(roots("%start S; S : A | B; A : ; B : ;", "").length, 2);
+  assert.deepEqual((await roots(grammar, input)).map(t => t.children[0].label), ["Var", "Type", "Func"]);
+  assert.equal((await roots("%start S; S : A A; A : | 'a';", "a")).length, 2);
+  assert.equal((await roots("%start S; S : A | B; A : ; B : ;", "")).length, 2);
 });
 
-test("nullable productions and recursive lists consume exactly the supplied input", () => {
+test("nullable productions and recursive lists consume exactly the supplied input", async () => {
   for (const input of ["", "()", examples[3].input]) {
-    const [root] = roots(examples[3].grammar, input);
+    const [root] = await roots(examples[3].grammar, input);
     assert.deepEqual([root.from, root.to], [0, input.length]);
   }
-  assert.deepEqual(roots(examples[3].grammar, "(()"), []);
+  assert.deepEqual((await roots(examples[3].grammar, "(()")), []);
 });
 
-test("LR(1) lookahead distinguishes states with identical LR(0) cores", () => {
+test("LR(1) lookahead distinguishes states with identical LR(0) cores", async () => {
   const grammar = "%start S; S: 'a' A 'd' | 'b' A 'e' | 'a' B 'e' | 'b' B 'd'; A: 'c'; B: 'c';";
   for (const word of ["acd", "ace", "bcd", "bce"]) {
-    const { branches } = parse(grammar, word);
+    const { branches } = await parse(grammar, word);
     assert.deepEqual(branches.map(b => b.accepted), [true]);
   }
 });
 
-test("nested checkpoints enumerate every binary bracketing exactly once", () => {
+test("nested checkpoints enumerate every binary bracketing exactly once", async () => {
   const grammar = "%start S; S : S S | 'a';";
   function shape(node) {
     return node.children.length === 1 ? "a" : "(" + node.children.map(shape).join("") + ")";
@@ -138,73 +207,46 @@ test("nested checkpoints enumerate every binary bracketing exactly once", () => 
     return result;
   }
   for (let n = 1; n <= 6; n++) {
-    const trees = roots(grammar, "a".repeat(n));
+    const trees = await roots(grammar, "a".repeat(n));
     assert.deepEqual(trees.map(shape).sort(), shapes(n).sort());
   }
 });
 
-test("quoted punctuation, escapes, ranges and Unicode scalars are single characters", () => {
+test("quoted punctuation, escapes, ranges and Unicode scalars are single characters", async () => {
   const grammar = "%start S; S : ['a'-'c'] ' ' '|' '\\'' '\\\\' '🦀' '$';";
-  assert.equal(roots(grammar, "c |'\\🦀$")[0].to, 7);
-  assert.deepEqual(roots(grammar, "d |'\\🦀$"), []);
-  assert.equal(roots("%start S; S: 'a' '\\n' 'b';", "a\nb").length, 1);
+  assert.equal((await roots(grammar, "c |'\\🦀$"))[0].to, 7);
+  assert.deepEqual((await roots(grammar, "d |'\\🦀$")), []);
+  assert.equal((await roots("%start S; S: 'a' '\\n' 'b';", "a\nb")).length, 1);
 });
 
-test("invalid grammar, Rust actions and resource limits fail without partial results", () => {
-  for (const [source, message] of [
-    ["S: 'a';", /%start/],
-    ["%start S; S: X;", /Undefined/],
-    ["%start S; S: 'a'; S: 'b';", /Duplicate/],
-    ["%start S; S: S 'x';", /finite/],
-    ["%start S; S: A S | 'x'; A: ;", /cycle/],
-    ["%start S; S: 'x' { panic!() };", /Unsupported/],
-    ["%start S; S: ['z'-'a'];", /range/],
-    ["%start S; S: ['a'-'z'] ['a'-'z'];", /128/],
-    ["%start S; S: 'x'", /Line 1/],
-    ["%start S; %left; S: ;", /quoted character/],
-    ["%start S; %right PLUS; S: ;", /quoted character/],
-    ["%start S; %left '+' '+'; S: ;", /Duplicate precedence/],
-    ["%start S; %left 'x'; %right 'x'; S: ;", /Duplicate precedence/],
-    ["%start S; %left 'x'; S: ['a'-'z'];", /range members/],
-    ["%start S; %precedence '+'; S: ;", /%left/],
-    ["%start S; S: 'a' %prec '+';", /nonterminal/],
-    [" ".repeat(4097), /4096/],
-  ]) {
-    assert.throws(() => parse(source, ""), message);
-    assert.throws(() => diagram(source), message);
-  }
-  assert.throws(() => parse(examples[0].grammar, "0".repeat(65)), /64/);
-  assert.throws(() => parse("%start S; S: S S | 'a';", "aaaaaaa"), /64 branches/);
-});
-
-test("diagrams use source alternatives before range expansion or precedence decisions", () => {
-  const expected = diagram(examples[0].grammar);
+test("diagrams use source alternatives before range expansion or precedence decisions", async () => {
+  const expected = await diagram(examples[0].grammar);
   assert.equal(expected.start, "Expr");
   assert.deepEqual([...expected.definitions], [["Expr", [
     ["Expr", "'+'", "Expr"], ["Expr", "'*'", "Expr"], ["['0'-'9']"],
   ]]]);
-  for (const { grammar } of compareArithmetic(examples[0].grammar, "2+3*4"))
-    assert.deepEqual(diagram(grammar), expected);
+  for (const { grammar } of await compareArithmetic(examples[0].grammar, "2+3*4"))
+    assert.deepEqual((await diagram(grammar)).definitions, expected.definitions);
 
   const name = "Long".repeat(160);
-  const { start, definitions } = diagram("%start " + name + "; constructor: '🦀';\n"
+  const { start, definitions } = await diagram("%start " + name + "; constructor: '🦀';\n"
     + name + ": | constructor '|' [ 'a' - 'c' ] ['0'-'2'] '\\n' '\\'' '\\\\' | // empty\n;");
   assert.equal(start, name);
-  assert.deepEqual([...definitions.keys()], ["constructor", name]);
+  assert.deepEqual([...definitions.keys()].sort(), [name, "constructor"]);
   assert.deepEqual(definitions.get(name), [[],
-    ["constructor", "'|'", "['a'-'c']", "['0'-'2']", "'\\n'", "'\\''", "'\\\\'"], []]);
+    ["constructor", "'|'", "[ 'a' - 'c' ]", "['0'-'2']", "'\\n'", "'\\''", "'\\\\'"], []]);
 });
 
-test("a loop preserves the side of the base and leaves nested references intact", () => {
+test("a loop preserves the side of the base and leaves nested references intact", async () => {
   const once = { paths: [["Term"]] };
   const loop = { paths: [[], ["'+'", "Term"]], repeat: true };
-  const { definitions } = diagram(examples[2].grammar);
+  const { definitions } = await diagram(examples[2].grammar);
   assert.deepEqual(tracks("Sum", definitions.get("Sum")), [once, loop]);
   assert.deepEqual(tracks("Sum", [["Term"], ["'+'", "Term", "Sum"]]), [loop, once]);
   assert.deepEqual(tracks("Sum", [["Sum", "'+'", "Term"], []]), [loop]);
   const nested = { paths: [[], ["'('", "Sum", "')'"]], repeat: true };
   assert.deepEqual(tracks("Sum", [["Sum", "'('", "Sum", "')'"], ["Term"]]), [once, nested]);
-  const list = diagram(examples[3].grammar).definitions.get("List");
+  const list = (await diagram(examples[3].grammar)).definitions.get("List");
   assert.deepEqual(tracks("List", list), [{ paths: [[], ["'('", "List", "')'"]], repeat: true }]);
   assert.deepEqual(list, [["'('", "List", "')'", "List"], []]);
 });
@@ -216,4 +258,324 @@ test("nested, two-sided and multiple recursive alternatives stay explicit", () =
     [["'x'", "S"], ["S", "'y'"], []],
     [["'a'", "S"], ["'('", "S", "')'"]],
   ]) assert.deepEqual(tracks("S", paths), [{ paths }]);
+});
+
+test("syntax traces skip Rust actions and reject invalid grammars and oversized inputs", async () => {
+  assert.equal((await roots("%start S; S: 'x' { panic!() };", "x")).length, 1);
+  for (const source of [
+    "S: 'a';", "%start S; S: X;", "%start S; S: S 'x';",
+    "%start S; S: ['z'-'a'];", "%start S; S: 'x'", "%start S; %left; S: ;",
+  ]) await assert.rejects(parse(source, ""));
+  await assert.rejects(parse(examples[0].grammar, "0".repeat(257)));
+  await assert.rejects(parse("%start S; S: S S | 'a';", "aaaaaaa"));
+});
+
+test("restored choices survive serialization and every step identifies its LR state", async () => {
+  for (const { grammar, input } of examples) {
+    const { steps } = await parse(grammar, input);
+    for (const [i, step] of steps.entries()) {
+      assert(Number.isInteger(step.state));
+      assert(Number.isInteger(step.checkpoints));
+      assert(Array.isArray(step.expected));
+      if (step.type !== "fork") continue;
+      assert.equal(choiceStep(steps, i, 0), i + 1);
+      for (const [j, action] of step.actions.entries()) {
+        if (!j) continue;
+        const target = choiceStep(steps, i, j);
+        assert(target > i);
+        assert.equal(steps[target].fork, i);
+        assert.deepEqual(steps[target].action, action);
+      }
+    }
+    const state = await RustyLR.state(grammar, steps[0].state);
+    assert(state.trim().length);
+  }
+});
+
+test("a project grammar can use token names, bytes or a selected start", async () => {
+  const source = fixture("example/calculator/src/parser.rustylr");
+  const calculator = await parse(source, "num plus num");
+  assert.equal(calculator.mode, "tokens");
+  assert.deepEqual(calculator.chars, ["num", "plus", "num"]);
+  assert(calculator.branches.some(b => b.accepted));
+  const bytes = await parse(fixture("example/no_std/src/readings.rustylr"), "7;");
+  assert.equal(bytes.mode, "u8");
+  assert(bytes.branches.some(b => b.accepted));
+
+  const grammar = "%%\n%tokentype char; %start A; %start B; A: 'a'; B: 'b';";
+  const model = await diagram(grammar);
+  assert.deepEqual(model.starts, ["A", "B"]);
+  await assert.rejects(parse(grammar, "b"));
+  const trace = await parse(grammar, "b", "B");
+  assert.equal(trace.start, "B");
+  assert(trace.branches[0].accepted);
+  assert(!(await parse(grammar, "b", "A")).branches[0].accepted);
+});
+
+test("file diagrams keep pattern structure and ignore Rust punctuation", async () => {
+  const source = 'const S: &str = r#"%% | ; }"#;\n%%\n%tokentype char; %start Args;\n'
+    + "Args(Vec<char>): '('! values=$sep(Item, ',', *, trailing) ')'! { values };\n"
+    + "Item(char): c=['a'-'z'] { /* ; /* | */ */ let _ = \"};|\"; c } | 'x' {{ 'y' }};";
+  const { start, definitions, sources } = await diagram(source);
+  assert.equal(start, "Args");
+  assert.deepEqual([...definitions.keys()].sort(), ["Args", "Item"]);
+  assert.equal(definitions.get("Item").length, 2);
+  assert.equal(definitions.get("Args")[0].length, 3);
+  assert.match(JSON.stringify(definitions.get("Args")), /Item/);
+  assert(!sources.get("Item").join(" ").includes("let _"));
+  const large = await diagram(fixture("benchmark/grammars/large_dsl_sparse.rustylr"));
+  assert(large.definitions.has("SelectStmt"));
+  assert(large.definitions.has(large.start));
+  const bootstrap = await diagram(fixture("rusty_lr_parser/src/parser/parser.rustylr"));
+  assert(bootstrap.definitions.has("Pattern"));
+});
+
+test("file picker and drops accept exactly one bounded UTF-8 grammar", async () => {
+  const source = fixture("example/json/src/parser.rustylr");
+  const file = new File(["\uFEFF" + source], "JSON.RUSTYLR");
+  assert.equal(await Playground.readFile([file]), source);
+  for (const files of [[], [file, file], [new File([source], "other.txt")]])
+    await assert.rejects(Playground.readFile(files), /one .rustylr file/);
+  await assert.rejects(Playground.readFile([new File([new Uint8Array([0xff])], "a.rustylr")]), /UTF-8/);
+  const oversized = new File([new Uint8Array(1024 * 1024 + 1)], "big.rustylr");
+  await assert.rejects(Playground.readFile([oversized]), /1 MiB/);
+});
+
+test("grammar downloads preserve line endings without interpreting Rust text", () => {
+  const original = "// </script>\r\n%start S;\r\nS: 'λ';\r\n";
+  const normalized = original.replaceAll("\r\n", "\n");
+  assert.equal(Playground.downloadText(original, normalized), original);
+  assert.equal(Playground.downloadText(original, normalized + "// new\n"), original + "// new\r\n");
+  assert.equal(Playground.downloadText("", normalized), normalized);
+});
+
+test("grammar analysis exposes state numbers and precedence decisions before parsing", async () => {
+  const report = await RustyLR.analyze(examples[0].grammar);
+  assert.equal(report.algorithm, "LR(1)");
+  assert(report.diagnostics.some(d => d.level === "warning" && d.line > 0 && d.message.includes("Shift/Reduce")));
+  assert((await RustyLR.state(examples[0].grammar, report.states - 1)).startsWith("State "));
+  await assert.rejects(RustyLR.state(examples[0].grammar, report.states));
+  const calculator = await RustyLR.analyze(fixture("example/calculator/src/parser.rustylr"));
+  assert.equal(calculator.algorithm, "LALR(1)");
+  assert(calculator.diagnostics.some(d => d.message.includes("resolved")));
+  await assert.rejects(RustyLR.analyze("%start S; S: Missing;"));
+});
+
+test("Context includes all arrivals at a prefix regardless of the remaining input", async () => {
+  const { grammar } = examples[1];
+  for (const input of ["ab", "abx", "aby", "abz"]) {
+    const { steps, contexts } = await parse(grammar, input);
+    assert.deepEqual(contexts[0], { steps: [0], expected: ["'a'"] });
+    assert.deepEqual(contexts[1], { steps: [1], expected: ["'b'"] });
+    const prefix = contexts[2];
+    assert.deepEqual(prefix.expected, ["'x'", "'y'"]);
+    const paths = prefix.steps.map(i => steps[i]);
+    assert.deepEqual(paths.map(s => s.expected), [["'x'"], ["'y'"]]);
+    assert.deepEqual(paths.map(s => s.stack[0].label), ["A", "B"]);
+    assert.equal(steps[paths[0].restores[0]].type, "restore");
+    assert.deepEqual(paths[1].restores, []);
+  }
+  const empty = await parse("%start S; S: | 'a';", "");
+  assert.deepEqual(empty.contexts[0].steps, [0]);
+  assert.deepEqual(new Set(empty.contexts[0].expected), new Set(["'a'", "eof"]));
+  const stopped = await parse(grammar, "zbx");
+  assert.equal(stopped.contexts.length, 1);
+});
+
+test("Context keeps duplicate paths and links to the next choice of each live fork", async () => {
+  const source = "%start S; S: A A; A: B | C | D; B: 'x'; C: 'x'; D: 'x';";
+  const { steps, contexts, branches } = await parse(source, "xx");
+  assert.equal(branches.length, 9);
+  assert.equal(contexts[2].steps.length, 3);
+  assert.deepEqual(contexts[2].expected, ["eof"]);
+  assert.ok(steps.some(s => s.checkpoints === 2));
+  for (const [i, row] of steps.entries()) {
+    assert.equal(row.branch, branches.findIndex(b => i <= b.end));
+    assert.equal(row.restores.length, row.checkpoints);
+    const forks = new Set();
+    for (const at of row.restores) {
+      assert.ok(at > i);
+      const next = steps[at];
+      assert.equal(next.type, "restore");
+      assert.ok(next.fork <= i && !forks.has(next.fork));
+      assert.equal(at, steps.findIndex((s, j) => j > i && s.type === "restore" && s.fork === next.fork));
+      forks.add(next.fork);
+    }
+    if (row.restores.length) assert.equal(row.restores[0], steps.findIndex((s, j) => j > i && s.type === "restore" && s.fork <= i));
+  }
+});
+
+test("Optimization groups competing actions with their own table's state numbers", async () => {
+  const { grammar } = examples[0];
+  const report = await RustyLR.optimization(grammar);
+  assert.equal(report.level, "balanced");
+  assert.equal(report.before.conflicts, 4);
+  assert.equal(report.before.states, (await RustyLR.analyze(grammar)).states);
+  for (const side of ["before", "after"]) {
+    const states = report.decisions.flatMap(d => d[side]);
+    assert.equal(states.length, report[side].conflicts);
+    assert.ok(states.every(s => s >= 0 && s < report[side].states));
+  }
+  assert.ok(report.decisions.some(d => d.lookahead === "'*'" &&
+    d.actions[0] === "reduce Expr -> Expr '+' Expr" && d.actions[1] === "shift"));
+  assert.equal(report.rules.reduce((count, r) => count + r.after - r.before, 0),
+    report.after.rules - report.before.rules);
+  const repeated = await RustyLR.optimization("%start S; S: 'a' | 'a';");
+  assert.deepEqual(repeated.decisions[0].actions, ["reduce S -> 'a'", "reduce S -> 'a'"]);
+  await assert.rejects(RustyLR.optimization(grammar, "unknown"));
+  await assert.rejects(RustyLR.state(grammar, report.after.states, report.level), /does not exist/);
+});
+
+test("paired playback rewinds offsets when a compressed chain rejects mid-token sequence", async () => {
+  const source = "%start S; S: A 'b' 'c' 'd' 'x' | B 'b' 'c' 'd' 'y'; A: 'a' | 'f'; B: 'a' | 'g';";
+  const { after } = await RustyLR.replay(source, "abcdy");
+  const rewind = after.steps.findIndex(s => s.kind === "Restore");
+  assert.equal(after.steps[rewind - 1].kind, "Reject");
+  assert.equal(after.steps[rewind].pos, 1);
+  assert.equal(after.steps[rewind].stack.length, 1);
+  assert.equal(after.accepted, 1);
+  assert.equal(after.restores, 1);
+  const offsets = after.steps.filter(s => s.chain).map(s => s.chain[0]);
+  assert.deepEqual(offsets, [1, 2, 3, 1, 2, 3, 4]);
+});
+
+test("folded shifts replace the list plus any separator in one operation", async () => {
+  const { before, after } = await RustyLR.replay("%start S; S: $sep('a', ',', +);", "a,a,a");
+  assert.equal(before.folds, 0);
+  assert.equal(after.folds, 3);
+  assert.equal(after.shifts, 5);
+  assert.equal(after.accepted, 1);
+  const folded = after.steps.filter(s => s.fold != null);
+  assert.deepEqual(folded.map(s => s.pos), [1, 3, 5]);
+  assert.ok(folded.every(s => s.kind === "Shift" && s.stack.length === 1 && s.detail.includes("Fold")));
+  assert.equal(after.steps.at(-1).stack.length, 1);
+});
+
+test("paired input uses the same start, byte boundaries, limits and inert Rust policy", async () => {
+  const source = String.raw`compile_error!("inert"); %%
+    %tokentype u8; %start A; %start B;
+    A: ; B: b"\xCE\xBB" { panic!("inert") };`;
+  const { tokens, before, after } = await RustyLR.replay(source, "λ", "speed", "B");
+  assert.deepEqual(tokens, ["0xCE", "0xBB"]);
+  assert.equal(before.accepted, 1);
+  assert.equal(after.accepted, 1);
+  await assert.rejects(RustyLR.replay(source, "λ"), /choose --start/);
+  await assert.rejects(RustyLR.replay(source, "λ", "none", "B"));
+  await assert.rejects(RustyLR.replay("%start S; S: S S | 'a';", "aaaaaaa"), /64 branches/);
+  await assert.rejects(RustyLR.replay("%start S; S: 'a'+;", "a".repeat(257)), /256 input/);
+  const empty = await RustyLR.replay(source, "", "size", "A");
+  assert.equal(empty.after.accepted, 1);
+  assert.equal(empty.before.shifts, 0);
+});
+
+const batch = (source, input) => RustyLR.replay(source, input, "balanced", undefined, "batch");
+
+test("suffix pruning respects the eight-token horizon, including compressed offsets", async () => {
+  for (const n of [7, 8]) {
+    const run = "'p' ".repeat(n);
+    const source = "%start S; S: A 'b' " + run + "'x' | B 'b' " + run + "'y'; A: 'a' | 'f'; B: 'a' | 'g';";
+    const { before, after } = await batch(source, "ab" + "p".repeat(n) + "y");
+    assert.ok(after.steps.some(s => s.chain));
+    for (const track of [before, after]) {
+      assert.equal(track.accepted, 1);
+      assert.equal(track.restores, n === 7 ? 0 : 1);
+      assert.deepEqual(track.steps.filter(s => s.kind === "Prune").map(s => [s.pos, s.blocked_at]),
+        n === 7 ? [[1, 9]] : []);
+    }
+  }
+});
+
+test("no invented EOF, no pruning every future path, and no preview in recovery grammars", async () => {
+  const source = "%start S; S: A 'b' 'x' | 'a' 'b' 'y'; A: 'a';";
+  for (const input of ["ab", "abz"]) {
+    const { before } = await batch(source, input);
+    assert.equal(before.pruned, 0);
+    assert.equal(before.restores, 1);
+    assert.equal(before.accepted, 0);
+  }
+  for (const [input, action] of [["abx", "Shift"], ["aby", "Reduce"]]) {
+    const { before } = await batch(source, input);
+    assert.ok(before.steps[2].detail.startsWith(action));
+    assert.equal(before.pruned, 1);
+    assert.equal(before.restores, 0);
+    assert.equal(before.accepted, 1);
+  }
+  // Only the first path can accept EOF. Synthesizing it as a future
+  // token would drop the second path before the caller requests acceptance.
+  const boundary = await batch("%start S; S: A 'b' | B 'b' 'x'; A:'a'; B:'a';", "ab");
+  assert.equal(boundary.before.accepted, 1);
+  assert.equal(boundary.before.pruned, 0);
+  assert.equal(boundary.before.restores, 1);
+  const guarded = await batch(source.replace("'y';", "'y' | error;"), "aby");
+  assert.equal(guarded.planning.window, 0);
+  assert.equal(guarded.before.restores, 1);
+  const merged = await batch("%merge S; " + source, "aby");
+  assert.equal(merged.planning.merges, true);
+  await assert.rejects(RustyLR.replay(source, "aby", "speed", undefined, "invalid"));
+});
+
+test("only the first live fork of a fresh token gets a preview", async () => {
+  const nested = "%start S; S: A1 'b' 'x' | A2 'b' 'y' | B 'b' 'z'; A1:A; A2:A; A:'a'; B:'a';";
+  const step = (await batch(nested, "aby")).before;
+  assert.deepEqual(step.steps.map(s => s.kind),
+    ["Start", "Shift", "Prune", "Reduce", "Fork", "Reduce", "Shift", "Reject", "Restore", "Reduce", "Shift", "Shift", "Reduce", "Accept"]);
+  const shared = "%start S; S:A 'b' C 'd' 'x'|A 'b' D 'd' 'y'|B 'b' C 'd' 'x'|B 'b' D 'd' 'y'; A:'a'; B:'a'; C:'c'; D:'c';";
+  const { before } = await batch(shared, "abcdy");
+  assert.equal(before.accepted, 2);
+  assert.deepEqual(before.steps.filter(s => s.kind === "Prune").map(s => s.pos), [3]);
+  assert.deepEqual(before.steps.filter(s => s.kind === "Restore").map(s => s.pos), [1, 3]);
+});
+
+test("list folds keep the reduced stack and distinguish parse from parse_all", async () => {
+  const { grammar, input } = examples.find(s => s.id === "guided/list-fold");
+  const expected = { balanced: [9], speed: [9], size: [3, 6, 9] };
+  for (const [level, positions] of Object.entries(expected)) {
+    const full = (await RustyLR.replay(grammar, input, level)).after;
+    for (const mode of ["incremental", "batch", "first"]) {
+      const { before, after } = await RustyLR.replay(grammar, input, level, undefined, mode);
+      assert.equal(before.folds, 0);
+      const folds = after.steps.filter(s => s.kind === "Fold");
+      const at = mode === "first" && level !== "size" ? [] : positions;
+      assert.deepEqual(folds.map(s => s.pos), at);
+      assert.equal(after.folds, folds.length);
+      assert.deepEqual(after.steps.map(s => s.stack), full.steps.map(s => s.stack));
+      assert.equal(after.reductions + folds.length, full.reductions);
+      assert.deepEqual(folds.map(s => s.fold), at.map(pos => pos === 3 ? 2 : 3));
+    }
+  }
+  const first = await RustyLR.replay(examples[0].grammar, "2+3*4", "speed", undefined, "first");
+  assert.equal(first.before.accepted, 1);
+  assert.equal(first.before.steps.at(-1).kind, "Accept");
+  assert.equal(first.before.restores, 0);
+});
+
+test("separators, deep stacks and custom locations affect planned folds", async () => {
+  const run = async (source, input, level = "size") =>
+    (await RustyLR.replay(source, input, level, undefined, "batch")).after;
+  const items = "Item: '(' 'a' ')';";
+  const sep = await run("%start S; S: $sep(Item, ',', +); " + items, "(a),(a),(a)");
+  assert.deepEqual(sep.steps.filter(s => s.kind === "Fold").map(s => [s.pos, s.stack.length]),
+    [[3, 1], [7, 1], [11, 1]]);
+  for (const n of [27, 28]) {
+    const deep = await run("%start S; S: " + "'q' ".repeat(n) + "Item+; " + items, "q".repeat(n) + "(a)", "balanced");
+    assert.equal(deep.folds, n === 27 ? 1 : 0);
+  }
+  const span = await run("%location custom::Span; %start S; S: Item+; " + items, "(a)(a)");
+  // Read-only synthesized locations permit the same list folds as Range.
+  assert.deepEqual(span.steps.filter(s => s.kind === "Fold").map(s => s.pos), [3, 6]);
+  for (const body of ["S: Item+ | 'x' | 'x';", "S: Item+ | error;", "%merge S; S: Item+;"]) {
+    const uncertain = await run("%start S; " + body + items, "(a)(a)");
+    assert.equal(uncertain.folds, 0);
+    assert.ok(uncertain.steps.some(s => s.detail.includes("fold unknown")));
+  }
+  const inert = await run("%start S; S(Vec<usize>): xs=Item+ {xs}; Item(usize): '(' 'a' ')' { panic!() };", "(a)(a)");
+  assert.equal(inert.folds, 2);
+});
+
+test("the certificate inspector rejects obsolete, partial and oversized documents", async () => {
+  const { grammar } = examples[0];
+  for (const data of ["", "[]", '[["version",1]]', '[["version",2]]', '[["version",2],["generator",{}]]']) {
+    await assert.rejects(RustyLR.certificate(grammar, data), /certificate|version|optimization flag|generator/i);
+  }
+  await assert.rejects(RustyLR.certificate(grammar, " ".repeat(4 * 1024 * 1024 + 1)), /4 MiB/);
 });

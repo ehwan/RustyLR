@@ -37,6 +37,9 @@ MSRV = "1.101"
 MSRV_CARGO = ["cargo", f"+{MSRV}.0"]
 COMPARISON_MANIFESTS = ("benchmark/bison/Cargo.toml", "benchmark/lalrpop/Cargo.toml")
 REAL_MANIFEST = "benchmark/real/Cargo.toml"
+# The WASM adapter is not released. Only its local dependencies change versions.
+WASM_MANIFEST = "playground/wasm/Cargo.toml"
+LOCKED_MANIFESTS = (*COMPARISON_MANIFESTS, WASM_MANIFEST)
 
 # The publishing order of packages based on internal dependencies
 PUBLISH_ORDER = [
@@ -346,7 +349,7 @@ def run_bump(root_dir):
         )
                 
     # Refresh local versions in each independent lockfile without building parsers.
-    for manifest in COMPARISON_MANIFESTS:
+    for manifest in LOCKED_MANIFESTS:
         subprocess.run(
             MSRV_CARGO + ["tree", "--manifest-path", manifest, "--depth", "0"],
             cwd=root_dir, check=True,
@@ -486,8 +489,8 @@ def run_msrv(root_dir):
     def cargo(*args):
         subprocess.run([*MSRV_CARGO, *args], cwd=root_dir, check=True)
 
-    # Check both lockfiles without requiring Bison on release machines.
-    for manifest in COMPARISON_MANIFESTS:
+    # Check lockfiles without requiring Bison or a WASM target on release machines.
+    for manifest in LOCKED_MANIFESTS:
         cargo("tree", "--locked", "--manifest-path", manifest, "--depth", "0")
     # Isolate optional features before workspace feature unification can hide errors.
     cargo("test", "-p", "rusty_lr", "--features", "derive")
@@ -656,7 +659,7 @@ def main():
     parser.add_argument(
         "command",
         choices=["msrv", "bump", "publish", "all"],
-        help="'msrv' tests the minimum Rust version, 'bump' updates versions and benchmark lockfiles, "
+        help="'msrv' tests the minimum Rust version, 'bump' updates versions and independent lockfiles, "
              "'publish' checks MSRV and publishes, and 'all' runs bump, bootstrap and publish."
     )
     

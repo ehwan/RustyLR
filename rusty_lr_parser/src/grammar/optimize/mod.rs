@@ -32,7 +32,7 @@ use super::verification::StatePass;
 use crate::nonterminal_info::Rule;
 
 mod data_liveness;
-#[cfg(feature = "verification")]
+#[cfg(feature = "certificate-data")]
 pub(super) mod evidence;
 mod pattern_fold;
 mod pruning;
@@ -224,7 +224,7 @@ impl Grammar {
                 "early",
                 serde_json::json!({
                     "raw": raw,
-                    "bypassed": states.iter().map(super::verification::row).collect::<Vec<_>>(),
+                    "bypassed": states.iter().map(super::certificate::row).collect::<Vec<_>>(),
                 }),
             );
         }

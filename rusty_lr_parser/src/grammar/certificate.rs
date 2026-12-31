@@ -1,0 +1,115 @@
+//! Serialization shared by the generator and the source-only inspector.
+//! This module can also run without the native checker or generation hooks.
+
+use super::{Grammar, TerminalClass, optimize::evidence::snapshot};
+use rusty_lr_core::TerminalSymbol;
+use rusty_lr_core::parser::{state::IntermediateState, table::FoldAction};
+use serde_json::{Value, json};
+
+type Row = IntermediateState<TerminalSymbol<TerminalClass>, usize>;
+
+pub(super) fn requirements(g: &Grammar) -> Value {
+    let starts = g
+        .start_rule_names
+        .iter()
+        .map(|name| g.nonterminals_index[name.value()])
+        .collect::<Vec<_>>();
+    let local = g
+        .nonterminals
+        .iter()
+        .map(|nt| g.merges.get(nt.name.value()).is_some_and(|m| m.local_only))
+        .collect::<Vec<_>>();
+    let terminals = g
+        .terminal_classes
+        .iter()
+        .map(|t| t.data_used)
+        .collect::<Vec<_>>();
+    json!({
+        "tokenType": g.token_typename.to_string(),
+        "tokenBoxed": g.is_tokentype_boxed,
+        "starts": starts,
+        "ir": snapshot(g),
+        "localMerge": local,
+        "terminals": terminals,
+    })
+}
+
+// Preserve symbolic terminals until the checker assigns discriminants.
+pub(super) fn term(t: TerminalSymbol<usize>) -> [usize; 2] {
+    match t {
+        TerminalSymbol::Terminal(i) => [0, i],
+        TerminalSymbol::Error => [1, 0],
+        TerminalSymbol::Eof => [2, 0],
+        TerminalSymbol::VirtualStart(i) => [3, i as usize],
+    }
+}
+
+fn fold(f: FoldAction) -> [u16; 3] {
+    match f {
+        FoldAction::None => [0, 0, 0],
+        FoldAction::Init { rule } => [1, rule, 0],
+        FoldAction::AppendLoop { rule, pop_extra } => [2, rule, pop_extra.into()],
+        FoldAction::AppendEmptyLoop { rule, pop_extra } => [3, rule, pop_extra.into()],
+        FoldAction::InitEmpty { rule } => [4, rule, 0],
+    }
+}
+
+pub(super) fn row(state: &Row) -> Value {
+    let mut shifts = Vec::new();
+    for &(t, d) in &state.shift_goto_map_term {
+        shifts.push(json!({
+            "term": term(t), "dst": d.state, "push": d.push, "fold": fold(d.fold)
+        }));
+    }
+    let mut gotos = Vec::new();
+    for &(nt, d) in &state.shift_goto_map_nonterm {
+        gotos.push(json!({
+            "nt": nt, "dst": d.state, "push": d.push, "fold": fold(d.fold)
+        }));
+    }
+    let mut reductions = Vec::new();
+    for (t, rules) in &state.reduce_map {
+        reductions.push(json!({
+            "term": term(*t), "rules": rules, "first": state.shift_first_terms.contains(t)
+        }));
+    }
+    let chain = state.chain.as_ref().map(|c| {
+        let steps: Vec<_> = c.steps.iter().map(|&(t, push)| (term(t), push)).collect();
+        json!({"dst": c.target, "steps": steps})
+    });
+    json!({
+        "preferences": state.shift_first_terms.iter().copied().map(term).collect::<Vec<_>>(),
+        "shifts": shifts, "gotos": gotos, "reductions": reductions, "chain": chain
+    })
+}
+
+impl Grammar {
+    /// The final grammar snapshot in a version 2 generator certificate.
+    /// Call after [building the grammar](Self::build_grammar). Includes action
+    /// text, types and production usage. Does not run or replace Lean checks.
+    pub fn certificate_header(&self) -> Value {
+        let used: Vec<_> = self
+            .nonterminals
+            .iter()
+            .flat_map(|n| n.rules.iter().map(|p| p.is_used))
+            .collect();
+        json!({"optimized": self.optimize, "final": requirements(self), "used": used})
+    }
+
+    /// Input to table encoding in a version 2 generator certificate.
+    /// Includes the final symbolic rows and rule arities. This is a snapshot
+    /// before encoding, with no claims about packed bytes or parser execution.
+    pub fn certificate_table_source(&self) -> Value {
+        let states: Vec<_> = self.states.iter().map(row).collect();
+        let rules: Vec<_> = self
+            .builder
+            .rules
+            .iter()
+            .map(|r| (r.rule.lhs, r.rule.rhs.len()))
+            .collect();
+        json!({
+            "states": states, "rules": rules, "terminals": self.terminal_classes.len(),
+            "starts": self.start_rule_names.len(), "nonterms": self.nonterminals.len()
+        })
+    }
+}

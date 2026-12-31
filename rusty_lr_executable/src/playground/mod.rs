@@ -1,0 +1,310 @@
+//! One syntax-only Playground for the native CLI and the browser. This module
+//! accepts text, never opens files and never generates or invokes Rust code.
+
+pub mod certificate;
+mod diagram;
+mod optimization;
+pub mod replay;
+pub mod state;
+mod timeline;
+
+use proc_macro2::{Spacing, TokenStream, TokenTree};
+use rusty_lr_parser::grammar::{Grammar, StateDetails};
+use rusty_lr_parser::{GrammarArgs, Location, Optimization, SpanManager};
+#[cfg(target_arch = "wasm32")]
+use serde::Deserialize;
+use serde::Serialize;
+
+pub use diagram::Diagram;
+#[cfg(not(target_arch = "wasm32"))]
+pub use optimization::Comparison;
+#[cfg(not(target_arch = "wasm32"))]
+pub use timeline::{Action, Event, Trace};
+
+fn diagnostic(spans: &SpanManager, at: Location, message: &str) -> String {
+    let line = spans.get_span_in_location(&at).start().line;
+    format!("Line {line} · {message}")
+}
+
+pub const SAMPLES: &str = include_str!("samples.json");
+
+pub const MAX_SOURCE: usize = 1024 * 1024;
+
+// The grammar lexer recursively visits token groups. Bound its nesting
+// before entering the lexer, including groups inside inert Rust actions.
+fn check_groups(stream: TokenStream, depth: usize) -> Result<(), String> {
+    if depth > 64 {
+        return Err("Grammar nested more than 64 groups deep.".into());
+    }
+    for token in stream {
+        if let TokenTree::Group(group) = token {
+            check_groups(group.stream(), depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+fn arguments(source: &str) -> Result<GrammarArgs, String> {
+    if source.len() > MAX_SOURCE {
+        return Err("Keep the grammar within 1 MiB.".into());
+    }
+    let tokens = source
+        .parse::<TokenStream>()
+        .map_err(|e| format!("Line {} · {e}", e.span().start().line))?;
+    // Find the top-level separator in Rust token trees. Strings, comments
+    // and macro bodies in the prelude can contain their own percent signs.
+    let mut iter = tokens.clone().into_iter().peekable();
+    let mut file = false;
+    while let Some(token) = iter.next() {
+        if let TokenTree::Punct(p) = token
+            && p.as_char() == '%'
+            && p.spacing() == Spacing::Joint
+            && let Some(TokenTree::Punct(q)) = iter.peek()
+            && q.as_char() == '%'
+            && q.spacing() == Spacing::Alone
+        {
+            iter.next();
+            file = true;
+            break;
+        }
+    }
+    let body = if file { iter.collect() } else { tokens };
+    check_groups(body.clone(), 0)?;
+    let mut args = Grammar::parse_args(body)
+        .map_err(|(e, sm)| diagnostic(&sm, e.location(), &e.short_message()))?;
+    if let Some(e) = args.error_recovered.first() {
+        return Err(diagnostic(&args.span_manager, e.location, &e.message));
+    }
+    // Keep the Playground's shorthand for character grammar fragments.
+    if !file && args.token_typename.is_empty() && args.terminals.is_empty() {
+        args.token_typename
+            .push((Location::CallSite, "char".parse().unwrap()));
+    }
+    Grammar::arg_check_error(&args).map_err(|e| {
+        diagnostic(
+            &args.span_manager,
+            e.locations().first().copied().unwrap_or_default(),
+            &e.short_message(),
+        )
+    })?;
+    Ok(args)
+}
+
+#[derive(Serialize)]
+pub struct Analysis {
+    pub algorithm: &'static str,
+    pub states: usize,
+    pub diagnostics: Vec<Report>,
+}
+
+#[derive(Serialize)]
+pub struct Report {
+    pub level: &'static str,
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+pub struct Project {
+    grammar: Grammar,
+    starts: Vec<String>,
+}
+
+impl Project {
+    fn resolve(args: GrammarArgs) -> Result<Self, String> {
+        let starts = args
+            .start_rule_name
+            .iter()
+            .map(|s| s.value().clone())
+            .collect();
+        let spans = args.span_manager.clone();
+        let grammar =
+            Grammar::from_grammar_args_with_diagnostics(args).map_err(|(error, report)| {
+                let message =
+                    report.map_or_else(|| error.short_message(), |r| r.format_plain(false));
+                diagnostic(
+                    &spans,
+                    error.locations().first().copied().unwrap_or_default(),
+                    &message,
+                )
+            })?;
+        Ok(Self { grammar, starts })
+    }
+
+    pub fn build(source: &str) -> Result<Self, String> {
+        Self::build_table(arguments(source)?, Optimization::None)
+    }
+
+    // Table comparisons, certificate inspection and replay can use a compressed table.
+    // The main tree and Context queries need individual productions.
+    fn build_table(mut args: GrammarArgs, level: Optimization) -> Result<Self, String> {
+        args.optimization = level;
+        let mut project = Self::resolve(args)?;
+        let grammar = &mut project.grammar;
+        // Match the build script's pass limit. At None only mandatory
+        // normalization, cycle checks and precedence still apply.
+        grammar.optimize(25);
+        grammar.builder = grammar.create_builder().map_err(|e| {
+            diagnostic(
+                &grammar.span_manager,
+                e.locations().first().copied().unwrap_or_default(),
+                &e.short_message(),
+            )
+        })?;
+        grammar.build_grammar();
+        if let Some(error) = grammar.render_conflict_errors().first() {
+            return Err(error.format_plain(false));
+        }
+        Ok(project)
+    }
+
+    fn mode(&self) -> &'static str {
+        if self.grammar.is_char {
+            "char"
+        } else if self.grammar.is_u8 {
+            "u8"
+        } else {
+            "tokens"
+        }
+    }
+
+    // Use the same renderers and suppression policy as the native grammar
+    // checker. This report describes the table, independent of any input.
+    pub fn analysis(&self) -> Analysis {
+        use rusty_lr_parser::grammar::{DiagnosticLevel, RenderedDiagnostic};
+        let g = &self.grammar;
+        let report = |d: RenderedDiagnostic| Report {
+            level: match d.level {
+                DiagnosticLevel::Error => "error",
+                DiagnosticLevel::Warning => "warning",
+                DiagnosticLevel::Note => "note",
+                DiagnosticLevel::Help => "help",
+            },
+            line: d
+                .labels
+                .iter()
+                .find(|label| label.is_primary && label.location != Location::CallSite)
+                .map(|label| {
+                    g.span_manager
+                        .get_span_in_location(&label.location)
+                        .start()
+                        .line
+                }),
+            message: d.format_plain(false),
+        };
+        let warnings = g
+            .warnings
+            .iter()
+            .filter(|w| !g.is_warning_allowed(w))
+            .map(|w| g.render_warning(w));
+        let infos = g
+            .infos
+            .iter()
+            .filter(|i| !g.is_info_allowed(i))
+            .map(|i| g.render_info(i));
+        Analysis {
+            algorithm: if g.lalr { "LALR(1)" } else { "LR(1)" },
+            states: g.states.len(),
+            diagnostics: warnings.chain(infos).map(report).collect(),
+        }
+    }
+
+    pub fn state(&self, index: usize) -> Result<String, String> {
+        let details = StateDetails::inspect(&self.grammar.states, index);
+        state::render(&self.grammar, "State", index, details.as_ref())
+    }
+}
+
+pub fn diagram(source: &str) -> Result<Diagram, String> {
+    let mut args = arguments(source)?;
+    args.optimization = Optimization::None;
+    // Rules and source ranges are available without building any LR rows.
+    let project = Project::resolve(args.clone())?;
+    diagram::read(&project, source, &args)
+}
+
+pub fn json(value: &impl Serialize) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(value).map_err(|e| e.to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn request(bytes: &[u8]) -> Vec<u8> {
+    #[derive(Deserialize)]
+    #[serde(tag = "op", rename_all = "lowercase")]
+    enum Request {
+        Samples,
+        Certificate {
+            source: String,
+            level: Option<String>,
+            document: String,
+        },
+        Parse {
+            source: String,
+            input: String,
+            start: Option<String>,
+        },
+        Analyze {
+            source: String,
+        },
+        Diagram {
+            source: String,
+        },
+        Replay {
+            source: String,
+            input: String,
+            start: Option<String>,
+            level: String,
+            #[serde(default)]
+            mode: replay::Mode,
+        },
+        Optimization {
+            source: String,
+            level: String,
+        },
+        State {
+            source: String,
+            index: usize,
+            level: Option<String>,
+        },
+    }
+    let run = || match serde_json::from_slice(bytes).map_err(|e| e.to_string())? {
+        Request::Certificate {
+            source,
+            level,
+            document,
+        } => json(&certificate::inspect(&source, level.as_deref(), &document)?),
+        Request::Samples => Ok(SAMPLES.as_bytes().to_vec()),
+        Request::Parse {
+            source,
+            input,
+            start,
+        } => json(&Project::build(&source)?.parse(&input, start.as_deref())?),
+        Request::Analyze { source } => json(&Project::build(&source)?.analysis()),
+        Request::Diagram { source } => json(&diagram(&source)?),
+        Request::Replay {
+            source,
+            input,
+            start,
+            level,
+            mode,
+        } => json(&Project::replay(
+            &source,
+            &input,
+            start.as_deref(),
+            &level,
+            mode,
+        )?),
+        Request::Optimization { source, level } => json(&Project::compare(&source, &level)?),
+        Request::State {
+            source,
+            index,
+            level,
+        } => json(&Project::inspect(
+            &source,
+            index,
+            level.as_deref().unwrap_or("none"),
+        )?),
+    };
+    run().unwrap_or_else(|error: String| {
+        serde_json::to_vec(&serde_json::json!({"error": error})).unwrap()
+    })
+}

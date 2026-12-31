@@ -2,9 +2,11 @@
 pub(super) mod normalization;
 pub(super) mod values;
 
+use super::certificate::{row, term};
 use super::{Grammar, TerminalClass};
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
+#[cfg(all(test, feature = "verification-tests"))]
 use rusty_lr_core::parser::table::FoldAction;
 #[cfg(all(test, feature = "verification-tests"))]
 use rusty_lr_core::parser::table::IntermediateShift;
@@ -100,55 +102,6 @@ fn targets(row: &Row) -> impl Iterator<Item = usize> + '_ {
         )
 }
 
-// Preserve symbolic terminals until the checker assigns discriminants.
-fn term(t: TerminalSymbol<usize>) -> [usize; 2] {
-    match t {
-        TerminalSymbol::Terminal(i) => [0, i],
-        TerminalSymbol::Error => [1, 0],
-        TerminalSymbol::Eof => [2, 0],
-        TerminalSymbol::VirtualStart(i) => [3, i as usize],
-    }
-}
-
-fn fold(f: FoldAction) -> [u16; 3] {
-    match f {
-        FoldAction::None => [0, 0, 0],
-        FoldAction::Init { rule } => [1, rule, 0],
-        FoldAction::AppendLoop { rule, pop_extra } => [2, rule, pop_extra.into()],
-        FoldAction::AppendEmptyLoop { rule, pop_extra } => [3, rule, pop_extra.into()],
-        FoldAction::InitEmpty { rule } => [4, rule, 0],
-    }
-}
-
-pub(in crate::grammar) fn row(state: &Row) -> Value {
-    let mut shifts = Vec::new();
-    for &(t, d) in &state.shift_goto_map_term {
-        shifts.push(json!({
-            "term": term(t), "dst": d.state, "push": d.push, "fold": fold(d.fold)
-        }));
-    }
-    let mut gotos = Vec::new();
-    for &(nt, d) in &state.shift_goto_map_nonterm {
-        gotos.push(json!({
-            "nt": nt, "dst": d.state, "push": d.push, "fold": fold(d.fold)
-        }));
-    }
-    let mut reductions = Vec::new();
-    for (t, rules) in &state.reduce_map {
-        reductions.push(json!({
-            "term": term(*t), "rules": rules, "first": state.shift_first_terms.contains(t)
-        }));
-    }
-    let chain = state.chain.as_ref().map(|c| {
-        let steps: Vec<_> = c.steps.iter().map(|&(t, push)| (term(t), push)).collect();
-        json!({"dst": c.target, "steps": steps})
-    });
-    json!({
-        "preferences": state.shift_first_terms.iter().copied().map(term).collect::<Vec<_>>(),
-        "shifts": shifts, "gotos": gotos, "reductions": reductions, "chain": chain
-    })
-}
-
 impl StateCertificate {
     fn record(&self, output: &[Row]) -> Value {
         let image = self
@@ -201,8 +154,11 @@ impl Grammar {
             .iter()
             .filter(|r| r[0] == "normalization" || r[0] == "early")
             .collect::<Vec<_>>();
-        check_fragments(&[json!(["tables", [self.header(), [stages, self.tables()]]])])
-            .unwrap_or_else(|e| panic!("table validation failed: {e}"));
+        check_fragments(&[json!([
+            "tables",
+            [self.certificate_header(), [stages, self.tables()]]
+        ])])
+        .unwrap_or_else(|e| panic!("table validation failed: {e}"));
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
@@ -210,15 +166,6 @@ impl Grammar {
         let evidence = self.evidence.borrow();
         let encoding = evidence.last().expect("missing encoding");
         check_fragments(std::slice::from_ref(encoding)).unwrap();
-    }
-
-    fn header(&self) -> Value {
-        let used: Vec<_> = self
-            .nonterminals
-            .iter()
-            .flat_map(|n| n.rules.iter().map(|p| p.is_used))
-            .collect();
-        json!({"optimized": self.optimize, "final": values::Requirements::capture(self).0, "used": used})
     }
 
     /// Select the checker for this grammar before any transformations run.
@@ -248,7 +195,10 @@ impl Grammar {
     }
 
     fn certificate_json(&self, path: &Path) -> Result<String, String> {
-        let mut records = vec![json!(["version", 2]), json!(["generator", self.header()])];
+        let mut records = vec![
+            json!(["version", 2]),
+            json!(["generator", self.certificate_header()]),
+        ];
         let evidence = self.evidence.borrow();
         records.extend(evidence.iter().filter(|r| r[0] != "encoding").cloned());
         records.extend(self.tables());

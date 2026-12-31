@@ -18,6 +18,8 @@ use crate::terminal_info::TerminalInfo;
 use crate::terminal_info::TerminalName;
 use crate::utils;
 
+#[cfg(feature = "certificate-data")]
+mod certificate;
 mod diagnostics;
 mod emit;
 mod input;
@@ -81,6 +83,22 @@ pub(crate) struct Merge {
     action: TokenStream,
     // The action still needs the value even when all parents discard it.
     local_only: bool,
+}
+
+/// Generator decisions relevant to folding a list after reducing an item.
+/// See [Grammar::list_fold_plan]. Eligibility alone does not establish
+/// whether a particular stack or execution path can perform the fold.
+pub struct ListFoldPlan {
+    /// Planned action by production ID, excluding terminal shift folds.
+    pub rules: Vec<rusty_lr_core::parser::table::FoldAction>,
+    /// The generated parser has packed direct lookup tables.
+    pub direct: bool,
+    /// Some final action cell still contains multiple actions.
+    pub has_conflicts: bool,
+    /// The grammar declares at least one merge action.
+    pub has_merges: bool,
+    /// The grammar uses the default no-op location type.
+    pub default_location: bool,
 }
 
 /// A single parser state and its neighbors in the same table.

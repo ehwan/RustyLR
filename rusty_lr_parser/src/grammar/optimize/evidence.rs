@@ -136,11 +136,13 @@ pub(in crate::grammar) fn snapshot(g: &Grammar) -> Value {
     })
 }
 
+#[cfg(feature = "verification")]
 pub(super) struct Trace {
     source: Value,
     changes: Vec<Value>,
 }
 
+#[cfg(feature = "verification")]
 impl Trace {
     pub(super) fn new(g: &Grammar) -> Self {
         Self {

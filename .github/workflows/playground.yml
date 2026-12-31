@@ -1,0 +1,85 @@
+name: Playground
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Serialize main builds so an older site cannot replace a newer deployment.
+concurrency:
+  group: playground-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  playground:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Build the native checker for the certificate tests
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: verification
+          auto-config: 'false'
+          build: 'true'
+      - name: Build the CLI and the browser engine from this revision
+        run: |
+          rustup update stable --no-self-update
+          rustup target add wasm32-unknown-unknown
+          python3 -B playground/build_samples.py --check
+          python3 -B playground/build_wasm.py
+          cargo build -p rustylr
+      - name: Check native and WebAssembly results
+        env:
+          RUSTYLR_CHECKER: ${{ github.workspace }}/verification/.lake/build/bin/rustylr-check
+        run: |
+          cargo test -p rustylr --test playground -- --include-ignored
+          node --test playground/parser.test.js playground/parity.test.js
+      - name: Stage only the public browser assets
+        run: |
+          mkdir -p target/site
+          cp playground/{index.html,style.css,engine.wasm.js,engine.js,parser.js,app.js} target/site/
+          sed -i -e "s|<!-- build revision -->|<a href=\"https://github.com/ehwan/RustyLR/commit/$GITHUB_SHA\">${GITHUB_SHA:0:8}</a>|" \
+            -e "s/\.js\"/.js?v=$GITHUB_SHA\"/g" -e "s/\.css\"/.css?v=$GITHUB_SHA\"/g" target/site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: target/site
+
+  deploy:
+    needs: playground
+    if: >-
+      github.repository == 'ehwan/RustyLR' && github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      # A manual rerun can target a commit that is no longer on top of main.
+      - name: Check the current main revision
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          echo "tip=$tip" >> "$GITHUB_OUTPUT"
+      - name: Deploy the tested site
+        if: steps.revision.outputs.tip == github.sha
+        id: deployment
+        uses: actions/deploy-pages@v4

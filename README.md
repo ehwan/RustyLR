@@ -5,7 +5,7 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions. When input has several valid interpretations, take the first, explore them all or combine them in the grammar.
 
-[Get started](#your-first-parser) · [Playground](playground/README.md) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Verification](#verification-with-lean) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
+[Get started](#your-first-parser) · [Playground](#playground) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Verification](#verification-with-lean) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
 
 ## Expressive grammar syntax
 
@@ -48,6 +48,12 @@ The [RGB parser](rusty_lr/examples/rgb.rs) rejects channel values above `255`. I
 RustyLR explores alternatives depth first, finding [one result or many](#one-result-or-many) on demand. Here the parser expects `*` after `4+5`, sees `+` and returns to a checkpoint to try another path.
 
 ![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
+
+## Playground
+
+[Open the Playground](https://ehwan.github.io/RustyLR/) to step through `2+3*4` and switch between its two trees. Try your own `.rustylr` file. The parser runs in your browser and skips Rust actions. [Playground guide](playground/README.md)
+
+[![RustyLR Playground showing the two groupings of 2+3*4 and the tree for (2+3)*4](playground/preview.png)](https://ehwan.github.io/RustyLR/)
 
 <a name="keeping-two-readings-in-one-subtree"></a>
 

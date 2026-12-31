@@ -1,0 +1,44 @@
+[
+  {
+    "id": "guided/arithmetic",
+    "group": "Guided",
+    "name": "Ambiguous arithmetic",
+    "input": "2+3*4",
+    "grammar": "%%\n%tokentype char;\n%start Expr;\n\nExpr\n  : Expr '+' Expr\n  | Expr '*' Expr\n  | ['0'-'9']\n  ;"
+  },
+  {
+    "id": "guided/backtracking",
+    "group": "Guided",
+    "name": "Backtracking",
+    "input": "aby",
+    "grammar": "%%\n%tokentype char;\n%start Word;\n\nWord\n  : A 'b' 'x'\n  | B 'b' 'y'\n  ;\nA : 'a';\nB : 'a';"
+  },
+  {
+    "id": "guided/precedence",
+    "group": "Guided",
+    "name": "Operator precedence",
+    "input": "2+3*4",
+    "grammar": "%%\n%tokentype char;\n%start Sum;\n\nSum : Sum '+' Term | Term;\nTerm : Term '*' Num | Num;\nNum : ['0'-'9'];"
+  },
+  {
+    "id": "guided/parentheses",
+    "group": "Guided",
+    "name": "Balanced parentheses",
+    "input": "(())()",
+    "grammar": "%%\n%tokentype char;\n%start List;\n\nList\n  : '(' List ')' List\n  | // empty\n  ;"
+  },
+  {
+    "id": "guided/three-readings",
+    "group": "Guided",
+    "name": "Three readings",
+    "input": "x",
+    "grammar": "%%\n%tokentype char;\n%start Name;\n\nName : Var | Type | Func;\nVar  : 'x';\nType : 'x';\nFunc : 'x';"
+  },
+  {
+    "id": "guided/list-fold",
+    "group": "Guided",
+    "name": "List folding",
+    "input": "(a)(a)(a)",
+    "grammar": "%%\n%tokentype char;\n%start S;\n\nS    : Item+;\nItem : '(' 'a' ')';"
+  }
+]

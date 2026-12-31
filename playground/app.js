@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 function element(tag, className, text) {
   const el = document.createElement(tag);
-  el.className = className;
+  if (className) el.className = className;
   if (text !== undefined) el.textContent = text;
   return el;
 }
@@ -15,6 +15,10 @@ const icons = {
   code: "m6 7-5 5 5 5M18 7l5 5-5 5M14 3l-4 18",
   input: "M9 3h6m-3 0v18m-3 0h6M5 6H2v12h3M19 6h3v12h-3",
   down: "m6 9 6 6 6-6",
+  open: "M3 18V5h7l2 3h8v3M2 19l3-8h17l-3 8z",
+  save: "M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5",
+  compare: "M3 7h18m-5-5 5 5-5 5M21 17H3m5-5-5 5 5 5",
+  analyze: "M9 6h10M9 12h10M9 18h10M2 5l2 2 3-4M2 11l2 2 3-4M2 17l2 2 3-4",
   rail: "M2 7h20M2 7c6 0 1 10 7 10h6c6 0 1-10 7-10M11 4l3 3-3 3",
   tree: "M9 2h6v5H9zM2 17h6v5H2zM16 17h6v5h-6zM12 7v5m-7 5v-5h14v5",
   fork: "M6 8v8m0-1c0-6 12-2 12-7M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
@@ -46,10 +50,12 @@ for (const el of document.querySelectorAll("[data-icon]")) el.append(icon(el.dat
 
 let trace, index, zoom, actualScale, timer, resolution;
 const grammar = $("grammar"), input = $("input"), timeline = $("timeline");
-const visible = char => ({ " ": "␣", "\t": "⇥", "\n": "↵", "\r": "␍" })[char] ?? char;
+const whitespace = new Map([[" ", "␣"], ["\t", "⇥"], ["\n", "↵"], ["\r", "␍"]]);
+const visible = char => whitespace.get(char) ?? String(char);
 const token = (pos = trace.steps[index].pos) =>
-  pos === trace.chars.length ? "EOF" : "'" + visible(trace.chars[pos]) + "'";
+  pos === trace.chars.length ? "EOF" : trace.mode === "tokens" ? trace.chars[pos] : "'" + visible(trace.chars[pos]) + "'";
 const symbolLabel = s => s.startsWith("'") ? "'" + visible(s.slice(1, -1)) + "'" : s;
+const expectedLabel = s => s === "eof" || s === "$" ? "EOF" : symbolLabel(s);
 const production = rule => rule.lhs + " → " + (rule.rhs.map(symbolLabel).join(" ") || "ε");
 
 function scrollEditor() {
@@ -81,7 +87,7 @@ function highlight() {
 const space = items => items.reduce((sum, c) => sum + c.span + 44, -44);
 function measure(node) {
   const children = (node.children ?? []).map(measure);
-  const width = node.children ? Math.max(74, node.label.length * 11 + 28) : 42;
+  const width = node.children ? Math.max(74, node.label.length * 11 + 28) : Math.max(42, visible(node.label).length * 11 + 22);
   const span = Math.max(width, space(children));
   const first = children[0], last = children.at(-1);
   // Center the parent over the outer child nodes, even if one subtree
@@ -102,9 +108,124 @@ function inspect(node) {
     + "  ·  Step " + (node.step + 1) + "  ·  Select to jump";
 }
 
-function drawTree() {
+// The Rust trace reuses the same node objects across steps. Match by identity
+// so equal labels in different subtrees never move into each other's place.
+const placed = new Map();
+let movingToken, viewWidth, viewHeight;
+function center(el) {
+  const box = el.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width };
+}
+
+function beforeStep(step, reverse) {
+  if (!["shift", "reduce"].includes(step.type) || !Element.prototype.animate ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const nodes = new Map();
+  for (const [node, { button }] of placed) nodes.set(node, center(button));
+  if (reverse) return { nodes, undo: step.stack.at(-1), scale: actualScale };
+  const input = step.type === "shift" && center($("tokens").children[step.stack.at(-1).from]);
+  return { nodes, input };
+}
+
+function animateStep(top, before) {
+  const duration = 760 / Number($("speed").value);
+  const slide = { duration: duration * .52, easing: "ease-in-out" };
+  // Read all final positions before writing transforms to the diagram.
+  const positions = new Map();
+  for (const [node, { button }] of placed) positions.set(node, center(button));
+  const target = positions.get(top);
+  for (const [node, { button, line }] of placed) {
+    const old = before.nodes.get(node);
+    if (!old) continue;
+    const now = positions.get(node);
+    if (old.x === now.x && old.y === now.y && old.width === now.width) continue;
+    const delta = (old.x - now.x) / actualScale + "px " + (old.y - now.y) / actualScale + "px";
+    const move = [{ translate: delta, scale: String(old.width / now.width) }, { translate: "0px 0px", scale: "1" }];
+    button.animate(move, slide);
+    if (line && !line.classList.contains("hot")) {
+      // The incoming edge travels with the existing subtree.
+      line.style.transformOrigin = button.style.left + " " + button.style.top;
+      line.animate(move, slide);
+    }
+  }
+  if (before.undo) {
+    // Undo a shift by returning the leaf to its input position. Undo a
+    // reduction by removing the parent as the child roots spread apart.
+    const node = before.undo, from = before.nodes.get(node);
+    const ghost = element("span", "node moving" + (node.children ? "" : " leaf"), visible(node.label));
+    movingToken = ghost;
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.left = from.x + "px";
+    ghost.style.top = from.y + "px";
+    ghost.style.width = from.width / before.scale + "px";
+    const destination = node.children ? from : center($("tokens").children[node.from]);
+    const offset = (destination.x - from.x) + "px " + (destination.y - from.y) + "px";
+    document.body.append(ghost);
+    ghost.animate([{ scale: String(before.scale), opacity: 1 },
+      { translate: offset, scale: node.children ? ".45" : ".72", opacity: 0 }],
+      { duration: duration * (node.children ? .45 : .8), easing: "ease-in" }
+    ).onfinish = () => ghost.remove();
+    return;
+  }
+  const current = placed.get(top).button;
+  if (top.children) {
+    // Draw the new edges from the previous stack roots up to the parent.
+    for (const child of top.children) {
+      const { button, line } = placed.get(child);
+      button.animate([{ boxShadow: "0 0 0 5px #f48e52" }, { boxShadow: "0 0 0 4px #f9bb9480" }], { duration });
+      line.setAttribute("pathLength", 1);
+      line.animate([{ strokeDasharray: "1", strokeDashoffset: "-1" },
+        { strokeDasharray: "1", strokeDashoffset: "0" }],
+        { delay: duration * .45, duration: duration * .35, fill: "backwards" });
+    }
+  } else {
+    // A fixed overlay can cross the boundary of the scrollable tree.
+    const chip = element("span", "node leaf moving", visible(top.label));
+    chip.setAttribute("aria-hidden", "true");
+    chip.style.left = target.x + "px";
+    chip.style.top = target.y + "px";
+    chip.style.width = current.style.width;
+    document.body.append(chip);
+    movingToken = chip;
+    const offset = (before.input.x - target.x) + "px " + (before.input.y - target.y) + "px";
+    const flight = chip.animate([{ translate: offset, scale: ".72" },
+      { translate: "0px 0px", scale: String(actualScale) }],
+      { duration: duration * .76, easing: "ease-in-out" });
+    flight.onfinish = () => chip.remove();
+  }
+  const reveal = top.children?.length === 0 ? .16 : .67;
+  current.animate([{ opacity: 0, scale: ".7" }, { opacity: 0, scale: ".7", offset: reveal },
+    { opacity: 1, scale: "1.1", offset: .87 }, { opacity: 1, scale: "1" }], { duration });
+}
+
+function showStackChange(step) {
+  const bar = $("stackChange");
+  bar.hidden = step.type !== "reduce" && step.type !== "shift";
+  if (bar.hidden) return;
+  const top = step.stack.at(-1);
+  bar.replaceChildren();
+  if (top.children) {
+    bar.append("Stack");
+    if (!top.children.length) bar.append("ε");
+    for (const child of top.children) {
+      bar.append(element("code", child.children ? "" : "leaf", visible(child.label)));
+    }
+    bar.append("→");
+  } else {
+    bar.append("Input", element("code", "leaf", visible(top.label)), "→ Stack");
+  }
+  bar.append(element("code", "result", visible(top.label)));
+  bar.scrollLeft = bar.scrollWidth;
+}
+
+function drawTree(before, follow) {
+  movingToken?.remove();
+  movingToken = null;
+  placed.clear();
   const view = $("viewport"), tree = $("tree");
   const { scrollLeft, scrollTop, clientWidth, clientHeight } = view;
+  viewWidth = clientWidth;
+  viewHeight = clientHeight;
   tree.replaceChildren();
   inspect(null);
   tree.style.width = tree.style.height = "";
@@ -114,6 +235,7 @@ function drawTree() {
   if (!stack.length) {
     tree.append(element("p", "", type === "reject" ? "No matching transition" : "Empty stack · next " + token()));
     $("scale").textContent = "100%";
+    if (before?.undo) animateStep(null, before);
     return;
   }
   const forest = stack.map(measure);
@@ -138,7 +260,6 @@ function drawTree() {
   const edges = svg("svg", { width, height, "aria-hidden": true });
   diagram.append(edges);
   const active = stack.at(-1);
-  const lines = new Map();
   function place(items, left, y, parentX) {
     for (const { node, children, width, span, center } of items) {
       // Center an infix token on its parent when its neighbors allow it.
@@ -149,27 +270,29 @@ function drawTree() {
         const high = left + span + 44 + b.center - (b.width + width) / 2 - 18;
         x = Math.max(low, Math.min(parentX, high));
       }
+      let line;
       if (parentX !== undefined) {
         const mid = y - 45;
-        const path = svg("path", { d: "M " + parentX + " " + (y - 90)
+        line = svg("path", { d: "M " + parentX + " " + (y - 90)
           + " C " + parentX + " " + (mid + 22) + " " + x + " " + (mid - 22) + " " + x + " " + y });
-        if (active.children?.includes(node)) path.classList.add("hot");
-        edges.append(path);
-        lines.set(node, path);
+        if (active.children?.includes(node)) line.classList.add("hot");
+        edges.append(line);
       }
       const label = node.children ? node.label : visible(node.label);
       const btn = element("button", "node" + (node.children ? "" : " leaf")
         + (node === active ? " current" : ""), label);
+      placed.set(node, { button: btn, line });
+      if (type === "reduce" && line?.classList.contains("hot")) btn.classList.add("operand");
       btn.style.left = x + "px";
       btn.style.top = y + "px";
       btn.style.width = width + "px";
       btn.setAttribute("aria-label", (node.children ? "Nonterminal " : "Token ") + label
-        + ", characters [" + node.from + ", " + node.to + "), jump to step " + (node.step + 1));
+        + ", positions [" + node.from + ", " + node.to + "), jump to step " + (node.step + 1));
       function preview(selected) {
         inspect(selected ? node : null);
-        for (const line of lines.values()) line.classList.remove("traced");
+        for (const { line } of placed.values()) line?.classList.remove("traced");
         function mark(part) {
-          lines.get(part)?.classList.add("traced");
+          placed.get(part)?.line?.classList.add("traced");
           part.children?.forEach(mark);
         }
         if (selected) mark(node);
@@ -188,114 +311,238 @@ function drawTree() {
   // Clearing the diagram can reset scroll offsets during layout.
   view.scrollTo((scrollLeft + clientWidth / 2) * ratio - clientWidth / 2,
     (scrollTop + clientHeight / 2) * ratio - clientHeight / 2);
+  if (follow) {
+    const current = placed.get(active).button.getBoundingClientRect();
+    const bounds = view.getBoundingClientRect();
+    if (current.right > bounds.right || current.left < bounds.left || current.top < bounds.top)
+      view.scrollBy(current.left + current.width / 2 - bounds.left - clientWidth / 2, -view.scrollTop);
+  }
+  if (before) animateStep(active, before);
 }
 
-// Let the browser size each track to its labels. Only the two junctions
-// depend on the number of paths, so fonts and long names need no JS sizing.
-function junction(count, repeat) {
-  const end = 32 + (count - 1) * 64;
-  const height = end + (repeat ? 48 : 32);
-  const side = svg("svg", { "aria-hidden": true, width: count === 1 ? 16 : 36, height,
+// Each path enters 32px below its top. Nested choices and loops can make
+// consecutive paths different heights. The browser sizes the labels.
+function junction(entries, height, repeat) {
+  const side = svg("svg", { "aria-hidden": true, width: entries.length === 1 ? 16 : 36, height,
     viewBox: "0 0 36 " + height, preserveAspectRatio: "none" });
+  const end = entries.at(-1);
   let d = "M0 32H36";
-  if (count > 1) {
+  if (entries.length > 1) {
     d += "M0 32q14 0 14 14V" + (end - 14) + "q0 14 14 14h8";
-    for (let y = 96; y < end; y += 64) d += "M14 " + (y - 14) + "q0 14 14 14h8";
+    for (const y of entries.slice(1, -1)) d += "M14 " + (y - 14) + "q0 14 14 14h8";
   }
   side.append(svg("path", { d }));
   if (repeat) {
-    side.append(svg("path", { class: "return", d: "M36 140h-8q-14 0-14-14v-16q0-14 14-14h8" }));
+    side.append(svg("path", { class: "return", d: "M36 " + (height - 12)
+      + "h-8q-14 0-14-14V" + (end + 14) + "q0-14 14-14h8" }));
   }
   return side;
 }
 
-function drawTracks(name, definitions) {
+function drawTracks(name, model) {
+  const { definitions, sources } = model;
   const alternatives = definitions.get(name);
   const view = $("railView"), picker = $("railRule");
   const drawing = element("div", "railDrawing");
   const tracks = Playground.tracks(name, alternatives);
-  const hints = [];
-  for (const { paths, repeat } of tracks) {
+  const hints = new Set();
+
+  function symbolNode(symbol) {
+    // Empty string literals match the same path as an empty alternative.
+    if (symbol === '""' || symbol === 'b""') return element("span", "empty", "ε");
+    if (symbol === name) {
+      const self = element("span", "self", symbol);
+      self.setAttribute("role", "img");
+      self.setAttribute("aria-label", "Recursive reference to " + symbol);
+      self.prepend(icon("reset"));
+      return self;
+    }
+    if (definitions.has(symbol)) {
+      const link = element("button", "", symbol);
+      link.setAttribute("aria-label", "Open rule " + symbol);
+      link.onclick = () => {
+        picker.value = symbol;
+        picker.focus();
+        drawTracks(symbol, model);
+      };
+      return link;
+    }
+    if (symbol === "error") hints.add("error marks recovery.");
+    return element("span", "terminal", symbol);
+  }
+
+  function drawGroup({ paths, repeat }, parent) {
+    // A rule consisting of just one group needs only the group's junctions.
+    if (!repeat && paths.length === 1 && paths[0].length === 1 && typeof paths[0][0] === "object")
+      return drawGroup(paths[0][0], parent);
     const routes = element("div", "routes");
-    paths.forEach((path, i) => {
+    const entries = [];
+    let height = 0;
+    for (const [i, path] of paths.entries()) {
+      entries.push(height + 32);
+      let rowHeight = 64;
       const row = element("div", "railRow");
       row.setAttribute("role", "group");
       let label = "Alternative " + (i + 1) + " of " + paths.length;
-      if (repeat) label = i ? "Repeatable sequence" : "Skip repetition";
-      else if (tracks.length > 1) label = "Required once";
+      if (repeat) label = path.length ? "Repeatable sequence" : "Skip repetition";
+      else if (paths.length === 1) label = "Required once";
       row.setAttribute("aria-label", label);
       if (!path.length) row.append(element("span", "empty", "ε"));
       for (const symbol of path) {
-        if (symbol === name) {
-          const self = element("span", "self", symbol);
-          self.setAttribute("role", "img");
-          self.setAttribute("aria-label", "Recursive reference to " + symbol);
-          self.prepend(icon("reset"));
-          row.append(self);
-        } else if (definitions.has(symbol)) {
-          const link = element("button", "", symbol);
-          link.setAttribute("aria-label", "Open rule " + symbol);
-          link.onclick = () => {
-            picker.value = symbol;
-            picker.focus();
-            drawTracks(symbol, definitions);
-          };
-          row.append(link);
+        if (typeof symbol === "string") {
+          row.append(symbolNode(symbol));
         } else {
-          row.append(element("span", "terminal", symbol));
+          const group = element("div", "railGroup");
+          rowHeight = Math.max(rowHeight, drawGroup(symbol, group));
+          row.append(group);
         }
       }
+      height += rowHeight;
       routes.append(row);
-    });
+    }
     if (repeat) {
       const back = element("div", "return");
-      back.append(element("span", "", "← Repeat"));
-      back.setAttribute("aria-hidden", "true");
+      back.append(element("span", "", "← " + (repeat === true ? "Repeat" : repeat)));
       routes.append(back);
-      hints.push("The loop can repeat zero or more times.");
+      height += 24;
+      if (repeat === true) hints.add("The loop can repeat zero or more times.");
     }
-    const side = junction(paths.length, repeat);
-    drawing.append(side, routes, side.cloneNode(true));
+    const side = junction(entries, height, repeat);
+    parent.append(side, routes, side.cloneNode(true));
+    return height;
   }
-  if (drawing.querySelector(".empty")) hints.push("ε consumes nothing.");
-  if (drawing.querySelector(".self")) hints.push("Dashed boxes call this rule again.");
-  if (drawing.querySelector("button")) hints.push("Select a rule to follow it.");
-  const hint = $("railHint");
-  hint.textContent = hints.join(" ");
-  hint.hidden = !hints.length;
-  $("railSource").textContent = name + "\n  : " + alternatives.map(rhs => rhs.join(" ")).join("\n  | ") + " ;";
+
+  for (const track of tracks) drawGroup(track, drawing);
+  if (drawing.querySelector(".empty")) hints.add("ε consumes nothing.");
+  if (drawing.querySelector(".self")) hints.add("Dashed boxes call this rule again.");
+  if (drawing.querySelector("button")) hints.add("Select a rule to follow it.");
+  $("railHint").textContent = [...hints].join(" ");
+  $("railHint").hidden = !hints.size;
+  const labels = sources.get(name);
+  $("railSource").textContent = name + "\n  : " + labels.join("\n  | ") + " ;";
   view.replaceChildren(drawing);
   view.scrollLeft = view.scrollTop = 0;
 }
 
-$("diagram").onclick = () => {
+const railroad = $("railroad");
+function showDiagram(model, message = "", filename = "") {
   stop();
-  const picker = $("railRule"), error = $("railError"), dialog = $("railroad");
+  const picker = $("railRule");
   picker.replaceChildren();
   picker.onchange = null;
   $("railView").replaceChildren();
   $("railSource").textContent = "";
-  error.textContent = "";
-  try {
-    const { start, definitions } = Playground.diagram(grammar.value);
-    for (const name of definitions.keys()) picker.add(new Option(name));
-    picker.value = start;
-    picker.onchange = () => drawTracks(picker.value, definitions);
-  } catch (err) {
-    error.textContent = err.message;
+  $("railError").textContent = message;
+  $("railError").hidden = !message;
+  $("railContent").hidden = !model;
+  $("useFile").hidden = !model || !filename;
+  $("useFile").onclick = null;
+  $("railFile").textContent = filename || "or drop a file anywhere";
+  $("railIntro").textContent = filename
+    ? "Grammar paths only. Rust actions are skipped. Your file stays in this tab."
+    : "Read the alternatives from left to right. The parse tree shows one branch for your input.";
+  if (model) {
+    for (const name of model.definitions.keys()) {
+      const start = model.starts.includes(name) && (filename || model.starts.length > 1);
+      picker.add(new Option(start ? name + "  ·  start" : name, name));
+    }
+    picker.value = model.start;
+    picker.onchange = () => drawTracks(picker.value, model);
   }
-  error.hidden = !error.textContent;
-  $("railContent").hidden = !error.hidden;
-  dialog.showModal();
+  for (const other of [$("guide"), $("statePanel"), $("analysis")]) if (other.open) other.close();
+  if (!railroad.open) railroad.showModal();
+  else (model ? picker : $("openAnother")).focus();
   // Reset scroll offsets once the viewport has a layout box.
   picker.onchange?.();
-  dialog.scrollTop = 0;
+  railroad.scrollTop = 0;
+}
+
+// The same dialog can be opened from the editor, the file picker or a drop.
+// Only the latest request may publish results, including after a close.
+let selection = 0;
+function engine() {
+  if (typeof RustyLR === "undefined")
+    throw Error("RustyLR could not load. Keep engine.js and engine.wasm.js beside index.html.");
+  return RustyLR;
+}
+
+async function openDiagram(files) {
+  const request = ++selection;
+  // A close event can arrive *after* the next file selection. Check the
+  // dialog directly only for requests made while it was already open.
+  const replacing = railroad.open;
+  const current = () => request === selection && (!replacing || railroad.open);
+  const file = files?.[0];
+  stop();
+  try {
+    const source = files ? await Playground.readFile(files) : grammar.value;
+    if (!current()) return;
+    const model = await engine().diagram(source);
+    if (!current()) return;
+    showDiagram(model, "", file?.name);
+    if (file) {
+      $("useFile").onclick = () => {
+        const rule = $("railRule").value;
+        const start = model.starts.includes(rule) ? rule : model.start;
+        railroad.close();
+        addExample(file.name, { grammar: source, starts: model.starts, mode: model.mode, start, file: file.name });
+        input.focus();
+      };
+    } else {
+      configureInput(model, startRule.value || selectedStart);
+    }
+  } catch (error) {
+    if (current()) showDiagram(null, error.message, file?.name);
+  }
+}
+
+// The main picker opens the source even when it has syntax errors. Only
+// the diagram dialog previews files without changing the current editor.
+async function openFile(files) {
+  if (railroad.open) return openDiagram(files);
+  const request = ++selection;
+  stop();
+  try {
+    const file = files[0];
+    const source = await Playground.readFile(files);
+    if (request !== selection) return;
+    for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+    addExample(file.name, { file: file.name, grammar: source });
+    $("source").open = true;
+    grammar.focus();
+  } catch (error) {
+    if (request === selection) showDiagram(null, error.message);
+  }
+}
+
+$("diagram").onclick = () => openDiagram();
+$("openGrammar").onclick = $("openAnother").onclick = () => {
+  $("grammarFile").value = "";
+  $("grammarFile").click();
 };
+$("grammarFile").onchange = event => {
+  if (event.target.files.length) openFile(event.target.files);
+};
+document.addEventListener("dragover", event => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "copy";
+  document.body.classList.add("dropping");
+});
+document.addEventListener("dragleave", event => {
+  if (!event.relatedTarget) document.body.classList.remove("dropping");
+});
+document.addEventListener("drop", event => {
+  document.body.classList.remove("dropping");
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  openFile(event.dataTransfer.files);
+});
 
 function grouping(node, root = true) {
   if (!node.children) return visible(node.label);
   if (!node.children.length) return "ε";
-  const body = node.children.map(child => grouping(child, false)).join("");
+  const body = node.children.map(child => grouping(child, false)).join(trace.mode === "tokens" ? " " : "");
   return root || node.children.length === 1 ? body : "(" + body + ")";
 }
 
@@ -347,9 +594,10 @@ function showGroupings(options) {
     } else {
       button.append(icon("fork"), element("strong", "", "Both trees"), element("span", "", "No directive"));
     }
-    button.onclick = () => {
+    button.onclick = async () => {
       grammar.value = option.grammar;
-      run();
+      highlight();
+      if (!await run()) return;
       group.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     };
     group.append(button);
@@ -427,7 +675,7 @@ function describe(step, n) {
       + ". Try " + choiceLabel(action, trace.steps[fork]) + "."];
     case "accept": return ["Accept", resolution ?? "Branch " + (n + 1) + " matched the entire input."];
     case "reject": return ["Reject", "Unexpected " + token() + ". Expected "
-      + expected.map(s => s === "$" ? "EOF" : symbolLabel(s)).join(", ") + "."];
+      + expected.map(expectedLabel).join(", ") + "."];
   }
 }
 
@@ -437,8 +685,494 @@ function statusLabel(label, kind = "") {
   if (kind) $("status").prepend(icon(kind === "good" ? "check" : "close"));
 }
 
-function render() {
-  const step = trace.steps[index], n = trace.branches.findIndex(b => index <= b.end);
+const analysis = $("analysis");
+let analysisRequest = 0;
+function showReport({ level, message, line }) {
+  const item = element("article");
+  const row = element("div", "row");
+  row.append(element("span", "level " + level, level));
+  if (line) {
+    const jump = element("button", "", "Line " + line);
+    jump.onclick = () => {
+      analysis.close();
+      $("source").open = true;
+      grammar.focus();
+      const lines = grammar.value.split("\n");
+      const before = lines.slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0);
+      grammar.setSelectionRange(before, before + (lines[line - 1]?.length ?? 0));
+      grammar.scrollTop = (line - 3) * parseFloat(getComputedStyle(grammar).lineHeight);
+      scrollEditor();
+    };
+    row.append(jump);
+  }
+  const [title, ...details] = message.split("\n");
+  item.append(row, element("h3", "", title));
+  if (details.length) item.append(element("pre", "", details.join("\n").trim()));
+  $("reports").append(item);
+}
+
+function comparisonTable(parent, level, heading, rows) {
+  const table = element("table", "comparison");
+  const header = table.createTHead().insertRow();
+  for (const text of [heading, "none", level]) {
+    const column = element("th", "", text);
+    column.scope = "col";
+    header.append(column);
+  }
+  const body = table.createTBody();
+  for (const [name, first, last] of rows) {
+    const row = body.insertRow();
+    const label = element("th");
+    label.scope = "row";
+    label.append(name);
+    row.append(label);
+    for (const entry of [first, last]) row.insertCell().append(entry);
+    if (first !== last && typeof first !== "object" && typeof last !== "object") row.className = "changed";
+  }
+  parent.append(table);
+}
+
+function renderComparison({ level, before, after, rules, decisions }) {
+  const summary = $("tableSummary"), changes = $("tableChanges");
+  $("analysisSummary").textContent = "Final LR tables · Playback stays at none. Entry counts can differ from runtime event counts.";
+  comparisonTable(summary, level, "Table", [
+    ["Productions", "rules"], ["States", "states"], ["Shift entries", "shifts"],
+    ["Reduce entries", "reductions"], ["Shift chains", "chains"], ["Folded shifts", "folded_shifts"],
+    ["Conflict cells", "conflicts"], ["Layout", "layout"],
+  ].map(([name, key]) => [name, before[key], after[key]]));
+
+  const selector = $("stateLevel");
+  selector.replaceChildren(new Option("none"), new Option(level));
+  selector.value = level;
+  selector.onchange = () => {
+    ++analysisRequest;
+    $("analysisState").hidden = true;
+    const max = (selector.value === "none" ? before : after).states - 1;
+    $("stateNumber").max = max;
+    $("stateNumber").value = 0;
+    $("stateRange").textContent = "0–" + max;
+  };
+  selector.onchange();
+  $("inspectState").hidden = false;
+  const visits = (mode, states) => {
+    if (!states.length) return "—";
+    const cell = element("div", "states");
+    for (const n of states) {
+      const button = element("button", "", n);
+      button.setAttribute("aria-label", "Inspect " + mode + " state " + n);
+      button.onclick = () => {
+        selector.value = mode;
+        selector.onchange();
+        $("stateNumber").value = n;
+        $("inspectState").requestSubmit();
+        $("analysisState").focus();
+        $("inspectState").scrollIntoView({ block: "start" });
+      };
+      cell.append(button);
+    }
+    return cell;
+  };
+  changes.append(element("h3", "", "Competing actions"));
+  if (decisions.length) {
+    changes.append(element("p", "hint", "Select a state to inspect it. Each table has its own numbering. A dash means this action group is absent. Merging token classes can regroup the same choices."));
+    comparisonTable(changes, level, "Lookahead & actions", decisions.map(d => {
+      const name = element("div", "decision");
+      name.append(element("strong", "", expectedLabel(d.lookahead)));
+      for (const action of d.actions) name.append(element("code", "", action));
+      return [name, visits("none", d.before), visits(level, d.after)];
+    }));
+  } else {
+    changes.append(element("p", "hint", "Neither table has a cell with multiple actions."));
+  }
+  changes.append(element("h3", "", "Changed productions"));
+  if (rules.length) {
+    comparisonTable(changes, level, "Production count", rules.map(r =>
+      [element("code", "", r.production), r.before, r.after]));
+  } else {
+    changes.append(element("p", "hint", "Both tables use the same production labels and counts."));
+  }
+}
+
+// The engine supplies both walks, alignment and feed boundaries. A held
+// column keeps its stack and cursor without emitting another action.
+let replayData, frame = 0, replayTimer;
+const replayTime = $("replayTime");
+function pauseReplay() {
+  clearTimeout(replayTimer);
+  replayTimer = null;
+  $("replayPlay").replaceChildren(icon("play"));
+  $("replayPlay").setAttribute("aria-label", "Play comparison");
+  $("replayPlay").title = "Play comparison";
+}
+analysis.addEventListener("close", pauseReplay);
+
+function replayColumn(track, side, animate) {
+  const { frames, tokens } = replayData;
+  const index = frames[frame][side], row = track.steps[index];
+  const held = frame > 0 && frames[frame - 1][side] === index;
+  const panel = element("article", held ? "held" : "");
+  const heading = element("div", "row");
+  heading.append(element("strong", "", track.level), element("span", "", "Step " + (index + 1) + " / " + track.steps.length));
+  const count = (n, name) => n + " " + name + (n === 1 ? "" : "s");
+  const totals = element("div", "totals", count(track.shifts, "shift") + " · " + count(track.reductions, "reduction")
+    + " · " + count(track.restores, "restore") + (track.folds ? " · " + count(track.folds, "fold") : "") + (track.pruned != null ? " · " + track.pruned + " pruned" : "")
+    + " · " + track.accepted + " accepted");
+  const action = element("div", "operation " + row.kind);
+  action.append(element("strong", "", held ? "Hold" : row.kind), element("code", "", held ? "—" : row.detail));
+  const state = element("div", "cursor", "State " + row.state + " · Branch " + (row.branch + 1)
+    + " · " + row.checkpoints + " saved");
+  const tape = element("div", "tape");
+  // Bound the moving window even for the long-prefix samples.
+  const begin = Math.max(0, row.pos - 4);
+  if (begin) tape.append("…");
+  const end = Math.min(tokens.length, Math.max(row.pos + 4, row.blocked_at ?? 0));
+  for (let i = begin; i <= end; i++) {
+    const chip = element("code", i === row.pos ? "ahead" : i < row.pos ? "past" : "", tokens[i] ?? "EOF");
+    if (i === row.pos) chip.setAttribute("aria-current", "step");
+    if (i === row.blocked_at && !held) {
+      chip.classList.add("evidence");
+      chip.title = "Blocks this choice at token " + i;
+    }
+    tape.append(chip);
+  }
+  if (end < tokens.length) tape.append("…");
+  const stack = element("div", "pile");
+  if (!row.stack.length) stack.append("Empty");
+  for (const n of row.stack) stack.append(element("code", "", visible(track.symbols[n])));
+  panel.append(heading, totals, action, state, element("small", "", "Input · " + row.pos), tape,
+    element("small", "", "Stack · " + row.stack.length), stack);
+  $("replayTracks").append(panel);
+  const focus = tape.querySelector(".evidence") ?? tape.querySelector(".ahead");
+  if (!held && animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const shift = row.kind === "Restore" ? "translateX(14px)" : "translateY(7px)";
+    for (const el of [action, stack.lastElementChild, focus]) {
+      el?.animate([{opacity: 0.4, transform: shift}, {opacity: 1, transform: "none"}], {duration: 210});
+    }
+  }
+}
+
+function centerReplay() {
+  for (const field of $("replayTracks").querySelectorAll(".tape, .pile")) {
+    const focus = field.querySelector(".evidence") ?? field.querySelector(".ahead");
+    field.scrollLeft = focus ? focus.offsetLeft - (field.clientWidth - focus.offsetWidth) / 2 : field.scrollWidth;
+  }
+}
+new ResizeObserver(centerReplay).observe($("replayTracks"));
+
+function drawReplay(at, animate = false) {
+  const { frames, before, after } = replayData;
+  frame = Math.max(0, Math.min(at, frames.length - 1));
+  replayTime.value = frame;
+  $("replayFrame").textContent = (frame + 1) + " / " + frames.length;
+  replayTime.setAttribute("aria-valuetext", "Frame " + $("replayFrame").textContent);
+  $("replayFirst").disabled = $("replayPrev").disabled = frame === 0;
+  $("replayNext").disabled = frame === frames.length - 1;
+  $("replayTracks").replaceChildren();
+  replayColumn(before, 0, animate);
+  replayColumn(after, 1, animate);
+  centerReplay();
+  const log = $("replayLog");
+  log.replaceChildren();
+  const start = Math.max(0, Math.min(frame - 2, frames.length - 5));
+  for (let i = start; i < Math.min(start + 5, frames.length); i++) {
+    const link = element("button");
+    if (frame === i) link.setAttribute("aria-current", "step");
+    link.append(element("span", "", i + 1));
+    for (const [col, track] of [before, after].entries()) {
+      const idx = frames[i][col], op = track.steps[idx];
+      const label = i && frames[i - 1][col] === idx ? "—" : op.kind + " " + op.detail;
+      const text = element("code", op.kind, label);
+      text.title = label;
+      link.append(text);
+    }
+    link.onclick = () => { seekReplay(i); log.querySelector("[aria-current]").focus({preventScroll: true}); };
+    log.append(link);
+  }
+}
+
+function seekReplay(at) {
+  pauseReplay();
+  drawReplay(at, at === frame + 1);
+}
+function playReplay(feed) {
+  if (replayTimer) return pauseReplay();
+  const last = replayData.frames.length - 1;
+  if (frame === last) drawReplay(0);
+  const end = feed ? replayData.stops.find(i => i > frame) ?? last : last;
+  $("replayPlay").replaceChildren(icon("pause"));
+  $("replayPlay").setAttribute("aria-label", "Pause comparison");
+  $("replayPlay").title = "Pause comparison";
+  function tick() {
+    if (!analysis.open || !replayData) return pauseReplay();
+    drawReplay(frame + 1, true);
+    if (frame >= end) return pauseReplay();
+    replayTimer = setTimeout(tick, 950 / Number($("replaySpeed").value));
+  }
+  tick();
+}
+$("replayFirst").onclick = () => seekReplay(0);
+$("replayPrev").onclick = () => seekReplay(frame - 1);
+$("replayNext").onclick = () => seekReplay(frame + 1);
+$("replayPlay").onclick = () => playReplay(false);
+$("replayFeed").onclick = () => { pauseReplay(); playReplay(true); };
+replayTime.oninput = () => seekReplay(Number(replayTime.value));
+
+function renderReplay(data) {
+  replayData = data;
+  const plan = data.planning;
+  const policy = !plan ? "Each column follows its own LR table."
+    : plan.mode === "incremental" ? "Plan reductions with the current token only."
+    : plan.window ? "Check up to " + plan.window + " following tokens at a fork."
+    : "The error token disables future lookahead.";
+  $("analysisSummary").textContent = "Syntax replay · " + data.start + " · " + data.tokens.length
+    + (data.tokens.length === 1 ? " token" : " tokens") + " · " + policy
+    + (plan?.mode === "first" ? " Stop at the first match." : "")
+    + (plan?.merges ? " Merge actions are skipped. Preview stops at reductions." : "");
+  $("replay").hidden = false;
+  replayTime.max = data.frames.length - 1;
+  drawReplay(0);
+}
+
+let artifact;
+function clearCertificate() {
+  artifact = undefined;
+  $("certificateResult").replaceChildren();
+  $("certificateLevel").value = "";
+}
+analysis.addEventListener("close", () => {
+  ++analysisRequest;
+  clearCertificate();
+});
+
+function showInspection(name, report) {
+  const result = $("certificateResult");
+  const facts = element("dl");
+  for (const [key, value] of report.details) {
+    facts.append(element("dt", "", key), element("dd", "", value));
+  }
+  result.replaceChildren(element("small", "", name), element("h3", "", report.title),
+    element("p", "", report.summary), facts, element("p", "hint", report.scope));
+}
+
+async function inspectCertificate(file) {
+  const request = ++analysisRequest;
+  const result = $("certificateResult");
+  const current = () => request === analysisRequest && analysis.open;
+  result.textContent = "Comparing with the current grammar…";
+  try {
+    if (file) {
+      artifact = undefined;
+      if (file.size > 4 * 1024 * 1024) throw Error("Use a certificate up to 4 MiB.");
+      const text = await file.text();
+      if (!current()) return;
+      artifact = { name: file.name, text };
+    }
+    const report = await engine().certificate(grammar.value, artifact.text,
+      $("certificateLevel").value || undefined);
+    if (current()) showInspection(artifact.name, report);
+  } catch (error) {
+    if (current()) result.replaceChildren(element("strong", "", "Could not match this document."),
+      element("p", "", error.message));
+  }
+}
+$("openCertificate").onclick = () => $("certificateFile").click();
+$("certificateFile").onchange = e => {
+  const [file] = e.target.files;
+  e.target.value = "";
+  if (file) inspectCertificate(file);
+};
+$("certificateLevel").onchange = () => { if (artifact) inspectCertificate(); };
+
+async function showAnalysis(compare, replay = false, certificate = false) {
+  pauseReplay();
+  replayData = null;
+  $("replay").hidden = true;
+  $("compareInput").setAttribute("aria-pressed", replay);
+  $("compareTables").setAttribute("aria-pressed", !replay && !certificate);
+  $("compareCertificate").setAttribute("aria-pressed", certificate);
+  $("certificatePanel").hidden = !certificate;
+  $("optimizationLevel").parentElement.hidden = certificate;
+  $("optimizationLevel").labels[0].hidden = certificate;
+  clearCertificate();
+  stop();
+  ++selection;
+  const request = ++analysisRequest;
+  $("analysisTitle").replaceChildren(icon(compare ? "compare" : "analyze"),
+    compare ? "Optimization" : "Grammar analysis");
+  $("compareLevel").hidden = !compare;
+  $("modePicker").hidden = !replay;
+  $("stateTable").hidden = !compare || certificate;
+  $("analysisState").hidden = $("inspectState").hidden = true;
+  $("reports").replaceChildren();
+  $("tableSummary").replaceChildren();
+  $("tableChanges").replaceChildren();
+  $("analysisSummary").textContent = compare ? "Building both tables…" : "Checking grammar…";
+  if (!analysis.open) analysis.showModal();
+  analysis.scrollTop = 0;
+  if (certificate) {
+    $("analysisSummary").textContent = "Compare this grammar and its final LR table with a generator v2 certificate from rustylr --emit-certificate.";
+    return;
+  }
+  try {
+    const level = $("optimizationLevel").value;
+    const result = replay ? await engine().replay(grammar.value, input.value, level, startRule.value || undefined, $("replayMode").value)
+      : compare ? await engine().optimization(grammar.value, level) : await engine().analyze(grammar.value);
+    if (request !== analysisRequest || !analysis.open) return;
+    if (replay) return renderReplay(result);
+    if (compare) return renderComparison(result);
+    const { algorithm, states, diagnostics } = result;
+    const count = diagnostics.length;
+    $("analysisSummary").textContent = algorithm + " · " + states + " states · Unoptimized · "
+      + (count ? count + (count === 1 ? " diagnostic" : " diagnostics") : "No diagnostics");
+    $("stateNumber").max = states - 1;
+    $("stateNumber").value = trace?.steps[index]?.state ?? 0;
+    $("stateRange").textContent = "0–" + (states - 1);
+    $("inspectState").hidden = false;
+    diagnostics.forEach(showReport);
+  } catch (error) {
+    if (request !== analysisRequest || !analysis.open) return;
+    $("analysisSummary").textContent = replay ? "Could not replay this input." : "Could not build the grammar.";
+    const match = /^Line (\d+) · /.exec(error.message);
+    showReport({ level: "error", line: match && Number(match[1]),
+      message: match ? error.message.slice(match[0].length) : error.message });
+  }
+}
+$("analyze").onclick = () => showAnalysis(false);
+$("optimize").onclick = () => showAnalysis(true, !!trace);
+$("compareTables").onclick = () => showAnalysis(true);
+$("compareCertificate").onclick = () => showAnalysis(true, false, true);
+$("compareInput").onclick = () => showAnalysis(true, true);
+$("replayMode").onchange = () => showAnalysis(true, true);
+$("optimizationLevel").onchange = () => showAnalysis(true, $("compareInput").getAttribute("aria-pressed") === "true");
+
+$("inspectState").onsubmit = async event => {
+  event.preventDefault();
+  const request = ++analysisRequest;
+  const details = $("analysisState");
+  details.hidden = false;
+  details.textContent = "Loading LR items…";
+  const state = $("stateNumber").valueAsNumber;
+  let text;
+  try {
+    const level = $("stateTable").hidden ? "none" : $("stateLevel").value;
+    text = await engine().state(grammar.value, state, level);
+  } catch (error) {
+    text = error.message;
+  }
+  if (request === analysisRequest && analysis.open) details.textContent = text;
+};
+
+const breakpoints = new Set();
+const statePanel = $("statePanel");
+function markTimeline() {
+  $("marks").replaceChildren();
+  trace.steps.forEach(({ type, state }, i) => {
+    const pause = breakpoints.has(state);
+    if (!pause && type !== "fork" && type !== "restore") return;
+    const tick = element("b", pause ? "break" : type);
+    tick.style.left = 100 * i / Math.max(1, timeline.max) + "%";
+    $("marks").append(tick);
+  });
+}
+function showContext(step) {
+  const prefix = trace.contexts[step.pos];
+  const labels = tokens => tokens.map(expectedLabel).join(", ") || "None";
+  $("stackSymbols").textContent = step.stack.map(node => visible(node.label) + "@" + node.state).join(" ") || "Empty";
+  $("expected").textContent = labels(step.expected);
+  $("prefixLabel").textContent = "All paths after " + step.pos + (step.pos === 1 ? " token" : " tokens");
+  $("prefixExpected").textContent = labels(prefix.expected);
+  function visit(at, label, detail) {
+    const button = element("button", "");
+    button.append(element("span", "", label), element("code", "", detail));
+    button.onclick = () => {
+      statePanel.close();
+      jumpTo(at);
+    };
+    if (at === index) button.setAttribute("aria-current", "step");
+    return button;
+  }
+  $("arrivals").replaceChildren(...prefix.steps.map(at => {
+    const row = trace.steps[at];
+    return visit(at, "Branch " + (row.branch + 1) + " · Step " + (at + 1) + " · State " + row.state, labels(row.expected));
+  }));
+  $("pending").replaceChildren(...step.restores.map(at => {
+    const { fork, choice, pos, branch } = trace.steps[at];
+    return visit(at, "Branch " + (branch + 1) + " · Restore step " + (fork + 1) + " · Choice " + (choice + 1),
+      "Token " + pos + " · " + token(pos));
+  }));
+}
+function showStateButton(state) {
+  const button = $("stateButton");
+  button.hidden = false;
+  button.replaceChildren("Context", element("span", "", "· State " + state));
+  button.classList.toggle("pause", breakpoints.has(state));
+  button.setAttribute("aria-label", "Context and state " + state + (breakpoints.has(state) ? ", breakpoint set" : ""));
+}
+$("stateButton").onclick = async () => {
+  stop();
+  const here = trace.steps[index];
+  const { state, checkpoints } = here;
+  const next = trace.steps.findIndex((step, i) => i > index && step.state === state);
+  $("stateTitle").textContent = "Context · State " + state;
+  $("stateStep").textContent = "Branch " + ((tokenRoute?.branch ?? here.branch) + 1) + " · Step " + (index + 1) + " · Lookahead " + token() + " · "
+    + checkpoints + (checkpoints === 1 ? " checkpoint" : " checkpoints");
+  showContext(here);
+  $("breakpoint").checked = breakpoints.has(state);
+  $("breakpoint").onchange = event => {
+    if (event.target.checked) breakpoints.add(state);
+    else breakpoints.delete(state);
+    markTimeline();
+    showStateButton(state);
+  };
+  $("nextVisit").disabled = next < 0;
+  $("nextVisit").onclick = () => {
+    statePanel.close();
+    jumpTo(next);
+  };
+  $("stateDetails").textContent = "Loading LR items…";
+  statePanel.showModal();
+  statePanel.scrollTop = 0;
+  let details;
+  try {
+    details = await engine().state(grammar.value, state);
+  } catch (error) {
+    details = error.message;
+  }
+  if (statePanel.open && trace?.steps[index] === here) $("stateDetails").textContent = details;
+};
+
+// Keep the buttons mounted so a click, keyboard focus or tap survives
+// the intervening reductions and the user can change destinations mid-play.
+function makeTokens() {
+  const tokens = $("tokens");
+  [...trace.chars, "EOF"].forEach((char, i) => {
+    const chip = element("button", "", visible(char));
+    const label = i === trace.chars.length ? "Play to branch result" : "Play to " + token(i) + " at position " + i;
+    chip.title = label;
+    chip.tabIndex = i === 0 ? 0 : -1;
+    chip.setAttribute("aria-label", label);
+    // Keep long inputs a single Tab stop. Arrows choose a destination
+    // without starting playback until Enter or Space is pressed.
+    chip.onfocus = () => {
+      tokens.querySelector('[tabindex="0"]').tabIndex = -1;
+      chip.tabIndex = 0;
+    };
+    chip.onkeydown = event => {
+      const at = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: trace.chars.length }[event.key];
+      if (at === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      tokens.children[at]?.focus();
+    };
+    chip.onclick = () => playToToken(i);
+    tokens.append(chip);
+  });
+}
+
+function render(forward = false, undo) {
+  const step = trace.steps[index], n = tokenRoute?.branch ?? step.branch;
+  const before = (forward || undo) && beforeStep(undo ?? step, !!undo);
+  showStackChange(step);
+  showStateButton(step.state);
   timeline.value = index;
   $("step").textContent = "Step " + (index + 1) + " / " + trace.steps.length;
   timeline.setAttribute("aria-valuetext", $("step").textContent);
@@ -449,62 +1183,105 @@ function render() {
   else statusLabel("Branch " + (n + 1));
   const [action, detail] = describe(step, n);
   $("message").replaceChildren(element("strong", step.type, action), detail);
+  if (undo) $("message").prepend(element("span", "rewind", "◀ Rewind"));
   if (step.type === "fork") {
     // Jump to the exact occurrence in the DFS trace, so subsequent steps
     // and the time slider keep their original order.
     step.actions.forEach((choice, i) => {
       const btn = element("button", "choice", choiceLabel(choice, step));
-      const target = i === 0 ? index + 1 :
-        trace.steps.findIndex(s => s.fork === index && s.action === choice);
+      const target = Playground.choiceStep(trace.steps, index, i);
+      btn.disabled = target < 0;
       btn.onclick = () => jumpTo(target);
       $("message").append(btn);
     });
   }
   const tokens = $("tokens");
-  tokens.replaceChildren();
-  [...trace.chars, "EOF"].forEach((char, i) => {
-    const chip = element("span", i < step.pos ? "read" : i === step.pos ? "look" : "", visible(char));
+  for (const [i, chip] of [...tokens.children].entries()) {
+    chip.classList.toggle("read", i < step.pos);
+    chip.classList.toggle("look", i === step.pos);
+    chip.classList.remove("matched");
+    if (step.type === "reduce" && i >= step.stack.at(-1).from && i < step.pos) chip.classList.add("matched");
     if (i === step.pos) chip.setAttribute("aria-current", "step");
-    tokens.append(chip);
-  });
+    else chip.removeAttribute("aria-current");
+  }
   tokens.scrollLeft = tokens.children[step.pos].offsetLeft - tokens.firstChild.offsetLeft - tokens.clientWidth / 2;
   showBranch(n);
-  drawTree();
+  drawTree(before, forward || !!undo);
 }
 
+let showingResult, playbackEnd, tokenRoute;
 function stop() {
-  clearInterval(timer);
+  clearTimeout(timer);
   timer = null;
+  $("tokens").querySelector(".destination")?.classList.remove("destination");
+  $("message").querySelector(".rewind")?.remove();
+  $("feed").removeAttribute("aria-disabled");
   $("play").replaceChildren(icon("play"));
   $("play").setAttribute("aria-label", "Play");
   $("play").title = "Play";
 }
-function seek(target) {
+function seek(target, forward = false) {
   stop();
+  tokenRoute = null;
+  showingResult = false;
   index = target;
-  render();
+  render(forward);
 }
 function jumpTo(target) {
-  seek(target);
+  seek(target, target === index + 1);
   timeline.focus({ preventScroll: true });
 }
-function play() {
+function scheduleStep() {
+  clearTimeout(timer);
+  timer = setTimeout(advance, 950 / Number($("speed").value));
+}
+function advance() {
+  const direction = Math.sign(playbackEnd - index);
+  const previous = trace.steps[index];
+  if (tokenRoute) {
+    const path = tokenRoute.indices;
+    index = path[path.indexOf(index) + direction];
+  } else index++;
+  render(direction > 0, direction < 0 ? previous : undefined);
+  if (index === playbackEnd || breakpoints.has(trace.steps[index].state)) stop();
+  else scheduleStep();
+}
+function playToToken(position) {
+  stop();
+  showingResult = false;
+  // Retain the chosen branch even when rewinding into its shared prefix.
+  tokenRoute ??= Playground.tokenRoute(trace, trace.steps[index].branch);
+  playbackEnd = tokenRoute.targets[position];
+  if (playbackEnd === index) return;
+  $("tokens").children[position].classList.add("destination");
+  startPlayback();
+}
+function play(oneToken = false) {
   if (timer) return stop();
-  if (index === trace.steps.length - 1) index = 0;
+  const end = trace.steps.length - 1;
+  // Run initially shows a complete tree, which may be the first of several
+  // results. Replay from the beginning unless the user chose a position.
+  if (showingResult || index === end) seek(0);
+  if (!end) return;
+  tokenRoute = null;
+  playbackEnd = oneToken ? Playground.feedTarget(trace.steps, index) : end;
+  startPlayback();
+}
+function startPlayback() {
+  // Keep keyboard focus on Feed across a sequence of reductions.
+  $("feed").setAttribute("aria-disabled", "true");
   $("play").replaceChildren(icon("pause"));
   $("play").setAttribute("aria-label", "Pause");
   $("play").title = "Pause";
-  render();
-  timer = setInterval(() => {
-    index++;
-    render();
-    if (index === trace.steps.length - 1) stop();
-  }, 900 / Number($("speed").value));
+  advance();
 }
 
 function clearTrace(label, message) {
   stop();
-  trace = null;
+  trace = tokenRoute = null;
+  breakpoints.clear();
+  $("stateButton").hidden = true;
+  $("stackChange").hidden = true;
   resolution = null;
   $("groupings").hidden = true;
   $("groupings").replaceChildren();
@@ -519,74 +1296,201 @@ function clearTrace(label, message) {
   timeline.removeAttribute("aria-valuetext");
   for (const el of document.querySelectorAll(".viewer button, #timeline")) el.disabled = true;
 }
-function edited() {
-  highlight();
-  const length = [...input.value].length;
+const startRule = $("startRule"), examplePicker = $("example");
+let mode, selectedStart, revision = 0;
+
+function inputInfo() {
+  const units = mode === "u8" ? "byte" : "token";
+  const length = mode === "u8" ? new TextEncoder().encode(input.value).length
+    : mode === "tokens" ? (input.value.match(/\S+/g) ?? []).length : [...input.value].length;
   input.style.height = input.value.includes("\n") ? "82px" : "";
-  $("count").textContent = length + (length === 1 ? " token" : " tokens");
+  $("count").textContent = mode ? length + " " + units + (length === 1 ? "" : "s") : "";
+}
+
+function configureInput(model, start) {
+  mode = model?.mode;
+  const starts = model?.starts ?? [];
+  startRule.replaceChildren();
+  for (const name of starts) startRule.add(new Option(name));
+  if (starts.includes(start)) startRule.value = start;
+  if (model) selectedStart = startRule.value;
+  $("entry").hidden = starts.length < 2;
+  $("inputLabel").textContent = mode === "tokens" ? "Token names" : mode === "u8" ? "UTF-8 input" : "Input";
+  input.placeholder = mode === "tokens" ? "Space-separated names" : mode === "u8" ? "UTF-8 text" : "Empty input";
+  inputInfo();
+}
+
+function edited(event) {
+  revision++;
+  selection++;
+  if (event.target === grammar) {
+    highlight();
+    selectedStart = startRule.value || selectedStart;
+    configureInput(null);
+  } else inputInfo();
   clearTrace("Edited", "Run the parser to update the trace.");
 }
-function run() {
-  edited();
+
+async function run(initialStart) {
+  const request = ++revision;
+  selection++;
+  const source = grammar.value, text = input.value;
+  clearTrace("Running", "Building the trace…");
   let options;
   try {
-    options = Playground.compareArithmetic(grammar.value, input.value);
-    trace = options.find(option => option.grammar === grammar.value)?.trace
-      ?? Playground.parse(grammar.value, input.value);
+    const runtime = engine();
+    // Resolve all entry points before parsing an edited grammar. The engine
+    // requires an explicit start for a grammar with more than one.
+    if (!mode) {
+      const model = await runtime.diagram(source);
+      if (request !== revision) return;
+      configureInput(model, initialStart ?? selectedStart ?? model.start);
+      if (initialStart && !model.starts.includes(initialStart))
+        throw Error("Unknown start symbol “" + initialStart + "”.");
+    }
+    options = await Playground.compareArithmetic(source, text, runtime);
+    if (request !== revision) return;
+    const result = options.find(option => option.grammar === source)?.trace
+      ?? await runtime.parse(source, text, startRule.value || undefined);
+    if (request !== revision) return;
+    trace = result;
+    configureInput(trace, trace.start);
   } catch (error) {
-    clearTrace("Error", error.message);
+    if (request === revision) clearTrace("Error", error.message);
     return;
   }
   for (const el of document.querySelectorAll(".viewer button, #timeline")) el.disabled = false;
   timeline.max = trace.steps.length - 1;
-  trace.steps.forEach(({ type }, i) => {
-    if (type !== "fork" && type !== "restore") return;
-    const tick = element("b", type);
-    tick.style.left = 100 * i / timeline.max + "%";
-    $("marks").append(tick);
-  });
+  markTimeline();
   showGroupings(options);
   makePaths();
+  makeTokens();
   seek((trace.branches.find(b => b.accepted) ?? trace.branches[0]).end);
+  showingResult = true;
+  return true;
 }
-function loadExample() {
-  const example = Playground.examples[$("example").selectedIndex];
+
+// Drafts live only in this tab. Opening another file, even one with the
+// same basename, must not destroy the current grammar or its test input.
+const entries = [];
+let active;
+function addExample(name, example) {
+  const copies = example.file && entries.filter(entry => entry.file === example.file).length;
+  entries.push(example);
+  examplePicker.add(new Option(copies ? name + " (" + (copies + 1) + ")" : name));
+  examplePicker.selectedIndex = entries.length - 1;
+  return loadExample();
+}
+
+async function loadExample(reset = false) {
+  selection++;
+  const request = ++revision;
+  if (active && !reset) {
+    active.draft = { grammar: grammar.value, input: input.value, start: startRule.value || selectedStart };
+  }
+  active = entries[examplePicker.selectedIndex];
+  if (!active) return;
+  if (reset) delete active.draft;
+  const example = active.draft ?? active;
+  selectedStart = example.start;
+  $("sourceLabel").textContent = active.file ? "File" : active.path ? active.group : "Example";
+  examplePicker.title = active.path || active.file || active.name || "Example";
   grammar.value = example.grammar;
-  input.value = example.input;
-  run();
+  input.value = example.input ?? "";
+  grammar.scrollTop = grammar.scrollLeft = 0;
+  highlight();
+  configureInput(null);
+  if (!active.file || example.input) return run(active.draft ? undefined : example.start);
+
+  clearTrace("Opening", "Reading grammar…");
+  try {
+    const model = example.mode ? example : await engine().diagram(grammar.value);
+    if (request !== revision) return;
+    configureInput(model, example.start);
+    clearTrace("Ready", mode === "tokens" ? "Enter space-separated %token names and run the parser."
+      : "Enter input and run the parser.");
+  } catch (error) {
+    if (request === revision) clearTrace("Error", error.message);
+  }
+}
+
+function saveGrammar() {
+  const text = Playground.downloadText(active?.grammar ?? "", grammar.value);
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = active?.file || active?.path?.split("/").at(-1) || "grammar.rustylr";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 $("source").open = !matchMedia("(max-width: 780px)").matches;
-for (const { name } of Playground.examples) $("example").add(new Option(name));
-$("example").onchange = $("reset").onclick = loadExample;
+async function addSamples() {
+  const samples = await engine().samples();
+  let group;
+  for (const entry of samples) {
+    if (group?.label !== entry.group) {
+      group = document.createElement("optgroup");
+      group.label = entry.group;
+      examplePicker.append(group);
+    }
+    const option = new Option(entry.name, entry.id);
+    option.title = entry.path || entry.name;
+    group.append(option);
+    entries.push(entry);
+  }
+}
+examplePicker.onchange = () => loadExample();
+$("reset").onclick = () => { if (active) loadExample(true); };
+$("saveGrammar").onclick = saveGrammar;
+startRule.onchange = () => {
+  selectedStart = startRule.value;
+  run();
+};
 grammar.oninput = input.oninput = edited;
 grammar.onscroll = scrollEditor;
-$("run").onclick = run;
+$("run").onclick = () => run();
 if (/Mac/.test(navigator.platform)) document.querySelector("kbd").textContent = "⌘ ↵";
 document.addEventListener("keydown", event => {
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !document.querySelector("dialog[open]")) {
-    event.preventDefault();
-    run();
-  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || document.querySelector("dialog[open]")) return;
+  const key = event.key.toLowerCase();
+  if (!["enter", "s", "o"].includes(key)) return;
+  event.preventDefault();
+  if (key === "enter") run();
+  else if (key === "s") saveGrammar();
+  else $("openGrammar").click();
 });
 // Do not replace a focused node, split action or checkpoint control on a tick.
 document.addEventListener("focusin", event => {
   if (timer && event.target.closest("#tree, #message, #jump")) stop();
 });
-$("play").onclick = play;
-$("speed").onchange = () => { if (timer) { stop(); play(); } };
+$("play").onclick = () => play();
+$("feed").onclick = () => { if (!timer) play(true); };
+$("speed").onchange = () => { if (timer) scheduleStep(); };
 $("first").onclick = () => seek(0);
 $("prev").onclick = () => seek(index - 1);
-$("next").onclick = () => seek(index + 1);
-timeline.oninput = () => seek(Number(timeline.value));
+$("next").onclick = () => seek(index + 1, true);
+timeline.oninput = () => {
+  const target = Number(timeline.value);
+  seek(target, target === index + 1 && !timeline.matches(":active"));
+};
 $("fit").onclick = () => { zoom = "fit"; drawTree(); };
 $("plus").onclick = () => { zoom = Math.min(4, actualScale * 1.25); drawTree(); };
 $("minus").onclick = () => { zoom = actualScale / 1.25; drawTree(); };
-new ResizeObserver(() => { if (trace) drawTree(); }).observe($("viewport"));
+const viewport = $("viewport");
+new ResizeObserver(() => {
+  // The message can wrap between steps. A redraw at the same dimensions
+  // would discard the animation just started by render().
+  if (trace && (viewWidth !== viewport.clientWidth || viewHeight !== viewport.clientHeight)) drawTree();
+}).observe(viewport);
 $("help").onclick = $("subset").onclick = event => {
   stop();
   const guide = $("guide");
   guide.showModal();
   guide.scrollTop = event.currentTarget === $("subset") ? $("syntax").offsetTop : 0;
 };
-loadExample();
+clearTrace("Opening", "Loading examples…");
+addSamples().then(() => {
+  // A file can be opened while the WASM module is loading.
+  if (!active && !revision) loadExample();
+}).catch(error => { if (!active) clearTrace("Error", error.message); });

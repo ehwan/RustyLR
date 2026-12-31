@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self'; img-src 'self' data:">
   <title>RustyLR Playground</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="engine.wasm.js"></script>
+  <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -18,23 +20,36 @@
           <path d="M10 9v16M10 21c0-7 13 0 13-10" stroke="white" stroke-width="2.2" fill="none"/>
           <g fill="white"><circle cx="10" cy="9" r="3.3"/><circle cx="10" cy="25" r="3.3"/><circle cx="23" cy="10" r="3.3"/></g>
         </svg>
-        RustyLR <span>Playground</span>
+        RustyLR <span>Playground</span><!-- build revision -->
       </h1>
       <nav>
-        <button id="help"><i data-icon="book"></i>Guide</button>
+        <button id="openGrammar" aria-label="Open .rustylr file" title="Open a .rustylr file in the editor">
+          <i data-icon="open"></i><span>Open .rustylr</span>
+        </button>
+        <button id="saveGrammar" aria-label="Save a copy of the grammar" title="Download the current .rustylr file">
+          <i data-icon="save"></i><span>Save copy</span>
+        </button>
+        <button id="analyze" aria-label="Analyze grammar" aria-haspopup="dialog" title="Check the grammar and inspect LR states">
+          <i data-icon="analyze"></i><span>Analyze</span>
+        </button>
+        <button id="optimize" aria-label="Compare optimizations" aria-haspopup="dialog" title="Compare optimized LR tables">
+          <i data-icon="compare"></i><span>Optimize</span>
+        </button>
+        <button id="help" aria-label="Guide" title="Guide"><i data-icon="book"></i><span>Guide</span></button>
         <a href="https://github.com/ehwan/RustyLR" aria-label="RustyLR on GitHub">
           <i data-icon="github"></i><span>GitHub</span>
         </a>
       </nav>
     </div>
   </header>
+  <input type="file" id="grammarFile" accept=".rustylr" hidden>
   <noscript>Enable JavaScript to run the playground. All parsing happens in this tab.</noscript>
 
   <main class="wrap">
     <section class="panel editor" aria-label="Parser settings">
       <div class="row">
-        <label for="example">Example</label>
-        <button id="reset" title="Reset this example"><i data-icon="reset"></i>Reset</button>
+        <label for="example" id="sourceLabel">Example</label>
+        <button id="reset" title="Restore the original grammar and input"><i data-icon="reset"></i>Reset</button>
       </div>
       <div class="picker">
         <select id="example"></select>
@@ -52,14 +67,21 @@
         </div>
       </details>
 
+      <div class="row" id="entry" hidden>
+        <label for="startRule">Start</label>
+        <div class="picker">
+          <select id="startRule"></select>
+          <i data-icon="down"></i>
+        </div>
+      </div>
       <div class="row input-heading">
-        <label for="input"><i data-icon="input"></i>Input</label>
+        <label for="input"><i data-icon="input"></i><span id="inputLabel">Input</span></label>
         <span id="count"></span>
       </div>
       <textarea id="input" rows="1" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"
         autocorrect="off" placeholder="Empty input"></textarea>
       <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
-      <div class="about">LR(1) simulation <b>·</b> <button id="subset">Supported syntax</button></div>
+      <div class="about">Syntax only <b>·</b> <button id="subset">Input guide</button></div>
     </section>
 
     <section class="panel viewer" aria-labelledby="treeTitle">
@@ -78,19 +100,22 @@
         <div id="viewport" role="region" aria-label="Parser stack and subtrees" tabindex="0">
           <div id="tree"></div>
         </div>
+        <div id="stackChange" hidden></div>
         <div class="legend"><span>Nonterminal</span><span>Token</span></div>
+        <button id="stateButton" aria-haspopup="dialog" title="Compare expected tokens, checkpoints and LR state" hidden></button>
         <div id="inspect" hidden></div>
       </div>
       <div class="trace">
         <div class="event">
           <div role="status" id="message"></div>
-          <div id="tokens" role="group" aria-label="Input position"></div>
+          <div id="tokens" role="group" aria-label="Play forward or backward to an input token"></div>
         </div>
         <div class="controls">
           <button id="first" aria-label="Go to start" title="Go to start"><i data-icon="first"></i></button>
           <button id="prev" aria-label="Previous step" title="Previous step"><i data-icon="prev"></i></button>
           <button id="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
           <button id="next" aria-label="Next step" title="Next step"><i data-icon="next"></i></button>
+          <button id="feed" title="Play up to the next shift, backtrack or branch result">Feed</button>
           <div class="track">
             <div id="marks" aria-hidden="true"></div>
             <input type="range" id="timeline" min="0" value="0" aria-label="Trace step">
@@ -118,21 +143,129 @@
     </section>
   </main>
 
+  <dialog id="analysis" aria-labelledby="analysisTitle">
+    <form method="dialog"><button aria-label="Close analysis"><i data-icon="close"></i></button></form>
+    <h2 id="analysisTitle"><i data-icon="analyze"></i>Grammar analysis</h2>
+    <div id="compareLevel" hidden>
+      <div id="compareMode" role="group" aria-label="Optimization view">
+        <button id="compareInput">Input replay</button>
+        <button id="compareTables">Tables</button>
+        <button id="compareCertificate">Verification</button>
+      </div>
+      <div class="picker" id="modePicker" hidden>
+        <select id="replayMode" aria-label="Replay input mode">
+          <option value="paths">All paths</option>
+          <option value="incremental">Token by token</option>
+          <option value="batch">Batch lookahead</option>
+          <option value="first">First result</option>
+        </select>
+        <i data-icon="down"></i>
+      </div>
+      <label for="optimizationLevel">Compare <code>none</code> with</label>
+      <div class="picker">
+        <select id="optimizationLevel">
+          <option>balanced</option>
+          <option>speed</option>
+          <option>size</option>
+        </select>
+        <i data-icon="down"></i>
+      </div>
+    </div>
+    <p id="analysisSummary" role="status"></p>
+    <section id="certificatePanel" aria-label="Compare a local certificate" hidden>
+      <div class="row">
+        <input type="file" id="certificateFile" accept=".json,application/json" hidden>
+        <button id="openCertificate"><i data-icon="open"></i>Open JSON</button>
+        <div class="picker">
+          <select id="certificateLevel" aria-label="Generator certificate optimization">
+            <option value="">Auto level</option>
+            <option>balanced</option>
+            <option>speed</option>
+            <option>size</option>
+          </select>
+          <i data-icon="down"></i>
+        </div>
+      </div>
+      <div id="certificateResult" role="status"></div>
+      <p class="hint">Files stay in this tab. Auto chooses none or balanced. Select speed or size for those builds. Inspection skips Lean.</p>
+      <a href="https://github.com/ehwan/RustyLR/blob/main/verification/README.md#build-and-replay" target="_blank" rel="noopener noreferrer">Generate and verify a certificate ↗</a>
+    </section>
+    <section id="replay" aria-label="Side-by-side syntax replay" hidden>
+      <div id="replayTracks" aria-live="polite"></div>
+      <div id="replayControls">
+        <button id="replayFirst" aria-label="Go to first frame" title="First frame"><i data-icon="first"></i></button>
+        <button id="replayPrev" aria-label="Previous frame" title="Previous frame"><i data-icon="prev"></i></button>
+        <button id="replayPlay" aria-label="Play comparison" title="Play comparison"><i data-icon="play"></i></button>
+        <button id="replayNext" aria-label="Next frame" title="Next frame"><i data-icon="next"></i></button>
+        <button id="replayFeed" title="Play until either side shifts, restores or ends a branch">Feed</button>
+        <input id="replayTime" type="range" min="0" value="0" aria-label="Comparison frame">
+        <span id="replayFrame"></span>
+        <div class="picker">
+          <select id="replaySpeed" aria-label="Comparison speed">
+            <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+            <option value="2">2×</option><option value="4">4×</option>
+          </select>
+          <i data-icon="down"></i>
+        </div>
+      </div>
+      <div id="replayLog" role="group" aria-label="Jump to a nearby frame"></div>
+      <p class="hint">A dash holds one side while the other advances. Prune explains a skipped choice. The highlighted token blocks it. Tied branches can change order across builds. Replay skips Rust actions.</p>
+    </section>
+    <div id="tableSummary"></div>
+    <form id="inspectState" hidden>
+      <div class="picker" id="stateTable" hidden>
+        <select id="stateLevel" aria-label="Table for state inspection"></select>
+        <i data-icon="down"></i>
+      </div>
+      <label for="stateNumber">LR state</label>
+      <input id="stateNumber" type="number" min="0" step="1" required>
+      <button>Inspect</button>
+      <span id="stateRange"></span>
+    </form>
+    <pre id="analysisState" tabindex="0" aria-live="polite" hidden></pre>
+    <div id="tableChanges"></div>
+    <div id="reports"></div>
+  </dialog>
+
+  <dialog id="statePanel" aria-labelledby="stateTitle">
+    <form method="dialog"><button aria-label="Close state"><i data-icon="close"></i></button></form>
+    <h2 id="stateTitle">LR state</h2>
+    <p id="stateStep"></p>
+    <p class="hint">Stack <code id="stackSymbols"></code></p>
+    <div class="expectations">
+      <div><strong>Next on this stack</strong><code id="expected"></code></div>
+      <div><strong id="prefixLabel">All paths</strong><code id="prefixExpected"></code></div>
+    </div>
+    <p class="hint">Compare the current step with every path just after reading this prefix, including paths already explored.</p>
+    <div id="arrivals" class="visits" aria-label="Jump to a prefix step"></div>
+    <div id="pending" class="visits" aria-label="Restore a saved checkpoint"></div>
+    <div class="row">
+      <label><input type="checkbox" id="breakpoint">Pause here during playback</label>
+      <button id="nextVisit">Next visit<i data-icon="next"></i></button>
+    </div>
+    <pre tabindex="0" id="stateDetails" aria-live="polite"></pre>
+  </dialog>
+
   <dialog id="guide" aria-labelledby="guideTitle">
     <form method="dialog"><button aria-label="Close guide"><i data-icon="close"></i></button></form>
     <h2 id="guideTitle">Explore a parse</h2>
     <p>Choose a branch to see its final tree. In <strong>Ambiguous arithmetic</strong>, reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
     <p>Choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
-    <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next character. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
-    <p>The orange node marks the top of the stack. The outlined input token is next. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
+    <p>Choose <strong>Feed</strong> to watch the reductions before the next token shifts onto the stack. At EOF, feed again to finish the branch. Feed also stops at breakpoints and when the parser backtracks. Choose <strong>Next step</strong> for one action at a time or <strong>Play</strong> to replay the full trace.</p>
+    <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
+    <p>The orange node marks the top of the stack. The outlined input token is next. Select a token to play forward or backward to its shift on this branch. Select <strong>EOF</strong> to reach the branch result. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
     <p>Open <strong>Grammar → Diagram</strong> to explore a rule before precedence or input selects a path. In <strong>Balanced parentheses</strong>, the inner <code>List</code> nests another list. The final <code>List</code> allows another pair to follow. The diagram draws that repetition as a loop.</p>
-    <h3 id="syntax">Supported syntax</h3>
-    <p>This local LR(1) simulator accepts a subset of RustyLR. Use an optional <code>%%</code> and <code>%tokentype char;</code>, one <code>%start</code>, and rules like <code>Expr : Expr '+' Expr | ['0'-'9'] ;</code>.</p>
-    <p>Use ASCII names, quoted characters, short ranges, empty alternatives and <code>//</code> comments. Spaces and line breaks in the input count. Use <code>\n</code> for a line break in a character literal. Rust code, actions, recovery and other patterns are unsupported.</p>
-    <p>Before the rules, use <code>%left</code> or <code>%right</code> with one or more quoted characters per declaration. Declare each character once and keep it outside ranges. Named operators, <code>%precedence</code> and <code>%prec</code> are unsupported.</p>
-    <p>Later declarations bind more tightly. For example, <code>%left '+';</code> followed by <code>%left '*';</code> makes multiplication bind more tightly. Compare the rightmost declared terminal in the production with the next token. A higher production level favors reducing. A higher token level favors shifting. On a tie, <code>%left</code> favors reducing and <code>%right</code> favors shifting. A missing level leaves that pair unresolved.</p>
-    <p>For remaining conflicts the simulator tries reductions in rule order before shifting and explores all branches depth first. RustyLR optimizations and action order can change the trace. Try <code>rustylr --analyze --optimize none</code> on a full grammar for comparison.</p>
-    <p>Limits include 64 input characters, 128 expanded rules, 256 states, 64 branches and 2,048 steps. Complex grammars and non-consuming cycles are rejected.</p>
+    <p>Choose <strong>Open .rustylr</strong> or drop a file into the editor. Switch between files and examples with the selector. Edits stay in this tab until you reload or close it. <strong>Save copy</strong> downloads the current grammar. The original file stays unchanged.</p>
+    <p>Choose <strong>Analyze</strong> to check the grammar without any input. Follow a line number to its rule or inspect an LR state by number. To preview a file before importing it, open <strong>Diagram</strong> and choose <strong>Open .rustylr</strong>.</p>
+    <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. In <strong>Backtracking</strong>, watch the left side rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token. Choose <strong>Tables</strong> to inspect each build. The main tree keeps its original position.</p>
+    <p>Choose <strong>List folding</strong> and switch to <strong>Batch lookahead</strong>. Compare <code>balanced</code> with <code>size</code> to see when an item joins the list through a Fold. <strong>First result</strong> models <code>parse()</code> and stops at the first successful path.</p>
+    <p>Below the guided examples, choose a repository sample to load its grammar and suggested input. The recovery diagnostic intentionally stops at rejection because recovery is disabled.</p>
+    <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
+    <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. Select a step to visit another stack or a checkpoint to see it restored. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
+    <p>In Context, inspect the LR state below the expected tokens. Turn on <strong>Pause here during playback</strong> to stop when the trace next visits this state. Run the parser again to clear breakpoints.</p>
+    <h3 id="syntax">Grammar and input</h3>
+    <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using unoptimized parser tables with precedence applied. It skips Rust actions, token matchers and error recovery, so results can differ from the generated parser.</p>
+    <p>Use a <code>.rustylr</code> grammar. For multiple <code>%start</code> declarations, choose an entry point in <strong>Start</strong>. Enter text for <code>char</code> or UTF-8 bytes for <code>u8</code>. Spaces and line breaks count. For a custom token type, enter space-separated <code>%token</code> names such as <code>num plus num</code>. Use <code>&lt;Others&gt;</code> for the fallback class.</p>
     <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
   </dialog>
 
@@ -140,6 +273,11 @@
     <form method="dialog"><button aria-label="Close diagram"><i data-icon="close"></i></button></form>
     <h2 id="railTitle"><i data-icon="rail"></i>Railroad diagram</h2>
     <p id="railIntro">Read the alternatives from left to right. The parse tree shows one branch for your input.</p>
+    <div class="fileRow">
+      <button id="openAnother"><i data-icon="open"></i>Open .rustylr</button>
+      <span id="railFile" role="status"></span>
+      <button id="useFile" hidden>Use in parser</button>
+    </div>
     <p id="railError" role="alert" hidden></p>
     <div id="railContent">
       <div class="row">
