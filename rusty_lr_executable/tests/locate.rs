@@ -73,7 +73,14 @@ S(MissingType): 'a' { let _ = "🦀한"; missing }
         check(offsets[4], Some("9:55")); // prettyplease adds a comma
         check(code.find("\"wrong\"").unwrap(), Some("7:36"));
         check(code.find("MissingType").unwrap(), None); // generated documentation
-        check(code.rfind("MissingType").unwrap(), Some("5:3"));
+        // Target a return type. The layout macro also contains the type and
+        // its display name, both outside lookup's scope.
+        let result = code.find("-> MissingType").unwrap() + "-> ".len();
+        check(result, Some("5:3"));
+        let report = code.find("__rusty_lr_value_sizes").unwrap();
+        for argument in ["MissingType", "\"MissingType\""] {
+            check(report + code[report..].find(argument).unwrap(), None);
+        }
         // $tokentype preserves the type provider's token, $1 becomes a fresh identifier.
         let stringify = offsets[3];
         check(code[..stringify].rfind("char").unwrap(), Some("4:12"));

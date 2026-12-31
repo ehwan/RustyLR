@@ -10,7 +10,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
-| [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Neither dependency isolation nor reverting to `syn` 2 eliminated slowdowns. |
+| [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 
@@ -64,6 +64,10 @@ Follow-up experiments at `f1fe18d6` tested two proposed fixes.
 - Restoring the dependency versions used before [the move to `syn` 3](https://github.com/ehwan/RustyLR/pull/228) left Batch `deep_parens` slower than `fc1c6312` in all 24 pairs for one build.
 
 With pregenerated parsers and a fixed consumer build, the baseline and final executables matched byte for byte in all three modes. The original builds remain sensitive to code and data placement. The hardware cause is unresolved.
+
+**2026-12-31 · `832de814` to `95b8ec7d` · WSL x86-64, Rust 1.101.** Generating [semantic value layouts](../RUNTIME.md#measure-semantic-values) by default left the regular benchmark's `.text` section byte-identical in a same-path rebuild. The Bison driver enables the `build` and `derive` features on its runtime dependency. Its exception table shrank by 668 bytes and the code moved by 672 bytes in all three modes.
+
+Batch `error_recovery/periodic_errors` took 13.73% longer in the initial 12 pairs. A repeat with 16 pairs per layout measured +11.53% at the native address and −9.17% at +32 bytes. The four-layout estimate was +2.21%. Restoring the original section addresses with link-time padding in a separate control gave +1.27%. Batch `large_dsl_sparse/mixed_ddl_fn` measured +2.71% across the four layouts and +0.95% with the addresses restored. Batch `token_lang/optional_heavy` measured +5.59% across layouts and −0.20% in the control. The padding was confined to the control build. Future comparisons should record the exception table size and the placement of read-only data alongside parser function addresses.
 
 **Revisit with** a controlled change that isolates a specific cost. Keep [per-input and per-layout results](../benchmark/README.md#reading-a-layout-comparison), a same-binary control and independent rebuilds. A suite average can hide a reproducible slowdown.
 

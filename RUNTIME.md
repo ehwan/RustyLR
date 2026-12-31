@@ -1,6 +1,6 @@
 # Using the RustyLR runtime
 
-[Input](#choosing-an-input-method) · [Incremental parsing](#incremental-input) · [Reuse](#reusing-a-context) · [Errors](#handling-failures) · [Allocators](#allocators-and-allocation-failures) · [`no_std`](#no_std-support)
+[Input](#choosing-an-input-method) · [Incremental parsing](#incremental-input) · [Reuse](#reusing-a-context) · [Errors](#handling-failures) · [Allocators](#allocators-and-allocation-failures) · [Value sizes](#measure-semantic-values) · [`no_std`](#no_std-support)
 
 Each [`%start`](SYNTAX.md#start-symbol-must-defined) generates a context. The examples below use `NameContext` from the [filename tutorial](README.md#your-first-parser) and `CallContext` from the [call grammar](README.md#expressive-grammar-syntax). Use the [matching CLI and runtime](rusty_lr_executable/README.md#upgrading-an-existing-parser) when switching versions.
 
@@ -126,6 +126,44 @@ fn arguments(input: &str) -> Result<Vec<String, System>, parser::ParseError<Syst
 ```
 
 The context allocator backs parser stacks, checkpoints, replay buffers, generated lists and automatic boxes. The `String` values built by the grammar's Rust actions still use `Global`. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for custom types, the `allocator` binding in actions and fallible copies during backtracking.
+
+## Measure semantic values
+
+**Unreleased.** The CLI, build scripts and inline macros all generate semantic value layouts. The report uses `rusty_lr::parser::value_sizes::Report`. Rust computes the layouts at compile time. Parsing never reads the report or stores it in the context. Formatting scans the variants without allocating a temporary buffer.
+
+Print the report from a test or from `main`. Choose the allocator type you pass to `new_in` if you use a [custom allocator](SYNTAX.md#allocator-type-optional).
+
+```rust
+println!("{}", parser::Parser::value_sizes()); // Global
+println!("{}", parser::Parser::value_sizes_in::<&std::alloc::System>());
+```
+
+For generic code, use the `rusty_lr::parser::Parser` methods with the `value_sizes::Metadata` bound. This bound distinguishes parsers with layout data from older generated parsers and hand-written tables.
+
+```rust
+use rusty_lr::parser::value_sizes::{Metadata, Report};
+
+fn sizes<P: Metadata>() -> Report {
+    P::value_sizes()
+}
+```
+
+The first line gives the target size and alignment of one ordinary semantic stack slot, including any discriminant and padding. The rows show the stored payload size and alignment in bytes, largest first. The `inline` and `box` columns compare the payload type with `Box<T, A>` for the selected allocator. Neither includes heap contents.
+
+For example, these rows come from a parser with two rules returning the same large array on a 64-bit target.
+
+```text
+Semantic value slot: 264 bytes (alignment 8)
+  stored  align  inline     box  symbols (type)
+     256      1     256       8  Big, Other ([u8; 256])
+      24      8      24       8  'c'+ (Vec<char, $allocator>)
+       8      8       8       8  S (usize)
+       4      4       4       8  %tokentype (char)
+```
+
+Each row groups the symbols sharing a variant after optimization. Changing only `Big` to `Big(box [u8; 256])` leaves `Other` inline. Changing both to [`box`](SYNTAX.md#memory-optimization-with-box) reduced this parser's slot to 24 bytes. Regenerate and compare the first line to see the actual change. State and location stacks, user data and heap allocations are separate. The report flags parsers that can also store payloads in separate typed columns.
+
+You can enforce your own byte budget even when cross-compiling. For example, `const _: () = assert!(parser::Parser::value_sizes().slot.size() <= 64);` checks the default allocator at compile time. The report works with `no_std` and requires no input.
 
 ## `no_std` support
 

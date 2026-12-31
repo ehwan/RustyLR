@@ -1081,6 +1081,10 @@ impl<
         Ok(())
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (CAmbigToken, "CAmbigToken", false, &
+    ["%tokentype"]), (u64, "u64", false, & ["Expr", "Program", "Stmt", "Stmt+"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,

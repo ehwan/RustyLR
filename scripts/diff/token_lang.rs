@@ -7508,6 +7508,16 @@ impl<
         Ok(())
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (LangToken, "LangToken", false, &
+    ["%tokentype", "(arrow, ty)", "(colon, ty)"]), (u64, "u64", false, &
+    ["$sep(Column, comma, +)", "$sep(Expr, comma, *)", "$sep(Expr, comma, +)",
+    "$sep(Param, comma, *)", "$sep(Param, comma, +)", "(else_kw, Block)", "Attr",
+    "Attr+", "Block", "Column", "Expr", "Item", "Item+", "Param", "Program", "Stmt",
+    "Stmt*", "Stmt+"]), (Option < LangToken >, "Option<LangToken>", false, &
+    ["(arrow, ty)?", "(colon, ty)?", "async_kw?", "mut_kw?", "pub_kw?", "unsafe_kw?"]),
+    (Option < u64 >, "Option<u64>", false, & ["(else_kw, Block)?", "Expr?"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,

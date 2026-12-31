@@ -3996,6 +3996,14 @@ impl<
         Ok(())
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (RepToken, "RepToken", false, &
+    ["%tokentype"]), (u64, "u64", false, & ["$sep(WrapNt, comma, *)",
+    "$sep(WrapNt, comma, +)", "LitChain", "LitChain+", "OptEntry", "OptEntry+", "Start",
+    "WrapNt", "WrapNt+"]), (Vec < RepToken, __RustyLRAllocator >,
+    "Vec<RepToken, $allocator>", false, & ["$sep(item, comma, +)", "item+"]), (Option <
+    RepToken >, "Option<RepToken>", false, & ["opt_a?", "opt_b?"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,

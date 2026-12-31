@@ -943,6 +943,10 @@ impl<
         }
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (u8, "u8", false, & ["%tokentype"]), (i64,
+    "i64", false, & ["Digit+", "Expr", "Number"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,

@@ -9215,6 +9215,34 @@ impl<
         }
     }
 }
+::rusty_lr_core::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (Lexed, "Lexed", false, & ["%tokentype",
+    "[^semicolon]"]), (RuleDefArgs, "RuleDefArgs", true, & ["Rule"]), (Option < Group >,
+    "Option<Group>", false, & ["Action", "RuleType"]), (Vec < RuleLineArgs >,
+    "Vec<RuleLineArgs>", false, & ["RuleLines"]), (RuleLineArgs, "RuleLineArgs", true, &
+    ["RuleLine"]), (PrecDPrecArgs, "PrecDPrecArgs", true, & ["PrecDef"]), ((Option <
+    Located < String >>, PatternArgs), "(Option<Located<String>>, PatternArgs)", true, &
+    ["MappedSymbol"]), (TerminalSetItem, "TerminalSetItem", false, &
+    ["TerminalSetItem"]), (TerminalSet, "TerminalSet", false, & ["TerminalSet"]),
+    (PatternArgs, "PatternArgs", false, & ["Pattern"]), ((bool, bool, Option < Location
+    >), "(bool, bool, Option<Location>)", false, & ["SepOptions"]), ((bool, bool),
+    "(bool, bool)", false, & ["SepQuantifier"]), (IdentOrLiteral, "IdentOrLiteral",
+    false, & ["IdentOrLiteral"]), (AllowTarget, "AllowTarget", false, & ["AllowTarget"]),
+    (Vec < (Option < Located < String >>, PatternArgs), __RustyLRAllocator >,
+    "Vec<(Option<Located<String>>, PatternArgs), $allocator>", false, & ["MappedSymbol*",
+    "MappedSymbol+"]), (Vec < PrecDPrecArgs, __RustyLRAllocator >,
+    "Vec<PrecDPrecArgs, $allocator>", false, & ["PrecDef*", "PrecDef+"]), (Option < Lexed
+    >, "Option<Lexed>", false, & ["caret?", "question?"]), (Vec < TerminalSetItem,
+    __RustyLRAllocator >, "Vec<TerminalSetItem, $allocator>", false, &
+    ["TerminalSetItem*", "TerminalSetItem+"]), (Vec < PatternArgs, __RustyLRAllocator >,
+    "Vec<PatternArgs, $allocator>", false, & ["Pattern*", "Pattern+"]), (Vec < Vec <
+    PatternArgs, __RustyLRAllocator >, __RustyLRAllocator >,
+    "Vec<Vec<PatternArgs, $allocator>, $allocator>", false, &
+    ["$sep(Pattern*, pipe, +)"]), (Vec < Lexed, __RustyLRAllocator >,
+    "Vec<Lexed, $allocator>", false, & ["[^semicolon]+"]), (Vec < IdentOrLiteral,
+    __RustyLRAllocator >, "Vec<IdentOrLiteral, $allocator>", false, &
+    ["IdentOrLiteral+"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr_core::parser::table::StaticTables<
     TerminalClasses,

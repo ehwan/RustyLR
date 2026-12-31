@@ -19,7 +19,7 @@ use crate::grammar::ResolvedTableLayout;
 use crate::utils;
 
 enum StackKind {
-    Values { report_sizes: bool },
+    Values,
     Columns,
 }
 
@@ -1449,12 +1449,9 @@ impl Grammar {
     // Compute the hint once for both stack layouts. Keep the scan out of
     // emit_compiletime, even when the generator is linked into a parser binary.
     #[inline(never)]
-    fn emit_data_stack(&self, stream: &mut TokenStream, value_sizes: bool) {
+    fn emit_data_stack(&self, stream: &mut TokenStream) {
         let has_shared_reductions = self.has_shared_reductions();
-        let kind = StackKind::Values {
-            report_sizes: value_sizes,
-        };
-        self.emit_stack_kind(stream, kind, has_shared_reductions);
+        self.emit_stack_kind(stream, StackKind::Values, has_shared_reductions);
         if self.use_payload_stack() && self.optimize {
             self.emit_stack_kind(stream, StackKind::Columns, has_shared_reductions);
         }
@@ -3471,21 +3468,14 @@ impl Grammar {
         }
 
         });
-        if let StackKind::Values { report_sizes: true } = kind {
-            stream.extend(self.emit_value_sizes(
-                &variant_names_in_order,
-                &variant_names_for_nonterm,
-                &terminal_variant_name,
-            ));
-        }
+        stream.extend(self.emit_value_sizes(
+            &variant_names_in_order,
+            &variant_names_for_nonterm,
+            &terminal_variant_name,
+        ));
     }
 
     pub fn emit_compiletime(&self) -> TokenStream {
-        self.emit_compiletime_with_value_sizes(false)
-    }
-
-    /// Emit the parser, optionally including the target-side semantic value size report.
-    pub fn emit_compiletime_with_value_sizes(&self, value_sizes: bool) -> TokenStream {
         let mut stream = TokenStream::new();
         // Repetition types also appear in synthesized productions. A glob lets
         // explicit imports in the grammar take precedence over the prelude.
@@ -3497,7 +3487,7 @@ impl Grammar {
         self.emit_type_aliases(&mut stream);
         self.emit_termclass_enum(&mut stream);
         self.emit_nonterm_enum(&mut stream);
-        self.emit_data_stack(&mut stream, value_sizes);
+        self.emit_data_stack(&mut stream);
         self.emit_parser(&mut stream);
         stream
     }

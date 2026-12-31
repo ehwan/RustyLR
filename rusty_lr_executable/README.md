@@ -18,37 +18,7 @@ For regular files, `rustylr` writes the parser to a temporary file in the destin
 
 ## Measure semantic values
 
-**Unreleased.** Generate a report that your application can print on the target. Use `Builder::value_sizes(true)` in a build script or pass `--value-sizes` to the CLI.
-
-```sh
-rustylr --value-sizes src/grammar.rustylr src/parser.rs
-```
-
-Print the report from a test or from `main`. Choose the allocator type you pass to `new_in` if you use a [custom allocator](../SYNTAX.md#allocator-type-optional).
-
-```rust
-println!("{}", parser::Parser::value_sizes()); // Global
-println!("{}", parser::Parser::value_sizes_in::<&std::alloc::System>());
-```
-
-Rust measures the generated enum and payloads when compiling your application. The first line gives the size and alignment of one ordinary semantic stack slot, including any discriminant and padding. The rows show the stored payload size and alignment in bytes, largest first. The `inline` and `box` columns compare the payload type with `Box<T, A>` for the selected allocator. Neither includes heap contents.
-
-For example, these rows come from a parser with two rules returning the same large array on a 64-bit target.
-
-```text
-Semantic value slot: 264 bytes (alignment 8)
-  stored  align  inline     box  symbols (type)
-     256      1     256       8  Big, Other ([u8; 256])
-      24      8      24       8  'c'+ (Vec<char, $allocator>)
-       8      8       8       8  S (usize)
-       4      4       4       8  %tokentype (char)
-```
-
-Each row groups the symbols sharing a variant after optimization. Changing only `Big` to `Big(box [u8; 256])` leaves `Other` inline. Changing both to [`box`](../SYNTAX.md#memory-optimization-with-box) reduced this parser's slot to 24 bytes. Regenerate and compare the first line to see the actual change. State and location stacks, user data and heap allocations are separate. The report flags parsers that can also store payloads in separate typed columns.
-
-You can enforce your own byte budget even when cross-compiling. For example, `const _: () = assert!(parser::Parser::value_sizes().slot.size() <= 64);` checks the default allocator at compile time. The report works with `no_std` and requires no input.
-
-Use the same flag with [`--check`](#check-a-generated-parser-in-ci). Analysis and conflict baseline commands skip code generation and reject `--value-sizes`.
+**Unreleased.** Every generated parser provides `Parser::value_sizes()`. See [measuring semantic values](../RUNTIME.md#measure-semantic-values) to find large payloads and check the effect of boxing them.
 
 ## Check a generated parser in CI
 
@@ -137,6 +107,8 @@ The search is bounded. Missing evidence can mean the search was inconclusive or 
 Generated code records the internal generator version. When you create a context, `rusty_lr` checks its major and minor components and ignores patch differences. On a mismatch, context creation panics with the compatible runtime and CLI versions. Update the runtime or regenerate the parser with the indicated CLI.
 
 The `v5.2.0` release pairs `rustylr` 2.2.0 with `rusty_lr` 5.2.0. A development checkout can report those same versions after further changes. When testing unreleased changes, build the CLI and runtime from the same revision.
+
+**Unreleased.** New generated modules use a runtime macro for semantic value layouts. Update the runtime and regenerate checked-in modules together before running [`--check`](#check-a-generated-parser-in-ci). The published 5.2.0 runtime lacks this macro. If you tried the earlier development version, remove `--value-sizes` and `Builder::value_sizes(true)`. Direct generator users can call `Grammar::emit_compiletime()` again. The shared report type is now `rusty_lr::parser::value_sizes::Report`.
 
 **Upgrading to `rusty_lr` 5.2.** Regenerate parsers with `rustylr` 2.2. A parser generated with 2.1 can fail to compile when using its `ParseError` alias or panic at context construction. See the [compatibility tests](../scripts/compatibility/README.md).
 
@@ -237,7 +209,6 @@ If the selected table has no state `N`, either state option reports the error on
 | `-o`, `--no-optimization` | Hide optimization reports. Use [`%optimize none;`](../SYNTAX.md#optimization-levels) to disable optimizations. |
 | `--layout MODE` | Choose `auto` (default), `dense` for array lookup or `sparse` for binary search. |
 | `--dense-limit BYTES` | Set the size threshold for automatic layout selection. Defaults to 32768 bytes. |
-| `--value-sizes` | Generate a [semantic value size report](#measure-semantic-values) for the target. |
 | `--no-format` | Skip formatting the generated Rust. |
 
 Run `rustylr --help` for command syntax or `rustylr --version` to check the installed version.

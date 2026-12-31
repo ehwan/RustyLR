@@ -61,8 +61,6 @@ pub struct Builder {
     /// Print debug information about optimization process.
     note_optimization: bool,
 
-    value_sizes: bool,
-
     /// Print to stderr.
     stderr: bool,
 
@@ -89,7 +87,6 @@ impl Builder {
             note_conflicts_resolving: true,
             stderr: false,
             note_optimization: true,
-            value_sizes: false,
             note_backtrace: true,
             is_executable: false,
 
@@ -119,15 +116,6 @@ impl Builder {
     /// Override the grammar's optimization level for this build.
     pub fn optimization(&mut self, level: Optimization) -> &mut Self {
         self.optimization = Some(level);
-        self
-    }
-
-    /// Generate `Parser::value_sizes()` and `Parser::value_sizes_in::<A>()`.
-    ///
-    /// The target compiler measures the semantic stack slot and its payloads.
-    /// Disabled by default. This has no effect on [`Self::analyze`].
-    pub fn value_sizes(&mut self, enabled: bool) -> &mut Self {
-        self.value_sizes = enabled;
         self
     }
 
@@ -1197,7 +1185,7 @@ impl Builder {
     /// Generate parser code in memory.
     pub fn build_impl(&self) -> Result<output::Output, String> {
         let (output_stream, grammar) = self.analyze_impl()?;
-        let expanded_stream = grammar.emit_compiletime_with_value_sizes(self.value_sizes);
+        let expanded_stream = grammar.emit_compiletime();
 
         let num_classes = grammar.terminal_classes.len();
         let num_states = grammar.states.len();
