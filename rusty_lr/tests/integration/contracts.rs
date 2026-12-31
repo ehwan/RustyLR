@@ -333,3 +333,44 @@ mod recovered_span {
         }
     }
 }
+
+// Expansion moves the choice to a marker before the present alternative.
+// The two readings must retain different child spans across input splits.
+macro_rules! expanded_choice {
+    ($name:ident, [$($options:tt)*], [$($optional:tt)+], $first:expr) => {
+        mod $name {
+            use std::ops::Range;
+            rusty_lr::lr1! {
+                $($options)*
+                %tokentype char;
+                %location Range<usize>;
+                %start E;
+                %allow shift_reduce_conflict;
+                %allow reduce_reduce_conflict;
+                E((bool, Range<usize>, Range<usize>))
+                    : 't' { (false, @0.clone(), @0.clone()) }
+                    | '!' 't' { (true, @0.clone(), @0.clone()) }
+                    | '!' $($optional)+ l=E '&' E { (l.0, @l, @0.clone()) };
+            }
+
+            #[test]
+            fn preference_survives_expansion() {
+                let input = [('!', 1..2), ('t', 5..6), ('&', 8..9), ('t', 9..10)];
+                let atom = (true, 1..6, 1..10);
+                let present = (false, 5..6, 1..10);
+                let expected = if $first { [atom, present] } else { [present, atom] };
+                assert_eq!(EContext::new().parse_with_locations(input.clone()).unwrap(), expected[0]);
+                for i in 0..=input.len() {
+                    let mut c = EContext::new();
+                    c.feed_many_with_locations(input[..i].iter().cloned()).unwrap();
+                    let values: Vec<_> = c.parse_all_with_locations(input[i..].iter().cloned())
+                        .unwrap().map(Result::unwrap).collect();
+                    assert_eq!(values, expected);
+                }
+            }
+        }
+    };
+}
+
+expanded_choice!(expanded_greedy, [], [?], false);
+expanded_choice!(expanded_lazy, [%optimize none; %lalr;], [??], true);

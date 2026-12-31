@@ -262,6 +262,14 @@ Comment(Vec<char, $allocator>) : "/*" body=.*? "*/" { body };
 
 In `/*a*//*b*/`, the lazy body tries the closing delimiter after `a` first. The rest of the grammar determines whether that choice succeeds. Parentheses change the meaning of a suffix. `P*?` is a lazy repetition, while `(P*)?` is an optional repetition with type `Option<Vec<T, $allocator>>`.
 
+The same choice applies to an optional prefix, even when RustyLR expands it to avoid an infinite sequence of empty reductions.
+
+```rust
+Expr : 't' | '!' 't' | '!'? Expr '&' Expr;
+```
+
+On `!t&t`, `'!'?` tries to consume `!` as the optional prefix first. With `'!'??` the parser first tries to leave it for the atom `'!' 't'`. Both readings remain available. When two readings take the same prefix, its quantifier gives no preference between groupings of `&`. Use [operator precedence](#operator-precedence) to choose an associativity.
+
 If greedy and lazy preferences compete on the same token in one state, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
 
 ### Terminal sets
@@ -803,6 +811,19 @@ Name:    'x' %dprec 1;
 ```
 
 Both reductions match `x` at EOF. Here only `Keyword` survives. Unlike [greedy and lazy quantifiers](#greedy-and-lazy-quantifiers), priority removes the lower-ranked alternative during generation.
+
+### How ties are explored
+
+The parser makes each choice at the current state and input token. After precedence and priority have removed alternatives, [greedy and lazy preferences](#greedy-and-lazy-quantifiers) apply. With no preference, it tries reductions before shifting. The current builder lists competing reductions in production order in the generated grammar.
+
+```rust
+S(char) : 'x' 'y' { 'X' } | A 'y' { 'B' } | 'x' 'y' { 'Y' };
+A : 'x'!;
+```
+
+With `%optimize none;` on `xy`, reducing `'x'` to `A` leads to `'B'` first. Shifting `'y'` instead leaves two competing reductions, which yield `'X'` then `'Y'`. The first and third alternatives share that shift. Similarly, with `S : A | B;` and both `A` and `B` matching `'x'`, the reductions for `A` and `B` compete before either alternative of `S` can reduce. In `E : E '&' E | 't';` the default reduction tries `(t&t)&t` before `t&(t&t)`.
+
+These examples describe the current search. [Result order](RUNTIME.md#result-order) is reproducible for the same generated parser. Inlining and other rewrites can change the order of ties across builds. Use explicit precedence for a required grouping or select from `parse_all()`.
 
 ## Diagnostic suppression
 

@@ -13,7 +13,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
-| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) also found distinct locations for the same merged token interval. |
+| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
 
 ## Parameterized grammar patterns
 
@@ -111,6 +111,28 @@ The [contract review](optimization-contracts.md) documents the result order, syn
 In the [pattern folding tests](../rusty_lr/tests/integration/optimizations.rs), the optimized parser can group a letter into `Letter+` while the reference still awaits the semicolon. Compare the ordered subtrees under pending repetition and optional wrappers at every incomplete prefix. Compare the entire displayed stack at accepting prefixes. A lost terminal or a changed user subtree remains a regression.
 
 **2026-12-31, after `e283c2e4`.** The [target action contract](optimization-contracts.md#target-contract-for-synthesized-values) moves required results into semantic values. Recovering an outer JSON object can discard a child's diagnostic. The contract for retaining that information is still open.
+
+**2026-12-31, after `4076dc37`.** Recovery can discard a diagnostic carried
+by a discarded semantic value. An optimization check
+also exposed a chain `C → 't'`, `A → C`, `B → A!`. Looking up an already
+redirected goto kept a value after the final discard. Follow the original
+gotos and check the resulting payload bit for the whole chain. This was a
+storage mismatch. No change to the accepted language was established.
+
+Mandatory expansion of `'!'? Expr '&' Expr` used to give the same first
+result for greedy and lazy on `!t&t` when `'!' 't'` was also an atom.
+[The input split tests](../rusty_lr/tests/integration/contracts.rs) distinguish
+both readings and their locations. Preserve the local choice before taking
+the item.
+
+As an independent check, enumerate trees with one to four leaves. Use
+`t` and `!t` as leaves, then combine every ordered pair of smaller trees
+with `&`, with or without a leading `!`. The semantic action distinguishes
+the atoms and grouping and ignores optional prefixes. For all 120 strings,
+the multiset of successful values agreed with all 714 derivations in each
+of four parsers (greedy and lazy, each in unoptimized LR and optimized
+LALR). Every two-chunk split preserved each parser's own result order.
+A proof relating the supplied LR contexts to the source grammar remains open.
 
 ## Maintaining this log
 

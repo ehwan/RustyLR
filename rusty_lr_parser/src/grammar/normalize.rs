@@ -114,6 +114,45 @@ impl Grammar {
         }
     }
 
+    // Once the empty alternative is expanded into the parent there is no
+    // longer a reduction for "skip". Put a zero-width marker before the
+    // present branch instead. Reducing now means "take", so reverse the
+    // shift/reduce preference. The next symbol must still be consumed.
+    fn optional_marker(&mut self, optional: usize) -> usize {
+        use rusty_lr_core::parser::nonterminal::NonTerminalType;
+        use rusty_lr_core::production::ShiftReduceOrder::{ReduceFirst, ShiftFirst};
+        let index = self.nonterminals.len();
+        let nt = &self.nonterminals[optional];
+        let mut name = format!("__RustyLRTake{index}");
+        while self.nonterminals_index.contains_key(&name) {
+            name.push('_');
+        }
+        let mut marker = nt
+            .rules
+            .iter()
+            .find(|rule| rule.tokens.is_empty())
+            .unwrap()
+            .clone();
+        marker.shift_reduce_order = Some(match marker.shift_reduce_order {
+            Some(ShiftFirst) => ReduceFirst,
+            Some(ReduceFirst) => ShiftFirst,
+            None => unreachable!("generated optional has no preference"),
+        });
+        marker.reduce_action = None;
+        self.nonterminals_index.insert(name.clone(), index);
+        self.nonterminals.push(super::NonTerminalInfo {
+            name: super::Located::new(name, nt.name.location()),
+            pretty_name: format!("take({})", nt.pretty_name),
+            ruletype: None,
+            ruletype_boxed: false,
+            rules: vec![marker],
+            root_location: nt.root_location,
+            protected: false,
+            nonterm_type: Some(NonTerminalType::Group),
+        });
+        index
+    }
+
     fn expand_optional_occurrences(&mut self, optional_idx: usize) -> bool {
         let Some(present_token) = self.nonterminals[optional_idx]
             .rules
@@ -124,8 +163,9 @@ impl Grammar {
             return false;
         };
 
+        let marker = self.optional_marker(optional_idx);
         let mut changed = false;
-        for nonterm_idx in 0..self.nonterminals.len() {
+        for nonterm_idx in 0..marker {
             if nonterm_idx == optional_idx {
                 continue;
             }
@@ -166,15 +206,19 @@ impl Grammar {
                         continue;
                     }
 
-                    // Split the occurrence into its absent branch and its present branch.  The
-                    // parent action does not observe the optional value, so the present branch
-                    // carries only the underlying grammar symbol.
+                    // The synthetic marker contributes no location extent.
                     let mut present = present_token.clone();
                     present.mapto = None;
                     present.location = token.location;
 
                     let mut present_variants = variants.clone();
                     for variant in &mut present_variants {
+                        variant.tokens.push(MappedSymbol {
+                            symbol: Symbol::NonTerminal(marker),
+                            mapto: None,
+                            location: token.location,
+                            reduce_action_chains: Vec::new(),
+                        });
                         variant.tokens.push(present.clone());
                     }
                     variants.extend(present_variants);
@@ -190,7 +234,14 @@ impl Grammar {
                         after: variants
                             .iter()
                             .map(|variant| {
-                                self.production_pretty_name(nonterm_idx, &variant.tokens)
+                                // Keep the implementation-only marker out of the grammar example.
+                                let visible: Vec<_> = variant
+                                    .tokens
+                                    .iter()
+                                    .filter(|t| t.symbol != Symbol::NonTerminal(marker))
+                                    .cloned()
+                                    .collect();
+                                self.production_pretty_name(nonterm_idx, &visible)
                             })
                             .collect(),
                     });
@@ -203,6 +254,11 @@ impl Grammar {
             self.nonterminals[nonterm_idx].rules = new_rules;
         }
 
+        if !changed {
+            let unused = self.nonterminals.pop().unwrap();
+            self.nonterminals_index.remove(unused.name.value());
+            return false;
+        }
         let still_referenced = self.nonterminals.iter().any(|nonterm| {
             nonterm.rules.iter().any(|rule| {
                 rule.tokens
@@ -210,7 +266,7 @@ impl Grammar {
                     .any(|token| token.symbol == Symbol::NonTerminal(optional_idx))
             })
         });
-        if changed && !still_referenced {
+        if !still_referenced {
             // Once every occurrence has been structurally expanded, the generated helper has no
             // remaining parser role and can be left empty for the normal cleanup path.
             self.nonterminals[optional_idx].rules.clear();
