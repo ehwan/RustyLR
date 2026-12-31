@@ -42,6 +42,8 @@ For [source locations](SYNTAX.md#location-tracking), feed `(token, location)` pa
 
 ### Stepping through a live parser
 
+To step through your own `.rustylr` file without executing Rust actions, use [`rustylr playground`](rusty_lr_executable/README.md#debug-a-grammar-interactively).
+
 The [debugger example](rusty_lr/examples/debugger.rs) runs a generated parser with a fixed grammar and Rust actions. It reads a date in either day/month or month/day order and returns the date paired with its interpretation. Run it from the repository root.
 
 ```sh

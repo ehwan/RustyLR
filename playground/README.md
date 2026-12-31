@@ -1,20 +1,127 @@
 # RustyLR Playground
 
-Open [index.html](index.html) from a local checkout in a modern browser. Keep the files in this directory together. The page works offline without a build, server or package install.
+[Open the Playground](https://ehwan.github.io/RustyLR/) to step through a grammar in your browser. Parsing runs locally in WebAssembly. Your files stay in this tab. See the [CLI walkthrough](../rusty_lr_executable/README.md#debug-a-grammar-interactively) for terminal sessions or [build the browser engine](#rebuild-the-browser-engine) for a local checkout.
 
 ![The two parse trees for 2+3*4 are available as branches. The selected branch reduces the addition first.](preview.png)
 
-Select **Branch 2** to compare the other grouping. Choose **Show split** to try shifting or reducing at the star.
+## Try a sample
+
+Use the selector above the editor. **Guided** includes a list folding example. **Examples**, **Diagnostics**, **Benchmarks** and **Repository** load the project's tracked `.rustylr` files with editable inputs. **Reset** restores the original grammar and input.
+
+Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmarks → Repetition stress** for folded shifts or **Examples → JSON** for nested values. **Diagnostics → Recovery** deliberately shows a rejected input. The grammar needs error recovery to continue, which the Playground skips.
+
+## Open a project grammar
+
+Choose **Open .rustylr** or drop one UTF-8 file onto the page. The editor opens the source even if the grammar has errors. On small screens, use the folder icon.
+
+Try the [calculator](../example/calculator/src/parser.rustylr). Enter `num plus num star num` and choose **Run parser**. Use the selector above the editor to switch between examples and opened files. Each keeps its own edits and input until you close or reload the tab. **Reset** restores the selected original. **Save copy** downloads the current grammar without changing the original file.
+
+Use **Ctrl+O** to open a file, **Ctrl+S** to download a copy and **Ctrl+Enter** to run. On macOS, use **Command** instead of **Ctrl**.
+
+For grammars with multiple start symbols, select one in **Start**. If you select a start rule in the diagram before importing, the parser uses it. Input depends on the grammar's [token type](../SYNTAX.md#token-type).
+
+| Token type | What to enter |
+| --- | --- |
+| `char` | Text, including any spaces and newlines the grammar should match |
+| `u8` | Text encoded as UTF-8 bytes |
+| Custom type | Whitespace-separated `%token` names, without Rust values or payloads. Use `<Others>` for the fallback class. |
+
+## Analyze a grammar
+
+Choose **Analyze** to check the grammar without test input. The report shows the parser algorithm, state count, warnings and conflict explanations. Select a line number to jump to the corresponding source. Enter any state number in the displayed range and choose **Inspect** to see its productions and transitions, even if your input never reaches it.
+
+## Compare optimizations
+
+Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `speed` or `size`. The selected levels override `%optimize` for this comparison. The main tree stays at its current step with `none`.
+
+### Replay the same input
+
+Choose **Input replay** or enter `replay balanced` in the CLI. Each column walks its own table on the same input and start symbol. **Play** advances both, **Feed** runs until either side shifts, backtracks or ends a branch, and the arrow buttons move one frame at a time. Scrub the slider or select a nearby frame in the log.
+
+Try **Backtracking** with `aby`. Switch input modes and compare the left column. The summary counts the entire traversal, including failed branches. Choosing a mode restarts the comparison and leaves the main tree and Context unchanged.
+
+| Input mode | CLI `--mode` | What happens at `b` |
+| --- | --- | --- |
+| All paths | `paths` (default) | Follow the table directly. Try `A`, reject `y` and restore the checkpoint to try `B`. |
+| Token by token | `incremental` | Plan only the current token, like successive `feed()` calls. Both choices can shift `b`, so the checkpoint remains. |
+| Batch lookahead | `batch` | Treat the input as one chunk, as in `parse_all()`. Seeing `y` rules out `A` before a checkpoint is needed. |
+| First result | `first` | Use the same preview, then stop at the first successful path as in `parse()`. |
+
+All three planning modes discard reductions that cannot lead to a shift of the current token or the final EOF. **Prune** explains a skipped action. The purple token shows what blocked it. This step leaves the stack and input position unchanged.
+
+For batch input, the first live fork on a fresh token can inspect up to eight **following** tokens. The preview follows forced shifts, including compressed chains. A reduction, folded shift, nested conflict or the end of the supplied input stops the preview without ruling out that path. If every choice fails later, the original choices remain available for error reporting. Tokens replayed from a checkpoint get no new preview. Grammars using `error` disable future lookahead.
+
+- **Hold** or a dash keeps one column at its previous step. Alignment pairs as many shifts as possible at matching token positions while preserving each traversal's order. Additional matches use the operation and input position. Reductions also need matching printed productions.
+- **Chain** shows the offset of an individual shift in a compressed row. A fold attached to a **Shift** contributes to both the shift and fold counts. A separate **Fold** uses the item just reduced and consumes no input. Only separate Reduce operations count toward reductions.
+- **Restore** returns to a saved stack and input position. A repeated shift after backtracking appears again. State and branch numbers belong to their own column.
+
+The comparison models syntax decisions from each final LR table. [Result order](../RUNTIME.md#result-order) applies to a fixed parser under deterministic, independent actions. Equally ranked alternatives can change order across optimization levels. Different steps or different first matches alone do not establish a regression.
+
+[Greedy and lazy quantifiers](../SYNTAX.md#greedy-and-lazy-quantifiers) apply where the generator can preserve the local choice. Try `%start Expr; Expr: 't' | '!' 't' | '!'? Expr '&' Expr;` on `!t&t`, then change `'!'?` to `'!'??`. The first reading changes while both trees remain available.
+
+For `%merge`, the runtime can preview through some reductions and combine results. The Playground stops at reductions and keeps syntax paths separate. See [Scope](#scope) for other differences.
+
+### List folding
+
+Try **Guided → List folding** with `(a)(a)(a)`. After reducing `Item`, the parser can initialize `Item+` (**Fold Init**) or add the item to the current list (**Fold Append**). A fold leaves the same grammar symbols as the corresponding reduction. The generator marks eligible productions. The input driver and stack determine which ones can fold.
+
+| Selected build for this example | Token by token or Batch lookahead | First result |
+| --- | --- | --- |
+| `none` | No folds | No folds |
+| `balanced` or `speed` | One append at EOF | No folds |
+| `size` | One initialization and two appends | One initialization and two appends |
+
+In this example, the packed input driver uses ordinary reductions between items (`direct input`). At EOF, `parse_all()` and `accept_all()` use the planner, which can fold the last item. The short EOF path for `parse()` uses ordinary reductions (`direct EOF`). The `size` build omits the packed driver. An explicit location type can still allow list folds. For example, add `%location custom::Span;` to this grammar and run `(a)(a)` at `size` in batch mode. The two folds occur at positions 3 and 6. The Playground never evaluates the Rust type.
+
+Replay assumes the default runtime without the `tree` feature and successful actions. **All paths** shows plain table reductions. Planning modes check the item and list transitions, separator width and saved list state. With conflicts, `%merge` or `error`, an eligible reduction is labeled `fold unknown` and counted as a reduction. The syntax trace cannot establish ownership of the runtime stack in those cases.
+
+### Inspect the tables
+
+Choose **Tables** or enter `optimization balanced` in the CLI. No input is required.
+
+- **Competing actions** groups cells by lookahead label and ordered actions. Select a state number to inspect that table, or enter a level and state in the inspector. A dash means the group is absent in that table. State numbers are local to a build.
+- **Changed productions** counts each printed production before and after optimization, including duplicates and generated rules. Labels include nonzero `%dprec` values and omit Rust actions.
+- The summary counts explicit table entries, including internal start and end markers. A conflict cell has multiple actions on one lookahead, even if `%allow` suppresses its diagnostic. Shift chains can represent several tokens. A folded shift includes a reduction.
+
+Try **Ambiguous arithmetic**. The optimizer can group `+` and `*` into one token class. This can turn several conflict cells into one while both groupings remain possible. Table counts alone cannot establish how many branches run or whether results are equivalent. Even with `none`, a generated parser can skip a path using later input.
+
+## Inspect a certificate
+
+Follow [Build and replay](../verification/README.md#build-and-replay) to generate `target/certificates/calculator.json` with `--emit-certificate`. In the browser, choose **Examples → Calculator**, then **Optimize → Verification → Open JSON**. In the [CLI](../rusty_lr_executable/README.md#debug-a-grammar-interactively), use `playground --inspect-certificate` on the same grammar. Both read one generator v2 document up to 4 MiB.
+
+The inspector compares the final grammar snapshot, including action text, the LR table supplied to the encoder and the packing strategy. It checks record order and that consecutive table snapshots connect. Auto chooses `none` for an unoptimized certificate and `balanced` otherwise. Select `speed` or `size` explicitly for those builds. Different settings can produce identical snapshots. Use the same generator revision if a snapshot differs.
+
+**Inspection does not invoke Lean.** Matching snapshots cannot establish source identity, validate pass evidence or packed bytes, or certify runtime execution. Use `rustylr --verify-certificate` to check the evidence and the generated file against a fresh build. Treat certificates like source files because they can include Rust code.
+
+## Explore a parse
+
+Choose **Feed** to advance by one token. In **Ambiguous arithmetic**, the first press shifts `2` from the input onto the stack. The second shows `2 → Expr` before shifting `+`. A reduction highlights the affected stack entries and their input span, then draws edges up to the new parent. An empty reduction shows `ε`. The stack change stays visible when your system requests reduced motion.
+
+Click an input token below the tree to play forward or backward to the step that shifted it. Click **EOF** for the current branch's result. With the keyboard, Tab to the tokens, use the arrow keys to pick one and press Enter. If the branch rejects before reaching the selected token, playback stops at the rejection. Selecting another token changes the destination immediately. Playback respects the speed and state breakpoints. Rewinding past a split keeps the branch selected for the next token click.
+
+Use **Next step** for a single action or **Play** for continuous playback. After **Run parser**, Feed and Play begin at the start of the trace. Select a node or move the slider to continue from a specific step. At EOF, choose Feed to finish the branch. Feed also stops at a breakpoint, a rejected branch or a restored checkpoint.
+
+In **Ambiguous arithmetic**, select **Branch 2** to compare the other grouping. Choose **Show split** to try shifting or reducing at the star.
 
 In **Ambiguous arithmetic**, select `%left '+' '*';` to reduce first and get `(2+3)*4`, or `%right '+' '*';` to shift first and get `2+(3*4)`. Both operators share one level. Each button changes the declaration in the editor and runs the parser again. **Both trees** restores the original grammar. The comparison works with three single digits joined by `+` or `*` and hides when you customize the grammar.
 
 To give multiplication higher [precedence](../SYNTAX.md#operator-precedence), put `%left '+';` and then `%left '*';` before the rules. Try `2*3+4` to see how this differs from putting both operators in one `%right` declaration.
 
-In the **Backtracking** example, select the rejected branch and step forward to watch the stack and input position rewind.
+## Compare paths in Context
+
+Choose **Backtracking**, jump to the start and press **Feed** twice. Open **Context** below the tree, or enter `context` in the CLI. After `ab`, the first stack expects only `x`. Across paths the next token can be `x` or `y`. Select the second path to see the stack containing `B`. The stack label `B@N` means the parser entered state N on `B`.
+
+- **Next on this stack** follows viable reductions from the selected step. A reduction may already depend on the next token.
+- **All paths** combines the expectations at every shift that reached the same prefix, before acting on the next token. At the empty prefix it uses the start step. A shared prefix needs only one visit until paths split. EOF means the grammar can end here.
+- **Restore** links jump to the next untried choice of each pending checkpoint, innermost first. An already explored path still contributes to **All paths** after its checkpoint is gone.
+
+Below the paths, inspect LR items and transitions. **Next visit** jumps to the next occurrence of this state. **Pause here during playback** marks its visits on the timeline. Rerunning the parser clears breakpoints.
 
 ## Read a railroad diagram
 
-Expand **Grammar** and choose **Diagram** to see the current rules, even before running the parser. Start at the left dot and follow one track to the right. Quoted characters and ranges each match one character. Select an underlined nonterminal to open its rule or use the **Rule** menu. The diagram starts at `%start` each time you open it.
+Expand **Grammar** and choose **Diagram** to see the current rules before parsing. Underlined names open the referenced rule. To preview another file, use **Open .rustylr** inside the diagram or drop it there. Choose **Use in parser** to import it, or close the preview to keep your current position.
+
+Follow a track from the left dot to the right. Each row is an alternative. Groups can contain nested choices. The return arrow shows repetition, including the separator for [lists](../SYNTAX.md#repetition-and-lists). The text below shows the patterns from the rule.
 
 ![The List rule has an empty path and a loop around a parenthesized recursive reference.](railroad.png)
 
@@ -24,12 +131,33 @@ The diagram folds a two-alternative rule into a loop when one alternative starts
 
 ## Scope
 
-The playground simulates canonical LR(1) parsing for a small character-based subset of [RustyLR syntax](../SYNTAX.md). See **Guide** in the page for accepted syntax, search order and limits. It never compiles or executes Rust. It builds the full bounded trace up front, so the timeline can explore both successful and failed paths. RustyLR itself [explores alternatives on demand](../README.md#lazy-backtracking).
+The Playground uses the same Rust syntax engine as the CLI through WebAssembly. The main tree uses unoptimized LR tables with precedence applied. Input replay also walks the selected optimized table. It never compiles or runs Rust supplied in the grammar. Token matchers, reduce actions, `%merge` actions and error recovery are inactive. Context describes a complete syntax replay. Hitting a search limit stops the trace before reporting any prefix results. Semantic rejection, synthesized values and optimizations can change the behavior of a generated parser. Check the full grammar with `rustylr --analyze --optimize none example.rustylr` using the [RustyLR CLI](../rusty_lr_executable/README.md).
 
-To check a complete grammar with the [RustyLR CLI](../rusty_lr_executable/README.md), save it as `example.rustylr` and run `rustylr --analyze --optimize none example.rustylr`. Optimizations can eliminate branches in the generated parser.
+Full files use `%%` and `%tokentype`. A fragment without `%%`, `%tokentype` or `%token` defaults to `char`.
+
+The file limit is 1 MiB with up to 64 nested token groups in the grammar body. The viewer builds the trace up front so you can revisit branches. Trace limits include 256 input tokens, 2,048 steps, 64 branches, 160 stack entries and 64 tree levels. The step and branch limits apply independently to each replay column. Generated Rust parsers [explore alternatives on demand](../README.md#lazy-backtracking).
+
+Expected token searches stop after 200,000 stack visits per session. The browser runs each request in a fresh worker with a 15-second timeout and 256 MiB of WebAssembly memory. If analysis hits a limit, try a smaller grammar or input.
+
+## Rebuild the browser engine
+
+The [WASM adapter](wasm/src/lib.rs) compiles the [shared Rust module](../rusty_lr_executable/src/playground/mod.rs) for the browser. Build the compressed `engine.wasm.js` locally before opening `playground/index.html`, and rebuild it after changing parsing or grammar analysis. It is a generated file. No local server is required. From the repository root, run these commands with stable Rust, Python 3 and Node.js 22 or newer.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 playground/build_wasm.py
+cargo build -p rustylr
+node --test playground/parser.test.js playground/parity.test.js
+```
+
+The WASM build refreshes the [sample catalog](../rusty_lr_executable/src/playground/samples.json) from [guided examples](guided.json) and `git ls-files "*.rustylr"`. New tracked grammars appear on rebuild. Add a suggested input in [build_samples.py](build_samples.py) and a start symbol if needed. For a native-only update, run `python3 playground/build_samples.py` before building the CLI. Use `--check` to detect stale sources. Opening a private file in the browser never adds it to the catalog.
+
+The [Pages workflow](../.github/workflows/playground.yml) builds and tests the CLI and browser from the same revision. Set **Settings → Pages → Source** to **GitHub Actions** once. A successful push to `main` publishes the static site. Use **Run workflow** on `main` to retry a deployment. Pull requests run checks without deploying.
+
+The parity test compares bundled sources, paired replays and optimization reports for all three target levels. It also checks all three planning modes on every bundled input at `balanced`. It checks analysis, diagrams and empty-input traces for every tracked grammar, plus complete sessions and generator state listings at all four levels on selected inputs. Set `RUSTYLR_CLI` to the binary path if you use a custom target directory.
 
 ## Verification
 
-Run `node --test playground/parser.test.js` with Node.js 22 or newer from the repository root. For UI changes, open the page at both desktop and phone widths, switch branches, try a split, select each arithmetic grouping, return to **Both trees**, scrub through a restore and edit both fields. Check keyboard navigation and refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/parser.test.js` with Node.js 22 or newer from the repository root. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
-In **Diagram**, follow a rule with the keyboard and check the **Balanced parentheses** loop in forced colors. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Introduce an undefined name and fix it. Reopen after each edit to check that the diagram follows the editor.
+Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.
