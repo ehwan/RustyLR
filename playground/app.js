@@ -10,6 +10,7 @@ function element(tag, className, text) {
 
 const icons = {
   bindings: "M8 4H4v16h4M16 4h4v16h-4M9 10h6M9 14h6",
+  link: "M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2",
   book: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
   github: "M9 22v-3c-4 1-4-2-6-3m12 6v-4q0-2-1-2c4-.5 7-2 7-7q0-2-2-4 1-2 0-4l-4 2q-3-1-6 0L5 1Q4 3 5 5 3 7 3 9c0 5 3 6.5 7 7q-1 0-1 3",
   reset: "M3 5v6h6M3 11a9 9 0 1 1 2 7",
@@ -722,6 +723,9 @@ function showDiagram(model, message = "", filename = "") {
   $("railError").textContent = message;
   $("railError").hidden = !message;
   $("railContent").hidden = !model;
+  // The diagram picker can preview a different file from the editor.
+  // Share only once the editor contains the previewed grammar.
+  railroad.querySelector(".shareView").hidden = !model || !!filename;
   $("useFile").hidden = !model || !filename;
   $("useFile").onclick = null;
   $("railFile").textContent = filename || active?.file || "or drop a file to preview it";
@@ -801,7 +805,7 @@ function engine() {
   return RustyLR;
 }
 
-async function openDiagram(files) {
+async function openDiagram(files, loaded) {
   const request = ++selection;
   // A close event can arrive *after* the next file selection. Check the
   // dialog directly only for requests made while it was already open.
@@ -810,7 +814,7 @@ async function openDiagram(files) {
   const file = files?.[0];
   stop();
   try {
-    const source = files ? await Playground.readFile(files) : grammar.value;
+    const source = loaded ?? (files ? await Playground.readFile(files) : grammar.value);
     if (!current()) return;
     const model = await engine().diagram(source);
     if (!current()) return;
@@ -835,14 +839,19 @@ async function openDiagram(files) {
 // The main picker opens the source even when it has syntax errors. Only
 // the diagram dialog previews files without changing the current editor.
 async function openFile(files) {
-  if (railroad.open) return openDiagram(files);
+  const preview = railroad.open;
   const request = ++selection;
   stop();
   try {
     const file = files[0];
     const source = await Playground.readFile(files);
     if (request !== selection) return;
+    if (preview && !source.startsWith(PlaygroundLinks.header)) {
+      if (railroad.open) return openDiagram(files, source);
+      return;
+    }
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+    if (await Navigation.drop(file.name, source, request)) return;
     addExample(file.name, { file: file.name, grammar: source });
     $("source").open = true;
     grammar.focus();
@@ -1355,7 +1364,11 @@ $("certificateFile").onchange = e => {
 };
 $("certificateLevel").onchange = () => { if (artifact) inspectCertificate(); };
 
-async function showAnalysis(compare, replay = false, certificate = false) {
+let analysisLevel = "none", beforeCompression = false;
+async function showAnalysis(compare, replay = false, certificate = false, table = "none", pre = false) {
+  analysisLevel = table;
+  beforeCompression = pre;
+  $("stateNumber").labels[0].textContent = pre ? "Analysis state" : "LR state";
   pauseReplay();
   replayData = null;
   $("replay").hidden = true;
@@ -1388,18 +1401,22 @@ async function showAnalysis(compare, replay = false, certificate = false) {
   try {
     const level = $("optimizationLevel").value;
     const result = replay ? await engine().replay(grammar.value, input.value, level, startRule.value || undefined, $("replayMode").value)
-      : compare ? await engine().optimization(grammar.value, level) : await engine().analyze(grammar.value);
+      : compare ? await engine().optimization(grammar.value, level) : await engine().analyze(grammar.value, table);
     if (request !== analysisRequest || !analysis.open) return;
     if (replay) return renderReplay(result);
     if (compare) return renderComparison(result);
     const { algorithm, states, diagnostics } = result;
     const count = diagnostics.length;
-    $("analysisSummary").textContent = algorithm + " · " + states + " states · Unoptimized · "
+    $("analysisSummary").textContent = algorithm + " · " + states + " states · " + (table === "none" ? "Unoptimized" : table) + " · "
       + (count ? count + (count === 1 ? " diagnostic" : " diagnostics") : "No diagnostics");
     $("stateNumber").max = states - 1;
     $("stateNumber").value = trace?.level ? 0 : trace?.steps[index]?.state ?? 0;
     $("stateRange").textContent = "0–" + (states - 1);
     $("inspectState").hidden = false;
+    if (pre) {
+      $("stateNumber").removeAttribute("max");
+      $("stateRange").textContent = "Before compression";
+    }
     diagnostics.forEach(showReport);
   } catch (error) {
     if (request !== analysisRequest || !analysis.open) return;
@@ -1426,8 +1443,8 @@ $("inspectState").onsubmit = async event => {
   const state = $("stateNumber").valueAsNumber;
   let text;
   try {
-    const level = $("stateTable").hidden ? "none" : $("stateLevel").value;
-    text = await engine().state(grammar.value, state, level);
+    const level = $("stateTable").hidden ? analysisLevel : $("stateLevel").value;
+    text = await engine().state(grammar.value, state, level, beforeCompression);
   } catch (error) {
     text = error.message;
   }
@@ -1593,6 +1610,7 @@ function render(forward = false, undo) {
   tokens.scrollLeft = tokens.children[step.pos].offsetLeft - tokens.firstChild.offsetLeft - tokens.clientWidth / 2;
   showBranch(n);
   Inspector.follow(step, n);
+  highlightCase();
   drawTree(before, forward || !!undo);
 }
 
@@ -1664,6 +1682,7 @@ function startPlayback() {
 }
 
 function clearTrace(label, message) {
+  clearCase();
   stop();
   Inspector.reset();
   trace = tokenRoute = null;
@@ -1764,6 +1783,8 @@ async function run(initialStart) {
   makeTokens();
   seek((trace.branches.find(b => b.accepted) ?? trace.branches.find(b => trace.steps[b.end].type === "reject") ?? trace.branches[0]).end);
   showingResult = true;
+  const c = active?.caseData;
+  if (c && treeLevel.value === "none" && source === active.grammar.replace(/\r\n?/g, "\n") && text === c.input && trace.start === c.start) showCase(c);
   return true;
 }
 
@@ -1806,7 +1827,7 @@ async function loadExample(reset = false) {
   }
   highlight();
   configureInput(null);
-  if (!active.file || example.input) return run(active.draft ? undefined : example.start);
+  if (!active.file || example.input || active.parse) return run(active.draft ? undefined : example.start);
 
   clearTrace("Opening", "Reading grammar…");
   try {
@@ -1822,10 +1843,13 @@ async function loadExample(reset = false) {
 
 function saveGrammar() {
   const text = Playground.downloadText(active?.grammar ?? "", grammar.value);
+  downloadGrammar(text, active?.file || active?.path?.split("/").at(-1) || "grammar.rustylr");
+}
+function downloadGrammar(text, filename) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = active?.file || active?.path?.split("/").at(-1) || "grammar.rustylr";
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -1908,15 +1932,4 @@ $("help").onclick = $("subset").onclick = event => {
 };
 Inspector.setup();
 clearTrace("Opening", "Loading examples…");
-addSamples().then(() => {
-  // A file can be opened while the WASM module is loading.
-  if (!active && !revision) {
-    if (location.hash === "#bindings") {
-      examplePicker.value = "bindings/no-values";
-      treeLevel.value = "grammar";
-    } else if (location.hash === "#call") {
-      examplePicker.value = "bindings/0";
-    }
-    loadExample();
-  }
-}).catch(error => { if (!active) clearTrace("Error", error.message); });
+Navigation.start().catch(error => clearTrace("Error", error.message));

@@ -127,9 +127,9 @@
     return data;
   }
 
-  const state = (source, index, level = "none") => raw({op: "state", source, index, level});
+  const state = (source, index, level = "none", analysis = false) => raw({op: "state", source, index, level, analysis});
   const optimization = (source, level = "balanced") => raw({op: "optimization", source, level});
-  const analyze = source => raw({op: "analyze", source});
+  const analyze = (source, level) => raw({op: "analyze", source, level});
   const samples = () => raw({op: "samples"});
   const replay = (source, input, level = "balanced", start, mode = "paths") =>
     raw({op: "replay", source, input, level, start, mode});

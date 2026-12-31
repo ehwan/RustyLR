@@ -137,6 +137,7 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
         stack: &Stack,
         [left, right]: [impl DoubleEndedIterator<Item = &'t DerivationTree<Token<T>, N>>; 2],
         allowed: impl Fn(Token<T>) -> bool,
+        mut capture: impl FnMut(Vec<Token<T>>, [Vec<Option<usize>>; 2], usize),
     ) -> bool
     where
         T: 't,
@@ -173,14 +174,48 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
                 {
                     continue;
                 }
+                // Retain context only after a successful proof. Bound the optional
+                // work separately so display limits cannot affect the search.
+                let mut save = |this: &Self| {
+                    if !cfg!(feature = "diagnostic-replay") || a.len() + c.len() > 2048 {
+                        return;
+                    }
+                    let common = a.iter().zip(&c).take_while(|(x, y)| x == y).count();
+                    let mut input: Vec<_> = a.iter().filter_map(word).collect();
+                    if !t.is_eof() {
+                        input.push(t);
+                    }
+                    if input.len() > 257 {
+                        return;
+                    }
+                    let pos = a[..common].iter().filter_map(word).count();
+                    let Some(prefix) = this.replay_actions(
+                        &a[..common],
+                        input.get(pos).copied().unwrap_or(Token::Eof),
+                    ) else {
+                        return;
+                    };
+                    let path = |actions: &[Action<T>]| {
+                        actions
+                            .iter()
+                            .map(|act| match act {
+                                Action::Shift(_) => None,
+                                Action::Reduce(id) => Some(*id),
+                            })
+                            .collect()
+                    };
+                    capture(input, [path(&a), path(&c)], *prefix.last().unwrap());
+                };
                 // Most examples can end immediately after the merge.
                 if t.is_eof() {
                     if !self.advance(stack, t, None, &mut b.0)?.is_empty() {
+                        save(self);
                         return Ok(true);
                     }
                 } else if self.ensure_machine(augmented)
                     && self.machine.as_ref().unwrap().accepts_next(stack, t, b)?
                 {
+                    save(self);
                     return Ok(true);
                 }
             }

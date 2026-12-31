@@ -1124,3 +1124,27 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 @media (max-width: 780px) {
   .viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) { height: auto }
 }
+
+#evidence {padding:10px 16px 14px; border-bottom:1px solid var(--line); background:#fbfcfe}
+.evTitle {display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px; align-items:baseline; margin:0 0 8px; font-size:14px}
+.evTitle span {color:var(--muted); font-size:12px; white-space:pre}
+.evActions {display:grid; grid-template-columns:auto 1fr 1fr; gap:9px}
+.evActions button {display:grid; min-width:0; grid-template-columns:100%; text-align:left; align-content:center; justify-items:start; gap:2px; color:#1b3244; padding:8px 12px; background:white; border:1px solid #ccd5e0}
+.evActions button:hover, .evActions button[aria-pressed=true] {color:#9d371a; border-color:var(--accent); background:var(--peach)}
+.evActions strong {font-size:13px}
+.evActions code {display:block; max-width:100%; white-space:nowrap; overflow:auto; font:600 15px var(--mono); color:#116348}
+.evActions button:first-child code {font-size:13px; color:inherit}
+@media (min-width:781px){main.wrap:has(#evidence:not([hidden])){grid-template-rows:clamp(550px,100dvh - 225px,900px) auto}}
+@media (max-width:780px){.viewer:has(#evidence:not([hidden])){min-height:555px}}
+@media (max-width:620px){#evidence{padding:7px 10px 9px}.evActions{gap:5px}.evActions button{padding:6px}.evActions strong,.evActions code{font-size:12px}.evTitle{font-size:13px}}
+
+
+#linkNotice { margin-top: 10px; padding: 10px 14px; border-radius: 8px; background: var(--peach); overflow-wrap: anywhere }
+#linkNotice button, .dialogShare, #share > button { color: #a93813; border: 1px solid var(--line); background: white; padding: 5px 10px; font-size: 14px }
+.dialogShare { float: right; margin-right: 42px }
+#share { max-width: min(510px, 95vw) }
+#share h3 { margin-top: 26px }
+#share label { display: flex; gap: 6px; font-size: 14px }
+#viewUrl { display:block; width:100%; min-height:64px; resize:vertical; margin:12px 0; padding:8px; font:13px var(--mono); overflow-wrap:anywhere; border:1px solid var(--line); border-radius:6px }
+@media (max-width: 1100px) { nav .shareView span { display: none } }
+@media (max-width: 440px) { nav #openGrammar span { display:none } .dialogShare {float:none; margin-bottom:6px} }

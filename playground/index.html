@@ -15,6 +15,8 @@
   <script defer src="inspector.js"></script>
   <script defer src="recovery-examples.js"></script>
   <script defer src="recovery.js"></script>
+  <script defer src="links.js"></script>
+  <script defer src="navigation.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -41,6 +43,7 @@
         <button id="optimize" aria-label="Compare optimizations" aria-haspopup="dialog" title="Compare optimized LR tables">
           <i data-icon="compare"></i><span>Optimize</span>
         </button>
+        <button class="shareView" title="Save or link this view" aria-label="Save or link this view" aria-haspopup="dialog"><i data-icon="link"></i><span>Share</span></button>
         <button id="help" aria-label="Guide" title="Guide"><i data-icon="book"></i><span>Guide</span></button>
         <a href="https://github.com/ehwan/RustyLR" aria-label="RustyLR on GitHub">
           <i data-icon="github"></i><span>GitHub</span>
@@ -49,6 +52,20 @@
     </div>
   </header>
   <input type="file" id="grammarFile" accept=".rustylr" hidden>
+  <div class="wrap" id="linkNotice" role="status" hidden>
+    <span id="linkText"></span><button id="pickLinked">Choose file</button><button id="dismissLink">Dismiss</button>
+  </div>
+  <dialog id="share" aria-labelledby="shareTitle">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <h2 id="shareTitle">Save this view</h2>
+    <p>Drop the replay file into the Playground to reopen this position. It includes the grammar and any test input.</p>
+    <button id="saveReplay">Save replay .rustylr</button>
+    <h3>Link to this view</h3>
+    <p id="linkScope"></p>
+    <label><input id="includeSource" type="checkbox"> Include the full grammar in the URL</label>
+    <textarea id="viewUrl" rows="3" readonly aria-label="Playground URL"></textarea>
+    <button id="copyLink">Copy link</button> <span id="copyStatus" role="status"></span>
+  </dialog>
   <noscript>Enable JavaScript to run the playground. All parsing happens in this tab.</noscript>
 
   <main class="wrap">
@@ -115,6 +132,7 @@
           <button id="fit" aria-label="Fit tree" title="Fit tree"><i data-icon="fit"></i></button>
         </div>
       </div>
+      <section id="evidence" aria-label="Compare the two reported parses" hidden></section>
       <div id="groupings" role="group" aria-label="Compare arithmetic groupings" hidden></div>
       <div id="cohort" role="group" aria-label="Recovery decision and saved stacks" hidden></div>
       <div id="recovery" hidden>
@@ -197,6 +215,7 @@
 
   <dialog id="analysis" aria-labelledby="analysisTitle">
     <form method="dialog"><button aria-label="Close analysis"><i data-icon="close"></i></button></form>
+    <button class="shareView dialogShare" aria-haspopup="dialog">Share view</button>
     <h2 id="analysisTitle"><i data-icon="analyze"></i>Grammar analysis</h2>
     <div id="compareLevel" hidden>
       <div id="compareMode" role="group" aria-label="Optimization view">
@@ -281,6 +300,7 @@
 
   <dialog id="statePanel" aria-labelledby="stateTitle">
     <form method="dialog"><button aria-label="Close state"><i data-icon="close"></i></button></form>
+    <button class="shareView dialogShare" aria-haspopup="dialog">Share view</button>
     <h2 id="stateTitle">LR state</h2>
     <p id="stateStep"></p>
     <p class="hint">Stack <code id="stackSymbols"></code></p>
@@ -334,6 +354,7 @@
 
   <dialog id="railroad" aria-labelledby="railTitle" aria-describedby="railIntro railError">
     <form method="dialog"><button aria-label="Close diagram"><i data-icon="close"></i></button></form>
+    <button class="shareView dialogShare" aria-haspopup="dialog">Share view</button>
     <h2 id="railTitle"><i data-icon="rail"></i>Grammar diagrams</h2>
     <p id="railIntro">Read the alternatives from left to right. The parse tree shows one branch for your input.</p>
     <div class="fileRow">

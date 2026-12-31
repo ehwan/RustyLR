@@ -16,6 +16,29 @@ For regular files, `rustylr` writes the parser to a temporary file in the destin
 
 `rustylr` follows symbolic links and keeps the links in place, even when it needs to create the target. Other hard links keep the previous contents. On Unix, new files respect the process umask and replacements preserve the existing read, write and execute bits. Special mode bits, ownership, ACLs and extended attributes may change. The CLI writes directly to Unix pipes and devices and to `NUL` on Windows.
 
+## Open a result in the Playground
+
+In an interactive terminal, follow **Open in Playground** under a conflict or use the link after a report. If your terminal does not recognize file URLs, copy the entire URL, including everything after the hash sign, into a local browser. The viewer runs offline. It never needs a running CLI, web server or upload.
+
+```sh
+rustylr example/diagnostics/multiple.rustylr out.tab.rs
+rustylr --analyze --state 6 example/diagnostics/multiple.rustylr
+rustylr playground example/diagnostics/multiple.rustylr --diagram --rule Expr
+rustylr playground example/diagnostics/multiple.rustylr 2pbcy --replay balanced --mode batch
+```
+
+Open each link before the next command. The first stops at the second plus in `1n+n+n`. Select either branch to compare the accepted trees. A diagnostic receives a case link only when both paths can be reproduced on the same complete input. Incomplete examples, unsupported rewrites and the [Playground limits](../playground/README.md#scope) can prevent replay. The compiler still reports the conflict.
+
+The [state options](#check-a-grammar) preserve the optimization level and distinguish the table before compression from the final table. `--explain-optimization` can open a comparison with `none` for an optimized build. This compares the Playground's grammar tables with the selected optimization level. CLI layout overrides and code generation decisions remain in the text report. A `playground` invocation opens its initial operation. Use [Share](../playground/README.md#save-or-link-a-view) in the browser to save a later position.
+
+### Cache and privacy
+
+The CLI caches one viewer per version of its assets. Each canonical grammar path has one HTML file containing a **complete local copy of the grammar, including Rust code, and any input**. Built-in samples have separate keys. A new linked invocation for the same file atomically replaces the previous document, including all its destinations. A clean rebuild refreshes an existing document with no conflict targets. When the revision changes, opening an old URL shows the latest cached grammar with a notice. An already open tab keeps its in-memory contents. Concurrent writers publish complete files and the last replacement wins.
+
+Use `--playground-links never` to disable caching and links. The default `auto` requires a terminal on stdout. Use `always` to include links when redirecting human-readable output. JSON, checks, location lookups, conflict baseline operations and Cargo build scripts do not create links. Cache failures leave the underlying report and exit status intact.
+
+On Linux the directory is `$XDG_CACHE_HOME/rustylr/playground` or `~/.cache/rustylr/playground`. On Windows it is under `%LOCALAPPDATA%\rustylr\playground`. Set `RUSTYLR_REPORT_DIR` to an existing private directory to override it. To open links in a Windows browser from WSL, choose a Windows directory mounted under `/mnt/c`. A remote browser needs access to the same files. The cache has no timer. Delete it to clear saved sources and old viewers. The CLI recreates missing assets on the next linked run.
+
 ## Measure semantic values
 
 **Unreleased.** Every generated parser provides `Parser::value_sizes()`. See [measuring semantic values](../RUNTIME.md#measure-semantic-values) to find large payloads and check the effect of boxing them.
@@ -261,6 +284,8 @@ The report goes to stdout and also works during generation or `--check`. It leav
 If the selected table has no state `N`, either state option reports the error on stderr and exits with code `1` in analysis, generation and check modes. It leaves existing files unchanged and creates no output file. Generation may print parser statistics to stdout before the error. Grammar errors, including denied conflicts, stop the command before state inspection. Passing both state options gives exit code `2`.
 
 ## Options
+
+Use [`--playground-links auto|always|never`](#cache-and-privacy) to control browser links.
 
 | Option | Effect |
 | --- | --- |
