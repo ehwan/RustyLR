@@ -138,6 +138,11 @@ impl Grammar {
         }
         for nonterm in &mut self.nonterminals {
             for rule in &mut nonterm.rules {
+                #[cfg(feature = "playground-bindings")]
+                rule.syntax.remap(|s| match s {
+                    Symbol::NonTerminal(n) => Symbol::NonTerminal(nonterm_old_to_new[n]),
+                    _ => s,
+                });
                 for token in &mut rule.tokens {
                     if let Symbol::NonTerminal(nonterm_idx) = token.symbol {
                         token.symbol = Symbol::NonTerminal(nonterm_old_to_new[nonterm_idx]);

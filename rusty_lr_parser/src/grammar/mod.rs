@@ -18,6 +18,11 @@ use crate::terminal_info::TerminalInfo;
 use crate::terminal_info::TerminalName;
 use crate::utils;
 
+#[cfg(feature = "playground-bindings")]
+pub(crate) mod bindings;
+#[cfg(feature = "playground-bindings")]
+#[doc(hidden)]
+pub use bindings::{ListOperand, SyntaxRule};
 #[cfg(feature = "certificate-data")]
 mod certificate;
 mod diagnostics;
@@ -172,6 +177,13 @@ pub struct Grammar {
 
     /// rule definitions
     pub nonterminals: Vec<NonTerminalInfo>,
+    #[cfg(feature = "playground-bindings")]
+    track_bindings: bool,
+    // A sparse syntax observer of the bypass pass, before state numbering
+    // changes. No row is consulted to choose an action in the inspector.
+    #[cfg(feature = "playground-bindings")]
+    syntax_edges:
+        Vec<BTreeMap<rusty_lr_core::Symbol<TerminalSymbol<usize>, usize>, (usize, Vec<usize>)>>,
     /// ident - index map for non-terminals
     pub nonterminals_index: HashMap<String, usize>,
 

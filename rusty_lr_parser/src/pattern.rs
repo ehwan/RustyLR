@@ -1,3 +1,5 @@
+#[cfg(feature = "playground-bindings")]
+use crate::grammar::bindings::Part::{Item, List, Separator};
 use crate::terminal_info::TerminalName;
 
 use crate::symbol::MappedSymbol;
@@ -148,6 +150,8 @@ impl Pattern {
             prec: None,
             dprec: None,
             shift_reduce_order: exit.then_some(order),
+            #[cfg(feature = "playground-bindings")]
+            syntax: Default::default(),
             is_used: true,
         };
         let mut add = |rules| {
@@ -163,6 +167,8 @@ impl Pattern {
                 protected: false,
                 nonterm_type: Some(NonTerminalType::Group),
             });
+            #[cfg(feature = "playground-bindings")]
+            grammar.record_counted(index, item.symbol);
             grammar
                 .nonterminals_index
                 .insert(name.value().clone(), index);
@@ -340,6 +346,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
                 let line2 = Rule {
@@ -365,6 +373,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
 
@@ -379,6 +389,8 @@ impl Pattern {
                     nonterm_type: Some(NonTerminalType::PlusLeft),
                 };
                 grammar.nonterminals.push(nonterm_info);
+                #[cfg(feature = "playground-bindings")]
+                grammar.record_list(newrule_idx, &[&[Item], &[List, Item]]);
                 grammar
                     .nonterminals_index
                     .insert(newrule_name.value().clone(), newrule_idx);
@@ -426,6 +438,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let nonterm_info = NonTerminalInfo {
@@ -439,6 +453,8 @@ impl Pattern {
                         nonterm_type: Some(NonTerminalType::Plus),
                     };
                     grammar.nonterminals.push(nonterm_info);
+                    #[cfg(feature = "playground-bindings")]
+                    grammar.record_list(newrule_idx, &[&[List]]);
                     grammar
                         .nonterminals_index
                         .insert(newrule_name.value().clone(), newrule_idx);
@@ -471,6 +487,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -493,6 +511,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: None,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
 
@@ -507,6 +527,8 @@ impl Pattern {
                         nonterm_type: Some(NonTerminalType::PlusRight),
                     };
                     grammar.nonterminals.push(nonterm_info);
+                    #[cfg(feature = "playground-bindings")]
+                    grammar.record_list(newrule_idx, &[&[Item], &[Item, List]]);
                     grammar
                         .nonterminals_index
                         .insert(newrule_name.value().clone(), newrule_idx);
@@ -569,6 +591,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -578,6 +602,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
 
@@ -592,6 +618,8 @@ impl Pattern {
                         nonterm_type: Some(NonTerminalType::Star),
                     };
                     grammar.nonterminals.push(nonterm_info);
+                    #[cfg(feature = "playground-bindings")]
+                    grammar.record_list(newrule_idx, &[&[List], &[]]);
                     grammar
                         .nonterminals_index
                         .insert(newrule_name.value().clone(), newrule_idx);
@@ -618,6 +646,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -627,6 +657,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let nonterm_info = NonTerminalInfo {
@@ -640,6 +672,8 @@ impl Pattern {
                         nonterm_type: Some(NonTerminalType::Star),
                     };
                     grammar.nonterminals.push(nonterm_info);
+                    #[cfg(feature = "playground-bindings")]
+                    grammar.record_list(newrule_idx, &[&[List], &[]]);
                     grammar
                         .nonterminals_index
                         .insert(newrule_name.value().clone(), newrule_idx);
@@ -682,6 +716,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: None,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -691,6 +727,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
 
@@ -731,6 +769,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: None,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -740,6 +780,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
 
@@ -804,6 +846,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: None,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     rules.push(rule);
@@ -874,6 +918,8 @@ impl Pattern {
                                 prec: None,
                                 dprec: None,
                                 shift_reduce_order: None,
+                                #[cfg(feature = "playground-bindings")]
+                                syntax: Default::default(),
                                 is_used: true,
                             };
                             (rule, None)
@@ -890,6 +936,8 @@ impl Pattern {
                                 prec: None,
                                 dprec: None,
                                 shift_reduce_order: None,
+                                #[cfg(feature = "playground-bindings")]
+                                syntax: Default::default(),
                                 is_used: true,
                             };
                             let ruletype = elements[unique_child_idx].ruletype.clone();
@@ -911,6 +959,8 @@ impl Pattern {
                                 prec: None,
                                 dprec: None,
                                 shift_reduce_order: None,
+                                #[cfg(feature = "playground-bindings")]
+                                syntax: Default::default(),
                                 is_used: true,
                             };
                             (rule, Some(typename))
@@ -995,6 +1045,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
 
@@ -1058,6 +1110,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
 
@@ -1114,6 +1168,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
                 let rule2 = Rule {
@@ -1145,6 +1201,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
 
@@ -1159,6 +1217,8 @@ impl Pattern {
                     nonterm_type: Some(NonTerminalType::PlusLeft),
                 };
                 grammar.nonterminals.push(nonterm_info);
+                #[cfg(feature = "playground-bindings")]
+                grammar.record_list(newrule_idx, &[&[Item], &[List, Separator, Item]]);
                 grammar
                     .nonterminals_index
                     .insert(newrule_name.value().clone(), newrule_idx);
@@ -1212,6 +1272,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: order,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
                     let rule2 = Rule {
@@ -1240,6 +1302,8 @@ impl Pattern {
                         prec: None,
                         dprec: None,
                         shift_reduce_order: None,
+                        #[cfg(feature = "playground-bindings")]
+                        syntax: Default::default(),
                         is_used: true,
                     };
 
@@ -1254,6 +1318,8 @@ impl Pattern {
                         nonterm_type: Some(NonTerminalType::PlusRight),
                     };
                     grammar.nonterminals.push(nonterm_info);
+                    #[cfg(feature = "playground-bindings")]
+                    grammar.record_list(newrule_idx, &[&[Item], &[Item, Separator, List]]);
                     grammar
                         .nonterminals_index
                         .insert(newrule_name.value().clone(), newrule_idx);
@@ -1312,6 +1378,8 @@ impl Pattern {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: order,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
                 let mut rules = vec![exit(vec![inner.symbol], ReduceAction::Identity(0))];
@@ -1344,6 +1412,16 @@ impl Pattern {
                         NonTerminalType::Star
                     }),
                 });
+                #[cfg(feature = "playground-bindings")]
+                grammar.record_list(
+                    index,
+                    match (*trailing, *at_least_one) {
+                        (false, true) => &[&[List]],
+                        (false, false) => &[&[List], &[]],
+                        (true, true) => &[&[List], &[List, Separator]],
+                        (true, false) => &[&[List], &[List, Separator], &[]],
+                    },
+                );
                 grammar
                     .nonterminals_index
                     .insert(name.value().clone(), index);

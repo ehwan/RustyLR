@@ -21,6 +21,8 @@ syn = { version = "3.0", features = ["extra-traits", "full", "visit"] }
 
 [features]
 default = []
+# Carry source occurrences and list roles through Playground table optimization.
+playground-bindings = []
 # The browser can compare snapshots without the native checker.
 certificate-data = ["dep:serde_json"]
 verification = ["certificate-data"]

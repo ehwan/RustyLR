@@ -705,6 +705,10 @@ impl Grammar {
             precedence_levels: Default::default(),
 
             nonterminals: Default::default(),
+            #[cfg(feature = "playground-bindings")]
+            track_bindings: false,
+            #[cfg(feature = "playground-bindings")]
+            syntax_edges: Default::default(),
             nonterminals_index: Default::default(),
 
             lalr: grammar_args.lalr,
@@ -1324,6 +1328,8 @@ impl Grammar {
                     prec,
                     dprec,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 });
             }
@@ -1423,6 +1429,8 @@ impl Grammar {
                     prec: None,
                     dprec: None,
                     shift_reduce_order: None,
+                    #[cfg(feature = "playground-bindings")]
+                    syntax: Default::default(),
                     is_used: true,
                 };
                 augmented_rules.push(rule);

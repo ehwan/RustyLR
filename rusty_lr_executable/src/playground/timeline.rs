@@ -68,9 +68,9 @@ pub enum Action {
 pub enum Event {
     Start,
     Shift {
-        #[serde(skip)]
+        #[serde(skip_serializing_if = "Option::is_none")]
         fold: Option<usize>,
-        #[serde(skip)]
+        #[serde(skip_serializing_if = "Option::is_none")]
         chain: Option<(usize, usize)>,
     },
     Reduce {
@@ -138,6 +138,7 @@ struct Cursor {
     path: Vec<Choice>,
     budget: usize,
     detailed: bool,
+    offset: usize,
 }
 
 pub(super) fn actions(g: &Grammar, state: usize, term: Term) -> Vec<Action> {
@@ -176,7 +177,15 @@ fn viable(g: &Grammar, stack: &[usize], term: Term, budget: &mut usize) -> Resul
         *budget = budget
             .checked_sub(1)
             .ok_or("Expected token search limit reached.")?;
-        let choices = actions(g, *states.last().unwrap(), term);
+        let state = *states.last().unwrap();
+        // A goto can enter the first row of a compressed shift chain.
+        if g.states[state].chain.is_some() {
+            if preview::chain_step(g, (state, 0), term).is_some() {
+                return Ok(true);
+            }
+            continue;
+        }
+        let choices = actions(g, state, term);
         if choices.iter().any(|a| matches!(a, Action::Shift { .. })) {
             return Ok(true);
         }
@@ -282,6 +291,14 @@ impl Trace {
         state: usize,
     ) -> Result<Vec<String>, String> {
         let row = &g.states[state];
+        if let Some(chain) = &row.chain {
+            let term = chain
+                .steps
+                .get(c.offset)
+                .ok_or("Invalid shift chain offset.")?
+                .0;
+            return Ok(vec![g.class_pretty_name_list(term, 4)]);
+        }
         let mut candidates = row
             .shift_goto_map_term
             .iter()
@@ -311,7 +328,7 @@ impl Project {
         self.walk(input, requested, None)
     }
 
-    // The tree and Context queries use uncompressed tables. Replay only
+    // The tree and Context queries retain the complete forest. Replay only
     // needs stack snapshots and operations, including compressed shifts.
     pub(super) fn walk(
         &self,
@@ -374,8 +391,8 @@ impl Project {
             path: vec![],
             budget: 200_000,
             detailed,
+            offset: 0,
         };
-        let mut offset = 0;
         let mut forks = 0;
         let mut start = 0;
         trace.record(&mut c, g, empty, Event::Start)?;
@@ -389,9 +406,9 @@ impl Project {
                 preview.begin(c.pos);
             }
             let mut choices = if let Some(row) = &g.states[state].chain {
-                if let Some((target, next)) = preview::chain_step(g, (state, offset), term) {
-                    chain = Some((offset + 1, row.steps.len()));
-                    offset = next;
+                if let Some((target, next)) = preview::chain_step(g, (state, c.offset), term) {
+                    chain = Some((c.offset + 1, row.steps.len()));
+                    c.offset = next;
                     vec![Action::Shift { target, fold: None }]
                 } else {
                     vec![]
@@ -436,7 +453,7 @@ impl Project {
                 start = trace.steps.len();
                 let saved = &trace.steps[fork];
                 // The saved fork necessarily belongs to an ordinary row.
-                offset = 0;
+                c.offset = 0;
                 preview.restore();
                 c.pos = saved.pos;
                 c.stack.clone_from(&saved.stack);
@@ -479,6 +496,8 @@ impl Project {
             let (node, event) = match action {
                 Action::Shift { target, fold } => {
                     let mut from = c.pos;
+                    let mut children = None;
+                    let mut depth = 0;
                     let label = if let Some(id) = fold {
                         // The incoming token is the last symbol of the
                         // folded production. Init consumes just that token.
@@ -489,6 +508,29 @@ impl Project {
                             .ok_or("Invalid fold width.")?;
                         if keep < c.stack.len() {
                             from = trace.nodes[c.stack[keep]].from;
+                        }
+                        if detailed {
+                            // A fused shift has no intermediate stack state.
+                            // Its token is an arena leaf at the same step,
+                            // attached only to the actual fold result.
+                            let mut popped = c.stack.split_off(keep);
+                            depth = 1 + popped
+                                .iter()
+                                .map(|&i| trace.nodes[i].depth)
+                                .max()
+                                .unwrap_or(0);
+                            popped.push(trace.nodes.len());
+                            trace.nodes.push(Node {
+                                label: trace.chars[c.pos].clone(),
+                                state: target,
+                                from: c.pos,
+                                to: c.pos + 1,
+                                step,
+                                depth: 0,
+                                children: None,
+                            });
+                            children = Some(popped);
+                        } else {
                             c.stack.truncate(keep);
                         }
                         trace.rules[id].lhs.clone()
@@ -503,8 +545,8 @@ impl Project {
                             from,
                             to: c.pos,
                             step,
-                            depth: 0,
-                            children: None,
+                            depth,
+                            children,
                         },
                         Event::Shift { fold, chain },
                     )
@@ -523,10 +565,13 @@ impl Project {
                         .map(|&i| trace.nodes[i].depth)
                         .max()
                         .unwrap_or(0);
-                    if detailed && depth > 64 {
-                        return Err(
-                            "Tree deeper than 64 levels. Simplify the grammar or input.".into()
-                        );
+                    // Each shift fold may retain one extra list level
+                    // without occupying a stack slot.
+                    let depth_limit = if g.optimize { MAX_INPUT + 64 } else { 64 };
+                    if detailed && depth > depth_limit {
+                        return Err(format!(
+                            "Tree deeper than {depth_limit} levels. Simplify the grammar or input."
+                        ));
                     }
                     let from = children.first().map_or(c.pos, |&i| trace.nodes[i].from);
                     (
@@ -577,7 +622,10 @@ fn covers_domain(grammar: &Grammar) -> bool {
 
 // Each augmented production pairs a virtual start token with a declared
 // nonterminal. Use that binding even when several starts share a prefix.
-fn entry<'a>(grammar: &'a Grammar, requested: Option<&str>) -> Result<(u32, &'a str), String> {
+pub(super) fn entry<'a>(
+    grammar: &'a Grammar,
+    requested: Option<&str>,
+) -> Result<(u32, &'a str), String> {
     let mut entries = Vec::new();
     for rule in &grammar.builder.rules {
         if let [
@@ -604,7 +652,7 @@ fn entry<'a>(grammar: &'a Grammar, requested: Option<&str>) -> Result<(u32, &'a 
     Err(format!("choose --start from: {names}"))
 }
 
-fn classify(grammar: &Grammar, input: &str) -> Result<Vec<(usize, String)>, String> {
+pub(super) fn classify(grammar: &Grammar, input: &str) -> Result<Vec<(usize, String)>, String> {
     let count = if grammar.is_char {
         input.chars().count()
     } else if grammar.is_u8 {

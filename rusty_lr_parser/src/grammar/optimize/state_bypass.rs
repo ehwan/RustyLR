@@ -82,7 +82,7 @@ impl Grammar {
     }
 
     pub(super) fn bypass_reduce_only_states(
-        &self,
+        &mut self,
         states: &mut [IntermediateState<TerminalSymbol<TerminalClass>, usize>],
     ) {
         // A bypass must simulate one forced reduction. Resolve the whole
@@ -113,6 +113,10 @@ impl Grammar {
             })
             .collect();
 
+        #[cfg(feature = "playground-bindings")]
+        if self.track_bindings {
+            self.syntax_edges = vec![Default::default(); states.len()];
+        }
         let mut changes = Vec::new();
         for i in 0..states.len() {
             let row = &states[i];
@@ -130,6 +134,8 @@ impl Grammar {
                 if matches!(symbol, Symbol::Terminal(TerminalSymbol::Error)) {
                     continue;
                 }
+                #[cfg(feature = "playground-bindings")]
+                let mut evidence = (symbol, Vec::new());
                 let mut edge = original;
                 for _ in 0..self.nonterminals.len() {
                     let Some((lhs, child, forward)) = candidates[edge.state] else {
@@ -158,9 +164,17 @@ impl Grammar {
                     {
                         break;
                     }
+                    #[cfg(feature = "playground-bindings")]
+                    if self.track_bindings {
+                        evidence.1.push(lookaheads[0].1[0]);
+                    }
                     edge.state = parent.state;
                     edge.push = forward && parent.push;
                     symbol = Symbol::NonTerminal(lhs);
+                }
+                #[cfg(feature = "playground-bindings")]
+                if self.track_bindings {
+                    self.syntax_edges[i].insert(evidence.0, (edge.state, evidence.1));
                 }
                 if edge != original {
                     changes.push((slot, edge));
