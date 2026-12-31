@@ -25,6 +25,10 @@ fn main() -> ExitCode {
 }
 
 fn run(args: arg::GenerateArgs) -> Result<(), ()> {
+    let args = arg::GenerateArgs {
+        check: args.check || args.verify_certificate.is_some(),
+        ..args
+    };
     let input_file = match args.input_file.as_deref() {
         Some(input_file) => input_file,
         None => {
@@ -37,6 +41,11 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     let mut builder = rusty_lr_buildscript::Builder::new();
     builder.is_executable = true;
     builder.file(input_file);
+    builder.require_verification(
+        args.require_verification
+            || args.emit_certificate.is_some()
+            || args.verify_certificate.is_some(),
+    );
     builder.track_ambiguity(args.track_ambiguity);
     if args.no_conflict {
         builder.note_conflicts(false);
@@ -76,7 +85,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         return Ok(());
     }
 
-    let out = builder.build_impl().map_err(drop)?;
+    let (out, certificate) = builder.build_with_certificate().map_err(drop)?;
     print_reports(&out.grammar, &args)?;
 
     // format the generated code
@@ -124,6 +133,41 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         "Generated Codes End"
     );
     let path = Path::new(&args.output_file);
+    if let Some(file) = args
+        .emit_certificate
+        .as_ref()
+        .or(args.verify_certificate.as_ref())
+    {
+        let certificate =
+            certificate.ok_or_else(|| eprintln!("Missing verified generator certificate"))?;
+        if args.verify_certificate.is_some() {
+            // Byte equality binds the supplied witness to a fresh, checked translation.
+            if !output::matches(file, certificate.as_bytes())
+                .map_err(|e| eprintln!("Cannot check certificate {}: {e}", file.display()))?
+            {
+                eprintln!(
+                    "Certificate differs from this translation: {}",
+                    file.display()
+                );
+                return Err(());
+            }
+        } else {
+            return output::write_pair(
+                Path::new(input_file),
+                path,
+                output_string.as_bytes(),
+                file,
+                certificate.as_bytes(),
+            )
+            .map_err(|e| {
+                eprintln!(
+                    "Cannot write {} and {}: {e}",
+                    path.display(),
+                    file.display()
+                )
+            });
+        }
+    }
     if !args.check && args.locate.is_none() {
         return output::write(path, output_string.as_bytes())
             .map_err(|e| eprintln!("Error writing output file: {}: {e}", args.output_file));

@@ -44,6 +44,7 @@ fn main() {
                 ("tests/token_order.rustylr", "tokens_"),
             ] {
                 Builder::new()
+                    .require_verification(true)
                     .file(file)
                     .note_conflicts(false)
                     .optimization(level)

@@ -1,6 +1,7 @@
 # Grammar optimization certificates
 
-An optimized certificate records one `grammar` trace between the two semantic liveness passes.
+When a checker is selected, [the emitter](../rusty_lr_parser/src/grammar/optimize/evidence.rs)
+records one `grammar` trace between the two semantic liveness passes.
 An invalid start or disabled optimization bypasses this stage. The source
 snapshot follows the first liveness pass. Every pass is observed, even on an
 early exit. Equal consecutive snapshots are omitted. The output after
@@ -51,7 +52,8 @@ or recovery. Actions reading `@$` stay in their original production.
 
 [Normalization.lean](RustyLR/Normalization.lean) starts from the second
 value pass, or the unoptimized grammar when optimization is disabled.
-Each expansion includes the production list and LR rows seen by the
+Each [expansion](../rusty_lr_parser/src/grammar/verification/normalization.rs)
+includes the production list and LR rows seen by the
 builder with earlier choice markers stripped from right sides. Lean derives
 the first optional whose empty alternative returns to the same state.
 It checks that the value and location of the occurrence are unused, excludes
@@ -175,3 +177,6 @@ and a delay past a sibling.
 including missing trials, disconnected tables, reordered markers and
 cycles before and after a rotation. Run `lake env lean ChoiceTests.lean`
 from this directory after building the checker.
+
+[Development checks](README.md#development-checks) include mutations of
+real normalization traces, row decisions, helper mappings and fold payloads.

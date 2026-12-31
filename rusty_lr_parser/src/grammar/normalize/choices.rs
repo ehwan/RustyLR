@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusty_lr_core::builder::{DiagnosticCollector, State};
 use rusty_lr_core::{Symbol, TerminalSymbol};
 
+#[cfg(feature = "verification")]
+use super::super::verification::normalization::Trace;
 use super::{Grammar, ParseError, TerminalClass};
 use crate::symbol::MappedSymbol;
 
@@ -328,10 +330,16 @@ impl Grammar {
         plain: &Table,
         start: usize,
         first: usize,
+        #[cfg(feature = "verification")] trace: &mut Option<Trace>,
     ) -> Result<Table, BTreeSet<Change>> {
         let trial = self
             .optional_table(start, None)
             .map_err(|_| BTreeSet::from([Change::Build]))?;
+        // The replay needs all attempted grammars, including rejected prefixes.
+        #[cfg(feature = "verification")]
+        if let Some(trace) = trace {
+            trace.attempt(&trial.builder, &trial.states, &trial.collector);
+        }
         let mut changes = trial.changes(plain, start, first, self);
         if self.find_glr_reduction_cycle(&trial.states).is_some() {
             changes.insert(Change::Cycle);
@@ -350,9 +358,20 @@ impl Grammar {
         start: usize,
         first: usize,
         plain: Table,
+        #[cfg(feature = "verification")] trace: &mut Option<Trace>,
     ) -> Result<Table, ParseError> {
+        #[cfg(feature = "verification")]
+        if let Some(trace) = trace {
+            trace.plain(&plain.builder, &plain.states, &plain.collector);
+        }
         self.guard_recovery(&plain, first);
-        let mut changes = match self.try_takes(&plain, start, first) {
+        let mut changes = match self.try_takes(
+            &plain,
+            start,
+            first,
+            #[cfg(feature = "verification")]
+            trace,
+        ) {
             Ok(table) => return Ok(table),
             Err(changes) => changes,
         };
@@ -392,7 +411,13 @@ impl Grammar {
                 let mid = good + (bad - good) / 2;
                 restore(self, &enabled[..mid]);
                 if self
-                    .try_takes(&plain, start, first)
+                    .try_takes(
+                        &plain,
+                        start,
+                        first,
+                        #[cfg(feature = "verification")]
+                        trace,
+                    )
                     .is_err_and(|observed| observed.contains(&change))
                 {
                     bad = mid;
@@ -409,13 +434,25 @@ impl Grammar {
             }
             enabled[good] = false;
             restore(self, &enabled);
-            match self.try_takes(&plain, start, first) {
+            match self.try_takes(
+                &plain,
+                start,
+                first,
+                #[cfg(feature = "verification")]
+                trace,
+            ) {
                 Ok(_) => break,
                 Err(next) => changes = next,
             }
         }
         self.compact_takes(first);
-        if let Ok(table) = self.try_takes(&plain, start, first) {
+        if let Ok(table) = self.try_takes(
+            &plain,
+            start,
+            first,
+            #[cfg(feature = "verification")]
+            trace,
+        ) {
             return Ok(table);
         }
         // Compaction only renumbers synthetic symbols. Fail closed even

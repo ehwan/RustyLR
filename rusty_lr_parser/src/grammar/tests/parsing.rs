@@ -106,7 +106,7 @@ fn directives_rules_sep_and_box() {
     let expr = &boxed.nonterminals[boxed.nonterminals_index["Expr"]];
     assert!(expr.ruletype_boxed);
     assert_eq!(expr.ruletype.as_ref().unwrap().to_string(), "MyType");
-    let code = boxed.emit_compiletime().to_string();
+    let code = boxed.emit_fixture().to_string();
     assert!(code.contains("Box"));
     assert!(code.contains("try_box_in"));
     assert!(code.contains("* val") || code.contains("*val"));

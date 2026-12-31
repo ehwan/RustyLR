@@ -17,5 +17,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Update stable Rust
         run: rustup update stable --no-self-update
+      - name: Build the pinned Lean checker
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: verification
+          auto-config: 'false'
+          build: 'true'
       - name: Compare random grammars
         run: python3 -B scripts/grammar-diff/run_seeds.py nightly

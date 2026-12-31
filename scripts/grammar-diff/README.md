@@ -1,5 +1,7 @@
 # Grammar differential tests
 
+Build the [Lean checker](../../verification/README.md) before running this harness. It validates every generated parser. The fixed grammar families also have a deliberately stricter differential comparison of tie order and diagnostic details. A difference there requires investigation against the [result](../../RUNTIME.md#result-order) and [failure](../../SYNTAX.md#reporting-failures) contracts.
+
 The [bootstrap script](../bootstrap_test.sh) and [nightly workflow](../../.github/workflows/grammar-diff-nightly.yml) use the same [batch runner](run_seeds.py).
 
 | Trigger | Seeds | Local command from the repository root |
@@ -24,6 +26,8 @@ Each seed builds a finite grammar over `a` and `β`. Four levels combine earlier
 - a `y` prefix where only the rejecting alternative is available
 - parentheses with and without an injected error or closing delimiter
 - a trailing unexpected token
+
+The [build script](build.rs) requires [generator verification](../../CONTRIBUTING.md#verify-lr-table-transformations) for every seed, layout and optimization level. A failed check stops generation before the runtime comparisons below.
 
 The test uses `none` with sparse tables as its reference. It checks all four optimization levels with both explicit table layouts. It compares the first parse against the first item of the full enumeration, then checks every result in order, including duplicates. Each production synthesizes the word and a postorder trace of production IDs and byte spans. Recovery records the span of `error`. Failures retain the offending token, logical index, byte span, expected terminals and action errors with their own traces.
 

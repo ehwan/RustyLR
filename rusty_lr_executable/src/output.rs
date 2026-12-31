@@ -32,6 +32,26 @@ pub(super) fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
         Err(e) if e.kind() == ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
+    prepare(path, contents, permissions)?.commit()
+}
+
+struct Pending {
+    file: tempfile::NamedTempFile,
+    target: PathBuf,
+}
+
+impl Pending {
+    fn commit(self) -> io::Result<()> {
+        self.file.persist(self.target)?;
+        Ok(())
+    }
+}
+
+fn prepare(
+    path: &Path,
+    contents: &[u8],
+    permissions: Option<fs::Permissions>,
+) -> io::Result<Pending> {
     if let Some(permissions) = &permissions {
         // Rename checks the directory's permissions. Also require write access
         // to the old file, without truncating it.
@@ -59,8 +79,7 @@ pub(super) fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
             .set_permissions(fs::Permissions::from_mode(permissions.mode() & 0o777))?;
     }
     file.as_file().sync_all()?;
-    file.persist(target)?;
-    Ok(())
+    Ok(Pending { file, target })
 }
 
 // Rename replaces a final symlink. Follow it first, even when the last
@@ -80,4 +99,71 @@ fn resolve_target(path: &Path) -> io::Result<PathBuf> {
         }
     }
     Err(io::Error::other("too many symbolic links in output path"))
+}
+
+pub(super) fn write_pair(
+    input: &Path,
+    output: &Path,
+    rust: &[u8],
+    certificate: &Path,
+    evidence: &[u8],
+) -> io::Result<()> {
+    // Resolve directory and dangling symlink aliases even for new outputs.
+    fn destination(path: &Path) -> io::Result<PathBuf> {
+        let target = resolve_target(path)?;
+        let name = target.file_name().ok_or(ErrorKind::InvalidInput)?;
+        let parent = target.parent().ok_or(ErrorKind::InvalidInput)?;
+        Ok(fs::canonicalize(if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        })?
+        .join(name))
+    }
+    fn permissions(path: &Path) -> io::Result<Option<fs::Permissions>> {
+        match fs::metadata(path) {
+            Ok(m) if m.is_file() => Ok(Some(m.permissions())),
+            Ok(_) => Err(io::Error::other("expected a regular output file")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+    let output = destination(output)?;
+    let certificate = destination(certificate)?;
+    let old_rust = permissions(&output)?;
+    let old_cert = permissions(&certificate)?;
+    let same_name = output == certificate
+        || (cfg!(any(windows, target_os = "macos"))
+            && output.parent() == certificate.parent()
+            && output
+                .file_name()
+                .unwrap()
+                .eq_ignore_ascii_case(certificate.file_name().unwrap()));
+    if same_name
+        || (old_rust.is_some() && same_file::is_same_file(&output, input)?)
+        || (old_cert.is_some() && same_file::is_same_file(&certificate, input)?)
+        || (old_rust.is_some()
+            && old_cert.is_some()
+            && same_file::is_same_file(&output, &certificate)?)
+    {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "use separate files for the grammar, generated Rust and certificate",
+        ));
+    }
+
+    // Finish both temporary files before replacing either destination.
+    // The two renames can be interrupted independently.
+    let new_certificate = old_cert.is_none();
+    let code = prepare(&output, rust, old_rust)?;
+    let proof = prepare(&certificate, evidence, old_cert)?;
+    code.commit()?;
+    if new_certificate {
+        // Even if the filesystem aliases two previously absent Unicode
+        // names, publishing the certificate must never replace the parser.
+        proof.file.persist_noclobber(proof.target)?;
+        Ok(())
+    } else {
+        proof.commit()
+    }
 }

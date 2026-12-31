@@ -12,13 +12,10 @@ categories = ["parsing"]
 
 
 [dependencies]
-rusty_lr_parser = { version = "5.2.0", path = "../rusty_lr_parser" }
+rusty_lr_parser = { version = "5.2.0", path = "../rusty_lr_parser", features = ["verification"] }
 rusty_lr_core = { version = "5.2.0", path = "../rusty_lr_core", features = [
     "builder",
 ] }
 codespan-reporting = "0.13"
 proc-macro2 = { version = "1.0.86", features = ["span-locations"] }
 quote = "1.0"
-
-[features]
-default = []

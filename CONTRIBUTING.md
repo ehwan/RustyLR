@@ -17,9 +17,23 @@ git diff
 
 The script rewrites RustyLR's own parser and the [parser snapshots](scripts/diff) locally. Review the diff and include only relevant changes. CI checks the snapshots and compares the formatted parser with the committed file.
 
-Bootstrap regenerates the parser twice per table layout, checks that the outputs match and tests the resulting parser. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
+Bootstrap regenerates the parser twice per table layout, compares verified and ordinary output and runs grammar parsing tests with each resulting parser. The workspace step uses the ordinary feature set. Separate checks enable Lean for the generator tests and the integration grammars. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
 
 If a change affects a terminal image or the first parser tutorial, follow the [example maintenance instructions](example/diagnostics/README.md#maintaining-the-examples). The [animation scripts](scripts/lr_animation/README.md) generate the parsing animations separately.
+
+### Verify LR table transformations
+
+The CLI and build scripts check generated parsers automatically when [`rustylr-check`](verification/README.md#build-and-replay) is available. The grammar comparison, the full bootstrap suite and the generator's `verification-tests` require it. With elan installed, run these commands from the repository root.
+
+```sh
+(cd verification && lake build)
+export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
+cargo test -p rusty_lr_parser --features verification-tests --lib
+cargo build -p rustylr
+python3 -B verification/check.py target/debug/rustylr
+```
+
+The generator unit tests also check intermediate stages of incomplete grammars. The [verification guide](verification/README.md) explains build-script and macro behavior, replay and what the checker trusts.
 
 ## Reproduce a failure
 

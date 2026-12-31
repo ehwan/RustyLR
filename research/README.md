@@ -13,6 +13,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
+| [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
 
 ## Parameterized grammar patterns
@@ -84,6 +85,16 @@ Batch `error_recovery/periodic_errors` took 13.73% longer in the initial 12 pair
 
 **Revisit when** a concrete editor or diagnostic workflow can use suggestions at the positions it needs. Test both inputs and incomplete lines without replaying Rust actions or changing recovery.
 
+## Verifying LR table transformations
+
+**2026-12-31 · `8aa56c5b`.** The grammar `Root : 'a' 'x' 'z' | 'b' 'y' 'z';` went from 10 rows to 10 after minimization and 8 after chain compression. The old size check still passed when minimization was disabled. The [recursive fixture](../rusty_lr_parser/src/grammar/verification/tests.rs) exercises pruning, minimization and compression separately. It went from 43 to 39 to 35 to 33 rows for LR and from 41 to 37 to 35 to 33 for LALR.
+
+The [integrated verifier](../CONTRIBUTING.md#verify-lr-table-transformations) reconstructs row maps independently of the optimizer. The new test caught a deliberately skipped minimization pass. Flipping the first ordinary shift’s `push` bit after minimization also failed verification at the affected row. Extending this method to earlier rewrites needs a relation for changed production identities, stack shapes and observable action effects. Row correspondence alone cannot justify eliminating a reduction that can return `Err`.
+
+**2026-12-31 follow-up at `aad94949`.** An unused, retained `Unused(char): 'x' 'y'!;` still needs the value of `'x'` to compile. Starting from observable effects alone would miss clearing the terminal’s `data_used` flag. The [demand check](../verification/RustyLR/Values.lean) now follows dependencies of retained computations too. It trusts the action summaries. The [unit substitution check](../verification/Grammar.md#action-timing-and-priority) also checks how the helper definitions arise.
+
+**2026-12-31 follow-up to `eba528ae`.** [Lean validation](../verification/README.md) now shares grammar snapshots across both value passes and the intervening rewrite trace. Swapping the names in `a=E b=E { a - b }` preserves both read positions but changes the result. Keep binding identity and merge bodies in the evidence. The table proof covers arbitrary finite walks and emission checks the final row image against the encoder input.
+
 ## Preserving semantics during optimization
 
 **2026-12-31 at `832de814`.** In the [regression grammar](../rusty_lr/tests/integration/optimizations.rs), `Language` accepted `pcx` and `pcy` without optimization. Substituting `'p'` for both `C` and `D` made `High` and `Low` compete on `'c'`. Then `%dprec` discarded the only path for `pcy`. Separate examples exposed reordered actions, lost effects during recovery and a missing single-child location merge.
@@ -113,7 +124,7 @@ In the [pattern folding tests](../rusty_lr/tests/integration/optimizations.rs), 
 **2026-12-31, after `e283c2e4`.** The [target action contract](optimization-contracts.md#target-contract-for-synthesized-values) moves required results into semantic values. Recovering an outer JSON object can discard a child's diagnostic. The contract for retaining that information is still open.
 
 **2026-12-31, after `4076dc37`.** Recovery can discard a diagnostic carried
-by a discarded semantic value. An optimization check
+by a discarded semantic value. The [certificate fixtures](../verification/check.py)
 also exposed a chain `C → 't'`, `A → C`, `B → A!`. Looking up an already
 redirected goto kept a value after the final discard. Follow the original
 gotos and check the resulting payload bit for the whole chain. This was a
@@ -173,7 +184,8 @@ for a reduction. Bisect prefixes of the enabled occurrences to find a
 single step at which that change appears. Keep the other decisions and
 recheck the entire table. This search needs a passing and a failing
 endpoint. It does not assume that adding more markers always fails.
-See [the local ordering rule](../SYNTAX.md#greedy-and-lazy-quantifiers).
+See [the local ordering rule](../SYNTAX.md#greedy-and-lazy-quantifiers) and
+[normalization replay](../verification/Grammar.md#normalization).
 
 As an independent check, enumerate trees with one to four leaves. Use
 `t` and `!t` as leaves, then combine every ordered pair of smaller trees

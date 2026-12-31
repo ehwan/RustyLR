@@ -21,3 +21,4 @@ quote = "1.0"
 
 [features]
 default = []
+verification = ["rusty_lr_parser/verification"]
