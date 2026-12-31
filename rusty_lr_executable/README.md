@@ -126,6 +126,71 @@ The `rusty_lr` crate now provides only the runtime by default. Projects with gen
 
 If you're upgrading from a release with separate parser modes, remove `%glr;`, `--glr` and `Builder::glr` and regenerate checked-in parsers. Replace `<Start>BfsContext` with `<Start>Context` and use [`parse_all()`](../README.md#one-result-or-many) to enumerate successful paths.
 
+## Debug a grammar interactively
+
+**Unreleased.** The [Playground](../playground/README.md) runs in a terminal or [in your browser](https://ehwan.github.io/RustyLR/). Both use the same Rust code to interpret RustyLR's LR tables. Start with the [lookahead example](../example/diagnostics/multiple.rustylr) from the repository root.
+
+```sh
+cargo run -q -p rustylr -- playground example/diagnostics/multiple.rustylr '2pbcy'
+```
+
+1. Enter `run` to stop at the choice between reducing `p` to `A` or `B`.
+2. Press Enter twice to reduce to `A` and shift `b`. Enter `state` to see `Short -> A 'b' • 'c' 'x'`.
+3. Enter `run` to see this branch reject `y`. Enter `context` to see why this stack expects `'x'` and the other path allows `'y'`.
+4. Enter `run` again. The saved stack and input position return to the choice before `b`. Enter `run` once more, then `tree`, to see the successful branch through `B`.
+
+| Command | Effect |
+| --- | --- |
+| `step` or Enter, `back` | Move by one action, including an individual shift or reduction. |
+| `feed` | Print each action up to the next shift, restored checkpoint, branch result or breakpoint. At the final step, replay from the start. |
+| `goto N`, `end` | Jump to step N or the final recorded step. |
+| `run` | Stop at a fork, restore, branch result or state breakpoint. |
+| `branches`, `branch N` | List all paths or jump to a branch result. |
+| `choose N` | Follow a numbered action at the current fork. |
+| `context` | Compare the current stack with [all paths for the prefix](../playground/README.md#compare-paths-in-context). Use the printed `goto` commands to visit paths and pending restores. |
+| `replay [LEVEL] [MODE]` | [Replay the same input](../playground/README.md#replay-the-same-input) on two tables. Enter `quit` to return to the original step. |
+| `optimization [LEVEL]` | [Compare LR tables](../playground/README.md#compare-optimizations) at `none` and `balanced` (default), `speed` or `size`. |
+| `state [N]`, `state N LEVEL` | Inspect the current state, an unoptimized LR state or state N in the selected table. |
+| `break N`, `next N` | Toggle a breakpoint on state N or jump to its next visit. |
+| `tree`, `diagram [RULE]` | Print the current forest or the written alternatives for one or all rules. |
+| `help`, `quit` | List commands or leave the session. |
+
+Steps, branches and choices start at 1. State numbers and token positions start at 0. Use `--start NAME` for grammars with several start symbols. See [input formats and limits](../playground/README.md#open-a-project-grammar). The alias `rustylr debug` accepts the same options.
+
+Use `--json` for the recorded session. Its indices are zero-based. For each step, `contexts[step.pos]` lists the steps and expected tokens for the prefix. The step's `restores` list points to later restore steps.
+
+List bundled grammars with `--samples`. Use `--sample ID` instead of a file to start with the sample's input. An explicit input or `--start` overrides that default.
+
+```sh
+rustylr playground --samples
+rustylr playground --sample guided/backtracking --replay balanced
+rustylr playground --sample guided/backtracking --replay balanced --mode batch
+rustylr playground --sample guided/list-fold --replay size --mode first
+rustylr playground --sample diagnostics/multiple 2pbcx --replay speed
+rustylr playground example/diagnostics/multiple.rustylr 2pbcy --replay size
+```
+
+Choose an [input mode](../playground/README.md#replay-the-same-input) with `--mode paths` (default), `--mode incremental`, `--mode batch` or `--mode first`. In a session, try `replay balanced batch`. In any planning mode the JSON report adds `planning`, a `pruned` count per column, rule indices on reductions and a zero-based `blocked_at` token index on each `Prune` step. An index equal to the input length denotes EOF. A [list fold](../playground/README.md#list-folding) after an item reduction has `kind` set to `Fold` and the production ID in `fold`. A fold attached to a terminal shift keeps `kind` set to `Shift`.
+
+In replay, use Enter, `back`, `feed`, `goto FRAME`, `end` or `play`. The last command prints all remaining frames. Frame numbers start at 1. With `--json`, each `frames` pair indexes `before.steps` and `after.steps` from zero. Repeated indices hold a column. Each column's stack points into its own `symbols` array. The `stops` array contains the zero-based frames where Feed pauses.
+
+Use `--optimization LEVEL` without input to compare tables. Add `--state N` to print just state N from the selected table. Both accept `--json`.
+
+```sh
+cargo run -q -p rustylr -- playground example/calculator/src/parser.rustylr --optimization balanced
+cargo run -q -p rustylr -- playground example/calculator/src/parser.rustylr --optimization size --state 1
+```
+
+Use [`--inspect-certificate FILE`](../playground/README.md#inspect-a-certificate) to compare a generator v2 document with the active grammar. Select `--optimization speed` or `--optimization size` for those builds. The comparison never invokes Lean. See [checking a build](../verification/README.md#build-and-replay) for `--verify-certificate`.
+
+```sh
+rustylr playground example/calculator/src/parser.rustylr --inspect-certificate target/certificates/calculator.json
+```
+
+Use `--analyze`, `--diagram` or `--state N` without input for the [analysis report](../playground/README.md#analyze-a-grammar), written alternatives or an LR state. All three support `--json`.
+
+**Acceptance covers syntax only.** Rejected paths are inspectable results, so even a session with no accepting branch exits successfully. Grammar, input configuration and analysis errors return a nonzero status. To see a live parser with Rust actions and user data, try the [runtime example](../RUNTIME.md#stepping-through-a-live-parser).
+
 ## Check a grammar
 
 Use `--analyze` to report diagnostics without writing parser code. Use `--analysis-state N` to inspect a state from a conflict report or `--state N` to inspect the final parser table. Both listings show productions, transitions and lookahead tokens.

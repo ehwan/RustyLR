@@ -18,8 +18,66 @@ pub struct Args {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Step through syntax, inspect branches or compare optimized LR tables.
+    #[command(visible_alias = "debug", long_flag = "playground")]
+    Playground(Box<PlaygroundArgs>),
     /// Run the RustyLR language server over stdio.
     Lsp(LspArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub struct PlaygroundArgs {
+    /// Grammar file to inspect, or a bundled ID with --sample.
+    #[arg(required_unless_present = "samples")]
+    pub grammar: Option<String>,
+
+    /// Text for char or u8 grammars, or space-separated %token names.
+    #[arg(required_unless_present_any = ["diagram", "state", "analyze", "optimization", "samples", "sample", "inspect_certificate"])]
+    pub input: Option<String>,
+
+    /// List bundled grammar IDs and example inputs.
+    #[arg(long, conflicts_with_all = ["sample", "grammar", "input", "start", "analyze", "diagram", "state", "optimization", "replay"])]
+    pub samples: bool,
+
+    /// Read the positional grammar as a bundled sample ID. Input overrides its example.
+    #[arg(long, requires = "grammar")]
+    pub sample: bool,
+
+    /// Replay this input side by side on none and the selected LR table.
+    #[arg(long, value_name = "LEVEL", value_parser = ["balanced", "speed", "size"], conflicts_with_all = ["analyze", "diagram", "state", "optimization"])]
+    pub replay: Option<String>,
+
+    /// Explore syntax paths (default), follow feed or parse_all, or stop at the first result.
+    #[arg(long, value_enum, requires = "replay")]
+    pub mode: Option<crate::playground::replay::Mode>,
+
+    /// Compare a local generator v2 certificate with the current grammar.
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["analyze", "diagram", "state", "samples", "replay", "input", "start"])]
+    pub inspect_certificate: Option<std::path::PathBuf>,
+
+    /// Print the structured result instead of opening the interactive prompt.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Report LR states, warnings and conflict diagnostics without input.
+    #[arg(long, conflicts_with_all = ["diagram", "state", "input", "start"])]
+    pub analyze: bool,
+
+    /// Inspect the grammar's written alternatives without constructing LR states.
+    #[arg(long, conflicts_with_all = ["state", "input", "start"])]
+    pub diagram: bool,
+
+    /// Compare final LR tables against none, or choose the table for --state.
+    #[arg(long, value_name = "LEVEL", value_parser = ["balanced", "speed", "size"], conflicts_with_all = ["analyze", "diagram", "input", "start"])]
+    pub optimization: Option<String>,
+
+    /// Inspect an LR state without input. Defaults to the unoptimized table.
+    #[arg(long, conflicts_with_all = ["input", "start"])]
+    pub state: Option<usize>,
+
+    /// Select a %start symbol. Required when the grammar declares several.
+    #[arg(long, requires = "grammar")]
+    pub start: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
