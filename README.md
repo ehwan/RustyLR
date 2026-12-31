@@ -103,7 +103,7 @@ rustylr src/grammar.rustylr src/parser.rs
 
 Expect a **shift/reduce conflict** on `'.'`. The parser can include a dot in the stem (shift) or finish the stem there (reduce). Both choices are intentional, so keep the generated parser.
 
-The CLI checks the generated tables when [`rustylr-check`](verification/README.md#build-and-replay) is installed. A warning that verification was skipped means the parser was generated without that check.
+During generation, the CLI verifies grammar and table transformations with the [Lean checker](verification/README.md#build-and-replay) or warns and continues if the checker is missing.
 
 ### 4. Parse the filename
 
