@@ -63,6 +63,7 @@ jobs:
       github.repository == 'ehwan/RustyLR' && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request'
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -70,6 +71,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
+      # A manual rerun can target a commit that is no longer on top of main.
+      - name: Check the current main revision
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          echo "tip=$tip" >> "$GITHUB_OUTPUT"
       - name: Deploy the tested site
+        if: steps.revision.outputs.tip == github.sha
         id: deployment
         uses: actions/deploy-pages@v4

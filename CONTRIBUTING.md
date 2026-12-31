@@ -67,6 +67,6 @@ From a clean checkout with the minimum toolchain installed, run
 python3 scripts/release.py all --dry-run
 ```
 
-The script accepts `-n` as shorthand for `--dry-run`. It copies tracked files into a temporary directory, bumps versions there, refreshes the benchmark lockfiles, runs bootstrap and MSRV checks, then runs `cargo publish --dry-run` for all six crates together. This lets Cargo check unpublished dependencies. The checks may access the registry. They never upload, stage, commit or tag. Temporary files are removed on success or failure.
+The script accepts `-n` as shorthand for `--dry-run`. It copies tracked files into a temporary directory, bumps versions there, refreshes the benchmark and Playground lockfiles, runs bootstrap and MSRV checks, then runs `cargo publish --dry-run` for all six crates together. This lets Cargo check unpublished dependencies. The checks may access the registry. They never upload, stage, commit or tag. Temporary files are removed on success or failure.
 
 Use `publish --dry-run` to check the current tracked files, including local edits, without bumping versions or running bootstrap. Both commands skip untracked and ignored files and reject tracked symlinks to keep writes inside the copy. The standalone `bump` command edits files in place and rejects `--dry-run`.

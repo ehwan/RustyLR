@@ -22,12 +22,14 @@ class ReleaseChecks(unittest.TestCase):
         )
         self.bison, self.lalrpop = (self.root / path for path in release.COMPARISON_MANIFESTS)
         self.real = self.root / release.REAL_MANIFEST
+        self.wasm = self.root / release.WASM_MANIFEST
         for name, manifest in (
             ("runtime", self.root / "runtime/Cargo.toml"),
             ("demo", self.root / "example/demo/Cargo.toml"),
             ("comparison", self.bison),
             ("expressions", self.lalrpop),
             ("languages", self.real),
+            ("adapter", self.wasm),
         ):
             (manifest.parent / "src").mkdir(parents=True)
             (manifest.parent / "src/lib.rs").touch()
@@ -44,7 +46,7 @@ class ReleaseChecks(unittest.TestCase):
             '[package]\nname = "tokenizer"\nversion = "0.5.0"\nedition = "2021"\n[workspace]\n',
             encoding="utf-8",
         )
-        for path in (self.bison, self.lalrpop, self.real):
+        for path in (self.bison, self.lalrpop, self.real, self.wasm):
             with path.open("a", encoding="utf-8") as manifest:
                 manifest.write('[workspace]\n')
                 if path == self.real:
@@ -59,7 +61,7 @@ class ReleaseChecks(unittest.TestCase):
         cmd = release.MSRV_CARGO + ["tree", "--offline", "--manifest-path", str(path), *args]
         return subprocess.check_output(cmd, text=True)
 
-    def test_bump_refreshes_benchmark_locks_without_optional_sources_or_building(self):
+    def test_bump_refreshes_locks_without_optional_sources_or_building(self):
         hidden = self.sources.rename(self.root / "absent")
         release.run_bump(str(self.root))
         hidden.rename(self.sources)
@@ -70,6 +72,9 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn(f"{name} v1.1.0", locked)
             self.assertIn("runtime v1.1.0", locked)
         self.assertIn("tokenizer v0.5.0", locked)
+        adapter = self.tree(self.wasm, "--locked")
+        self.assertIn("adapter v1.0.0", adapter)
+        self.assertIn("runtime v1.1.0", adapter)
 
     def test_bump_skips_examples_and_prepared_sources_through_symlink(self):
         alias = self.root / "alias"
