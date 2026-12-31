@@ -139,7 +139,7 @@ fn push_unique_counterexamples<Term: Eq, NonTerm: Eq>(
         LookaheadConflict { .. } => 1,
     };
     for ce in incoming {
-        if target.contains(&ce) {
+        if target.iter().any(|other| ce.same_example(other)) {
             continue;
         }
         if target.len() == MAX_COUNTEREXAMPLES_PER_CONFLICT {

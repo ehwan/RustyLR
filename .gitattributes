@@ -1,0 +1,2 @@
+rusty_lr_executable/src/browser/viewer.js -text -diff linguist-generated=true
+rusty_lr_executable/src/browser/viewer-name.txt -text

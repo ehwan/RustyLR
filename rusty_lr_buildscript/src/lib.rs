@@ -42,6 +42,13 @@ use std::fs::write;
 /// reexport
 pub use rusty_lr_parser::target_rusty_lr_version;
 
+/// Optional CLI notes keyed by the grammar's diagnostic index.
+pub type DiagnosticNotes<'a> = dyn FnMut(
+        &rusty_lr_parser::grammar::Grammar,
+        &str,
+    ) -> std::collections::BTreeMap<usize, Vec<String>>
+    + 'a;
+
 /// Main entry for the build script
 pub struct Builder {
     /// input_file to read
@@ -70,7 +77,6 @@ pub struct Builder {
 
     /// if true, an executable called this function
     pub is_executable: bool,
-
     /// if Some, override the settings with these values
     optimization: Option<Optimization>,
     layout: Option<rusty_lr_parser::TableLayout>,
@@ -291,15 +297,25 @@ impl Builder {
 
     /// Check the grammar and report diagnostics without emitting parser code.
     pub fn analyze(&self) -> Result<rusty_lr_parser::grammar::Grammar, String> {
+        self.analyze_with_notes(None)
+    }
+
+    /// Like [Self::analyze], with optional extra diagnostic notes for CLI output.
+    /// The callback receives the original file contents and the resolved grammar.
+    pub fn analyze_with_notes(
+        &self,
+        notes: Option<&mut DiagnosticNotes<'_>>,
+    ) -> Result<rusty_lr_parser::grammar::Grammar, String> {
         if self.require_verification {
             return Err("verification requires generating a parser".into());
         }
-        self.analyze_impl(false).map(|(_, grammar)| grammar)
+        self.analyze_impl(false, notes).map(|(_, grammar)| grammar)
     }
 
     fn analyze_impl(
         &self,
         emit: bool,
+        notes: Option<&mut DiagnosticNotes<'_>>,
     ) -> Result<(TokenStream, rusty_lr_parser::grammar::Grammar), String> {
         if self.input_file.is_none() {
             eprintln!("Input file not set");
@@ -1104,7 +1120,16 @@ impl Builder {
             }
         }
 
-        for info in &grammar.infos {
+        // Use the same bytes the parser consumed, even if the file has since changed.
+        let mut extras = if self.is_executable
+            && conflict_errors.is_empty()
+            && let Some(notes) = notes
+        {
+            notes(&grammar, &str)
+        } else {
+            Default::default()
+        };
+        for (index, info) in grammar.infos.iter().enumerate() {
             use rusty_lr_parser::error::Info;
             let show = match info {
                 Info::ShiftReduceConflictGLR { .. } | Info::ReduceReduceConflictGLR { .. } => {
@@ -1123,7 +1148,10 @@ impl Builder {
                 self.print_conflict_summary(&build_line(&grammar.render_build_info(info)));
                 continue;
             }
-            let rendered = grammar.render_info(info);
+            let mut rendered = grammar.render_info(info);
+            if let Some(notes) = extras.remove(&index) {
+                rendered.notes.extend(notes);
+            }
             let diag = Self::with_extra_note(
                 self.rendered_to_codespan(&rendered, file_id, &grammar.span_manager),
                 format!("To suppress, add `{}`.", info.suggestion(&grammar)),
@@ -1205,7 +1233,16 @@ impl Builder {
     /// Generate a parser and return the certificate accepted by the checker.
     /// A missing optional checker produces a warning and `None`.
     pub fn build_with_certificate(&self) -> Result<(output::Output, Option<String>), String> {
-        let (output_stream, grammar) = self.analyze_impl(true)?;
+        self.build_with_certificate_and_notes(None)
+    }
+
+    /// Like [Self::build_with_certificate], allowing extra notes on CLI diagnostics.
+    /// These notes do not enter the generated Rust or certificate.
+    pub fn build_with_certificate_and_notes(
+        &self,
+        notes: Option<&mut DiagnosticNotes<'_>>,
+    ) -> Result<(output::Output, Option<String>), String> {
+        let (output_stream, grammar) = self.analyze_impl(true, notes)?;
         let expanded_stream = grammar.emit_compiletime();
         // The envelope covers every intermediate transformation. Retain the
         // exact bytes we checked so export and replay need only one process.

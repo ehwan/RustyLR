@@ -1,0 +1,96 @@
+// Optional offline browser checks. Build the engine, viewer and debug CLI first.
+const assert = require("node:assert/strict");
+const {execFileSync} = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const {pathToFileURL} = require("node:url");
+const {chromium} = require("playwright");
+const links = require("./links.js");
+const url = pathToFileURL(path.join(__dirname, "index.html")).href;
+const root = path.join(__dirname, "..");
+const cli = path.join(root, "target/debug/rustylr");
+const dir = fs.mkdtempSync(path.join(root, "target/links-"));
+
+function reports(...args) {
+  const output = execFileSync(cli, ["--playground-links", "always", ...args], {
+    cwd: root, encoding:"utf8", env:{...process.env, RUSTYLR_REPORT_DIR:dir}
+  });
+  return output.match(/file:\/\/\/\S+/g) ?? [];
+}
+
+async function check(browser) {
+  const errors = [];
+  const p = await browser.newPage({offline:true, viewport:{width:1440, height:960}});
+  p.on("pageerror", e => errors.push(e.message));
+  p.on("request", req => { if (/^https?:/.test(req.url())) errors.push(req.url()); });
+  p.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  p.setDefaultTimeout(5000);
+  try {
+    const grammar = "example/diagnostics/multiple.rustylr";
+    const [first] = reports(grammar, path.join(dir, "out.rs"));
+    await p.goto(first);
+    await p.waitForSelector("#evidence button");
+    assert.equal(await p.inputValue("#input"), "1n+n+n");
+    assert.equal(await p.inputValue("#timeline"), "7");
+    for (const n of [2, 3, 1]) {
+      const choice = p.locator("#evidence button").nth(n-1);
+      await choice.click();
+      assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    }
+    const cases = reports("example/diagnostics/three.rustylr", path.join(dir, "out.rs"));
+    assert.equal(cases.length, 3);
+    for (const [i, pair] of [[0, [1,2]], [1, [1,3]], [2, [2,3]]]) {
+      await p.goto(cases[i]);
+      await p.waitForFunction(pair => pair.every((b,j) =>
+        document.querySelectorAll("#evidence button")[j+1]?.textContent.startsWith("Branch " + b)), pair);
+    }
+    const state = reports("--analyze", "--analysis-state", "6", grammar).at(-1);
+    await p.goto(state);
+    await p.getByText(/Analysis state 6/).first().waitFor();
+    await p.goto(first);
+    await p.getByText(/Outdated link/).first().waitFor();
+    assert.equal(await p.isVisible("#evidence"), false);
+    await p.goto(reports("playground", grammar, "--diagram", "--rule", "Expr")[0]);
+    await p.waitForSelector("#railView svg");
+    assert.equal(await p.inputValue("#railRule"), "Expr");
+    await p.click("#showGraph");
+    await p.click("#graphModes [data-view=near]");
+    await p.click("#railroad .shareView");
+    const graph = await p.inputValue("#viewUrl");
+    assert.equal(links.decode(graph.split("#")[1]).target.graph, "near");
+    await p.goto(graph);
+    await p.waitForSelector('#graphModes [data-view=near][aria-pressed=true]');
+    await p.goto(url);
+    await p.waitForSelector("#bindingToggle");
+    for (const [step, position] of [[11, {step:11}], [27, {result:2}]]) {
+      const target = {op:"parse", input:"ab?y", start:"S", ...position, context:true};
+      await p.goto(url + "#" + links.encode(target, {sample:"recovery/duplicates"}));
+      await p.waitForFunction(n => document.querySelector("#statePanel").open &&
+        +document.querySelector("#timeline").value === n-1, step);
+      await p.click("#statePanel .shareView");
+      const download = p.waitForEvent("download");
+      await p.click("#saveReplay");
+      const file = path.join(dir, "position.rustylr");
+      await (await download).saveAs(file);
+      await p.goto(url);
+      await p.waitForSelector("#bindingToggle");
+      await p.setInputFiles("#grammarFile", file);
+      await p.waitForFunction(n => document.querySelector("#statePanel").open &&
+        +document.querySelector("#timeline").value === n-1, step);
+      await p.keyboard.press("Escape");
+    }
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    console.error(errors, await p.locator("body").innerText().then(t => t.slice(0, 350)));
+    throw error;
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  try { await check(browser); }
+  finally {
+    await browser.close();
+    fs.rmSync(dir, {recursive:true});
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -9,6 +9,11 @@ use clap::{Parser, Subcommand};
 #[command(version)]
 #[command(about)]
 pub struct Args {
+    /// Link to the offline Playground. Auto uses terminal output only.
+    /// A link caches the full grammar and input on this machine.
+    #[arg(long, global = true, value_enum, default_value = "auto")]
+    pub playground_links: crate::browser::LinkMode,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 
@@ -66,6 +71,10 @@ pub struct PlaygroundArgs {
     /// Inspect the grammar's written alternatives without constructing LR states.
     #[arg(long, conflicts_with_all = ["state", "input", "start"])]
     pub diagram: bool,
+
+    /// Focus on one nonterminal in the text and browser diagram.
+    #[arg(long, requires = "diagram", conflicts_with = "json")]
+    pub rule: Option<String>,
 
     /// Compare final LR tables against none, or choose the table for --state.
     #[arg(long, value_name = "LEVEL", value_parser = ["balanced", "speed", "size"], conflicts_with_all = ["analyze", "diagram", "input", "start"])]

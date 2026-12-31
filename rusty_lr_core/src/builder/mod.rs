@@ -6,7 +6,8 @@ mod lookahead;
 mod state;
 
 pub use counterexample::{
-    ConflictAction, ConflictCounterexample, DerivationTree, LookaheadBound, format_derivation_pair,
+    ConflictAction, ConflictCounterexample, DerivationTree, LookaheadBound, ReplayCandidate,
+    format_derivation_pair,
 };
 pub use diags::{
     ConfirmedAmbiguity, ConflictCoverage, ConflictEvidence, DiagnosticCollector, ReduceAmbiguities,

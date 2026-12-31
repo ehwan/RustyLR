@@ -15,7 +15,7 @@ clap = { version = "4.5.7", features = ["derive"] }
 crossbeam-channel = "0.5"
 rusty_lr_buildscript = { version = "0.77.0", path = "../rusty_lr_buildscript" }
 rusty_lr_core = { version = "5.2.0", path = "../rusty_lr_core", features = [
-    "builder",
+    "diagnostic-replay",
 ] }
 rusty_lr_parser = { version = "5.2.0", path = "../rusty_lr_parser", features = ["verification"] }
 lsp-server = "0.8.0"
@@ -25,6 +25,7 @@ proc-macro2 = { version = "1.0.86", features = ["span-locations"] }
 quote = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha3 = { version = "0.12", default-features = false }
 same-file = "1.0"
 syn = { version = "3.0", features = ["full", "extra-traits", "visit"] }
 tempfile = "3.27"

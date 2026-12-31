@@ -197,12 +197,28 @@ pub struct LookaheadBound {
     pub tokens: usize,
 }
 
+/// Concrete prefix recovered while confirming a conflict. A common accepting
+/// continuation may have been proved without materializing the entire suffix.
+/// Consumers must check both paths to acceptance before offering a replay.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReplayCandidate<T> {
+    /// Includes the virtual start marker and at most one token past the merge.
+    pub input: Vec<T>,
+    /// A shift is None, a reduction is the production index in the analysis table.
+    pub paths: [Vec<Option<usize>>; 2],
+    /// State at the divergence before compression.
+    pub state: usize,
+}
+
 /// Result of static counterexample analysis for a pair of conflicting parser actions.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConflictCounterexample<Term, NonTerm> {
     /// Both branches derive the same sentential form. For unresolved conflicts,
     /// the generator also checks a common accepting continuation.
     Ambiguous {
+        /// Optional context outside the displayed fragment.
+        #[cfg(feature = "diagnostic-replay")]
+        replay: Option<Box<ReplayCandidate<Term>>>,
         /// Shared sentential form (visible leaves of both trees).
         example: Vec<Symbol<Term, NonTerm>>,
         /// Earlier of these two DFS actions, or the statically selected action.
@@ -238,6 +254,38 @@ pub enum ConflictCounterexample<Term, NonTerm> {
         /// Pre-compression state and the reason the prefix pass stopped.
         unknown: Option<(usize, super::LookaheadReason)>,
     },
+}
+
+// Display limits apply to the minimized fragments. Two contexts that
+// differ only in their outer replay must continue to share a single slot.
+impl<T: Eq, N: Eq> ConflictCounterexample<T, N> {
+    pub(crate) fn same_example(&self, other: &Self) -> bool {
+        #[cfg(feature = "diagnostic-replay")]
+        if let (
+            Self::Ambiguous {
+                example: a,
+                branch1_action: a1,
+                branch2_action: a2,
+                branch1_tree: at,
+                branch2_tree: au,
+                zero_token_merge: az,
+                ..
+            },
+            Self::Ambiguous {
+                example: b,
+                branch1_action: b1,
+                branch2_action: b2,
+                branch1_tree: bt,
+                branch2_tree: bu,
+                zero_token_merge: bz,
+                ..
+            },
+        ) = (self, other)
+        {
+            return (a, a1, a2, at, au, az) == (b, b1, b2, bt, bu, bz);
+        }
+        self == other
+    }
 }
 
 /// Sentinel state index representing a completed parse (reduction of the augmented start rule).
@@ -872,6 +920,7 @@ fn build_ambiguous_counterexample<Term, NonTerm>(
     branch1_action: ConflictAction,
     branch2_action: ConflictAction,
     zero_token_merge: bool,
+    replay: Option<Box<ReplayCandidate<TerminalSymbol<Term>>>>,
 ) -> ConflictCounterexample<TerminalSymbol<Term>, NonTerm>
 where
     Term: Copy + PartialEq,
@@ -897,7 +946,11 @@ where
         tree.collect_leaves(&mut example);
     }
 
+    #[cfg(not(feature = "diagnostic-replay"))]
+    let _ = replay;
     ConflictCounterexample::Ambiguous {
+        #[cfg(feature = "diagnostic-replay")]
+        replay,
         example,
         branch1_action,
         branch2_action,
@@ -1066,69 +1119,99 @@ where
     let resolved = analysis.is_none();
     let mut pending = Vec::new();
     let mut first = None;
-    let mut confirmed = |a: &ClosureVariant<Term, NonTerm>,
-                         b: &ClosureVariant<Term, NonTerm>,
-                         pending: &mut Vec<usize>| {
-        if !is_merged_pair(a, b) {
-            return false;
-        }
-        // Resolved conflicts intentionally compare against the unpruned table.
-        let Some(search) = analysis.as_deref_mut() else {
-            return true;
-        };
-        let lr = match &mut search.tracking {
-            Some(tracking) if !pending.is_empty() => &mut tracking.extra,
-            _ => &mut search.primary,
-        };
-        if !lr.confirm_merge(
-            augmented_name,
-            &a.stack.state_key(),
-            [&a.stack, &b.stack].map(|stack| stack.frames.iter().filter_map(|f| f.tree.as_ref())),
-            |t| {
-                lookahead_allows_term(&a.allowed_lookaheads, t)
-                    && lookahead_allows_term(&b.allowed_lookaheads, t)
-            },
-        ) {
-            return false;
-        }
-        // The display sample can omit a proven pair or deduplicate examples
-        // on different terminals. Keep the exact actions at the replay site.
-        if let Some(tracking) = &mut search.tracking {
-            use ConflictAction::{Reduce, Shift};
-            let mut record_shift = |stack, rules: &[usize], reduce| {
-                if pending.is_empty() {
-                    pending.extend_from_slice(rules);
-                }
-                if let Some(shift) =
-                    shifted_production(stack, initial_stack.frames.len() - 1, rules)
-                    && pending.contains(&shift)
-                {
-                    tracking.pairs.push(ConfirmedAmbiguity::ShiftReduce {
-                        lookahead,
-                        shift,
-                        reduce,
-                    });
-                    pending.retain(|&id| id != shift);
-                }
-            };
-            match (&action1, &action2) {
-                (Shift { shift_rules }, Reduce { production_idx }) => {
-                    record_shift(&a.stack, shift_rules, *production_idx)
-                }
-                (Reduce { production_idx }, Shift { shift_rules }) => {
-                    record_shift(&b.stack, shift_rules, *production_idx)
-                }
-                (Reduce { production_idx: x }, Reduce { production_idx: y }) => {
-                    tracking.pairs.push(ConfirmedAmbiguity::ReduceReduce {
-                        lookahead,
-                        reductions: [*x, *y],
-                    });
-                }
-                (Shift { .. }, Shift { .. }) => unreachable!(),
+    let mut replay = None;
+    let mut confirmed =
+        |a: &ClosureVariant<Term, NonTerm>,
+         b: &ClosureVariant<Term, NonTerm>,
+         pending: &mut Vec<usize>,
+         replay: &mut Option<Box<ReplayCandidate<TerminalSymbol<Term>>>>| {
+            *replay = None;
+            if !is_merged_pair(a, b) {
+                return false;
             }
-        }
-        true
-    };
+            // Resolved conflicts intentionally compare against the unpruned table.
+            let Some(search) = analysis.as_deref_mut() else {
+                return true;
+            };
+            let lr = match &mut search.tracking {
+                Some(tracking) if !pending.is_empty() => &mut tracking.extra,
+                _ => &mut search.primary,
+            };
+            if !lr.confirm_merge(
+                augmented_name,
+                &a.stack.state_key(),
+                [&a.stack, &b.stack]
+                    .map(|stack| stack.frames.iter().filter_map(|f| f.tree.as_ref())),
+                |t| {
+                    lookahead_allows_term(&a.allowed_lookaheads, t)
+                        && lookahead_allows_term(&b.allowed_lookaheads, t)
+                },
+                |word, paths, state| {
+                    let d = paths[0]
+                        .iter()
+                        .zip(&paths[1])
+                        .take_while(|(x, y)| x == y)
+                        .count();
+                    let offset = paths[0][..d].iter().filter(|id| id.is_none()).count();
+                    let matches = |path: &[Option<usize>], action: &ConflictAction| match action {
+                        ConflictAction::Shift { .. } => path.get(d) == Some(&None),
+                        ConflictAction::Reduce { production_idx } => {
+                            path.get(d) == Some(&Some(*production_idx))
+                        }
+                    };
+                    if state == initial_stack.top_state()
+                        && word.get(offset).copied().unwrap_or(TerminalSymbol::Eof) == lookahead
+                        && matches(&paths[0], &action1)
+                        && matches(&paths[1], &action2)
+                    {
+                        *replay = Some(Box::new(ReplayCandidate {
+                            input: word,
+                            paths,
+                            state,
+                        }));
+                    }
+                },
+            ) {
+                return false;
+            }
+            // The display sample can omit a proven pair or deduplicate examples
+            // on different terminals. Keep the exact actions at the replay site.
+            if let Some(tracking) = &mut search.tracking {
+                use ConflictAction::{Reduce, Shift};
+                let mut record_shift = |stack, rules: &[usize], reduce| {
+                    if pending.is_empty() {
+                        pending.extend_from_slice(rules);
+                    }
+                    if let Some(shift) =
+                        shifted_production(stack, initial_stack.frames.len() - 1, rules)
+                        && pending.contains(&shift)
+                    {
+                        tracking.pairs.push(ConfirmedAmbiguity::ShiftReduce {
+                            lookahead,
+                            shift,
+                            reduce,
+                        });
+                        pending.retain(|&id| id != shift);
+                    }
+                };
+                match (&action1, &action2) {
+                    (Shift { shift_rules }, Reduce { production_idx }) => {
+                        record_shift(&a.stack, shift_rules, *production_idx)
+                    }
+                    (Reduce { production_idx }, Shift { shift_rules }) => {
+                        record_shift(&b.stack, shift_rules, *production_idx)
+                    }
+                    (Reduce { production_idx: x }, Reduce { production_idx: y }) => {
+                        tracking.pairs.push(ConfirmedAmbiguity::ReduceReduce {
+                            lookahead,
+                            reductions: [*x, *y],
+                        });
+                    }
+                    (Shift { .. }, Shift { .. }) => unreachable!(),
+                }
+            }
+            true
+        };
     // Step 0: Apply the initial diverging action on each branch.
     let (stack1, consumed1) = match &action1 {
         ConflictAction::Shift { .. } => (apply_shift_term(view, initial_stack, lookahead)?, true),
@@ -1170,9 +1253,9 @@ where
 
         for a in &c1 {
             for b in &c2 {
-                if confirmed(a, b, &mut pending) {
+                if confirmed(a, b, &mut pending, &mut replay) {
                     return Some(build_ambiguous_counterexample(
-                        &a.stack, &b.stack, action1, action2, true,
+                        &a.stack, &b.stack, action1, action2, true, replay,
                     ));
                 }
             }
@@ -1242,13 +1325,13 @@ where
         // Check merge or dual acceptance.
         for a in &r1 {
             for b in &r2 {
-                if confirmed(a, b, &mut pending) {
+                if confirmed(a, b, &mut pending, &mut replay) {
                     // Preserve the original report. Only a shared shift may
                     // need more witnesses from the same bounded BFS.
                     if pending.is_empty() {
                         return Some(first.unwrap_or_else(|| {
                             build_ambiguous_counterexample(
-                                &a.stack, &b.stack, action1, action2, false,
+                                &a.stack, &b.stack, action1, action2, false, replay,
                             )
                         }));
                     }
@@ -1259,6 +1342,7 @@ where
                             action1.clone(),
                             action2.clone(),
                             false,
+                            replay.take(),
                         )
                     });
                 }
@@ -1543,7 +1627,7 @@ where
             action2,
             None,
         ) {
-            if !results.contains(&ce) {
+            if !results.iter().any(|other| ce.same_example(other)) {
                 results.push(ce);
             }
         }
@@ -1596,7 +1680,7 @@ where
                 action2,
                 None,
             ) {
-                if !results.contains(&ce) {
+                if !results.iter().any(|other| ce.same_example(other)) {
                     results.push(ce);
                 }
             }

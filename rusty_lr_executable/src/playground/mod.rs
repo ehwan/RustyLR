@@ -138,12 +138,20 @@ impl Project {
 
     // Table comparisons, certificate inspection and replay can use a compressed table.
     // The inspector can also request the optimized tree and Context.
-    fn build_table(mut args: GrammarArgs, level: Optimization) -> Result<Self, String> {
-        args.optimization = level;
-        Self::resolve(args)?.finish_table()
+    fn build_table(args: GrammarArgs, level: Optimization) -> Result<Self, String> {
+        Self::build_with_state(args, level, None)
     }
 
-    fn finish_table(mut self) -> Result<Self, String> {
+    fn build_with_state(
+        mut args: GrammarArgs,
+        level: Optimization,
+        analysis: Option<usize>,
+    ) -> Result<Self, String> {
+        args.optimization = level;
+        Self::resolve(args)?.finish_table(analysis)
+    }
+
+    fn finish_table(mut self, analysis: Option<usize>) -> Result<Self, String> {
         let grammar = &mut self.grammar;
         // Match the build script's pass limit. At None only mandatory
         // normalization, cycle checks and precedence still apply.
@@ -155,11 +163,16 @@ impl Project {
                 &e.short_message(),
             )
         })?;
-        grammar.build_grammar();
+        grammar.build_grammar_with_analysis_state(analysis);
         if let Some(error) = grammar.render_conflict_errors().first() {
             return Err(error.format_plain(false));
         }
         Ok(self)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn grammar(&self) -> &Grammar {
+        &self.grammar
     }
 
     fn mode(&self) -> &'static str {
@@ -257,6 +270,7 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
         },
         Analyze {
             source: String,
+            level: Option<String>,
         },
         Diagram {
             source: String,
@@ -277,6 +291,8 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             source: String,
             index: usize,
             level: Option<String>,
+            #[serde(default)]
+            analysis: bool,
         },
     }
     let run = || match serde_json::from_slice(bytes).map_err(|e| e.to_string())? {
@@ -304,7 +320,10 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             input,
             start,
         } => json(&Project::build(&source)?.parse(&input, start.as_deref())?),
-        Request::Analyze { source } => json(&Project::build(&source)?.analysis()),
+        Request::Analyze { source, level } => {
+            let level = level.as_deref().unwrap_or("none").parse::<Optimization>()?;
+            json(&Project::build_table(arguments(&source)?, level)?.analysis())
+        }
         Request::Diagram { source } => json(&diagram(&source)?),
         Request::Replay {
             source,
@@ -321,6 +340,23 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
         )?),
         Request::Optimization { source, level } => json(&Project::compare(&source, &level)?),
         Request::State {
+            source,
+            index,
+            level,
+            analysis: true,
+        } => {
+            let level = level.as_deref().unwrap_or("none").parse::<Optimization>()?;
+            let project = Project::build_with_state(arguments(&source)?, level, Some(index))?;
+            let g = &project.grammar;
+            json(&state::render(
+                g,
+                "Analysis state",
+                index,
+                g.analysis_state.as_deref(),
+            )?)
+        }
+        Request::State {
+            analysis: false,
             source,
             index,
             level,

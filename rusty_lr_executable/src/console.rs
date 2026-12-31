@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read, Write};
 
 use crate::arg::PlaygroundArgs;
+use crate::browser::{self, PlaygroundTarget, Source};
 use crate::playground::replay::Mode;
 use crate::playground::{self, Action, Comparison, Event, Project, Trace};
 use clap::ValueEnum;
@@ -21,7 +22,7 @@ struct Sample {
     start: Option<String>,
 }
 
-pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
+pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
     let source = if args.samples || args.sample {
         let samples: Vec<Sample> =
             serde_json::from_str(playground::SAMPLES).map_err(|e| e.to_string())?;
@@ -62,6 +63,22 @@ pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
         return Err("Keep the grammar within 1 MiB.".into());
     }
     let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    let link = |target: PlaygroundTarget| {
+        if links
+            && !args.json
+            && let Some(name) = args.grammar.as_deref()
+        {
+            browser::show(
+                if args.sample {
+                    Source::Sample(name)
+                } else {
+                    Source::Path(name)
+                },
+                source,
+                target,
+            );
+        }
+    };
     if let Some(path) = &args.inspect_certificate {
         use playground::certificate;
         // Like --verify-certificate, reject pipes before a read can block.
@@ -98,7 +115,9 @@ pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
         return if args.json {
             print_json(&model)
         } else {
-            alternatives(&model, None)
+            alternatives(&model, args.rule.as_deref())?;
+            link(PlaygroundTarget::Diagram { rule: args.rule });
+            Ok(())
         };
     }
     if let Some(level) = args.replay {
@@ -112,6 +131,12 @@ pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
         if args.json {
             return print_json(&data);
         }
+        link(PlaygroundTarget::Replay {
+            start: data.start.clone(),
+            input: args.input.unwrap_or_default(),
+            level,
+            mode: args.mode.unwrap_or_default(),
+        });
         return replay(&data, &mut io::stdin().lock().lines());
     }
     if let Some(index) = args.state {
@@ -124,6 +149,11 @@ pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
             return print_json(&state);
         }
         print!("{state}");
+        link(PlaygroundTarget::State {
+            analysis: false,
+            level: args.optimization.unwrap_or_else(|| "none".into()),
+            index,
+        });
         return Ok(());
     }
     if let Some(level) = args.optimization {
@@ -132,6 +162,7 @@ pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
             return print_json(&report);
         }
         optimization(&report);
+        link(PlaygroundTarget::Optimization { level });
         return Ok(());
     }
     let project = Project::build(source)?;
@@ -151,12 +182,20 @@ pub fn run(mut args: PlaygroundArgs) -> Result<(), String> {
                 .unwrap_or_default();
             println!("{}{}: {}", report.level, at, report.message);
         }
+        link(PlaygroundTarget::Analyze {
+            level: "none".into(),
+        });
         return Ok(());
     }
     let trace = project.parse(args.input.as_deref().unwrap_or(""), args.start.as_deref())?;
     if args.json {
         return print_json(&trace);
     }
+    link(PlaygroundTarget::Parse {
+        start: trace.start.clone(),
+        input: args.input.clone().unwrap_or_default(),
+        conflict: None,
+    });
     explore(
         &project,
         &trace,

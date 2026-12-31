@@ -6,6 +6,8 @@
 
 Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading. If the same rule permits both actions, the underline shows the choice in one place. In [multiple.rustylr](multiple.rustylr), the parser can finish `Expr` at `n+n` or read the next `+`. Compare the groupings under **Parse order** to see how both paths accept `n+n+n`.
 
+For a replayable ambiguity, [open the CLI link](../../rusty_lr_executable/README.md#open-a-result-in-the-playground) next to the example. In `multiple.rustylr` the full input starts with `1` to select `Expr` from `S`. The link opens at the second plus with the two accepted trees available.
+
 | Report | What it tells you | What to check |
 | --- | --- | --- |
 | Ambiguous | Two parses succeed on the same input. | Decide whether to keep both or disambiguate the grammar. |

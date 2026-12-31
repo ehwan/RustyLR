@@ -454,7 +454,7 @@ pub(super) fn inspect(
     args.optimization = selected;
     let mut project = Project::resolve(args.clone())?;
     project.grammar.track_binding_origins();
-    let project = project.finish_table()?;
+    let project = project.finish_table(None)?;
     // Recovery needs complete pre-token stacks. Compressed shifts and
     // bypassed reductions currently only support ordinary inspection.
     let recovery_unavailable =

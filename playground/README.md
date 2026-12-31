@@ -64,6 +64,14 @@ For `hello(foo,bar);`, `name` covers `0..5`, `args` covers `6..13` and `@$` cove
 
 On optimized tables, **Fold** joins an item during a shift. **Bypass** identifies a forced reduction skipped by a transition. **Inlined** identifies a rule substituted at its use site. The latter two have dashed outlines. Their step links open the real event containing the match. No extra reduction is added to the timeline.
 
+## Save or link a view
+
+Choose **Share** in the main toolbar or **Share view** from Context, a diagram or an analysis window. **Save replay .rustylr** writes the current grammar with a `// rustylr-playground` comment on the first line. Drop this single file into a compatible Playground or use **Open .rustylr**. The viewer restores the operation, start symbol and input when applicable. For parse steps it restores the table setting and checks the branch choices and result order. A dependency graph remembers the rule, start symbol and graph mode. To share a file preview, open it in the editor first. **Save copy** continues to download the grammar alone. A certificate must be opened separately.
+
+**Copy link** includes the destination and any input in the URL. A bundled example uses its sample ID. A [cached CLI document](../rusty_lr_executable/README.md#cache-and-privacy) uses the local path and document revision. For a separate grammar, open the link and select the same file when prompted. The page checks its name and contents, allowing changes in line endings. Use the replay file to take a view to another computer or preserve unsaved edits.
+
+Select **Include the full grammar in the URL** only when you want anyone with the link to be able to read that source. A URL can be recorded in history or copied into a message. The fragment limit is 32 KiB. No server receives a grammar from this feature. A local file URL works only where its page exists. The normal [syntax-only limits](#scope) still apply.
+
 ## Analyze a grammar
 
 Choose **Analyze** to check the grammar without test input. The report shows the parser algorithm, state count, warnings and conflict explanations. Select a line number to jump to the corresponding source. Enter any state number in the displayed range and choose **Inspect** to see its productions and transitions, even if your input never reaches it.
@@ -206,9 +214,12 @@ The [WASM adapter](wasm/src/lib.rs) compiles the [shared Rust module](../rusty_l
 ```sh
 rustup target add wasm32-unknown-unknown
 python3 playground/build_wasm.py
+python3 playground/build_cli.py
 cargo build -p rustylr
-node --test playground/parser.test.js playground/parity.test.js playground/bindings.test.js playground/recovery.test.js
+node --test playground/links.test.js playground/parser.test.js playground/parity.test.js playground/bindings.test.js playground/recovery.test.js
 ```
+
+The [CLI packager](build_cli.py) embeds the same UI and WASM into the executable package so `cargo install rustylr` works without Python, Node or the WebAssembly target. Regenerate the viewer and its name together after changing web assets or the shared engine. Use `python3 playground/build_cli.py --check` with the same WASM build to verify them. CI uses `--check-ui` to compare the frontend and bundle name across compiler versions. With Playwright and Chromium installed, run `node playground/check-links.cjs` to open the generated documents offline and round-trip a recovery position.
 
 The WASM build refreshes the [sample catalog](../rusty_lr_executable/src/playground/samples.json) from [guided examples](guided.json) and `git ls-files "*.rustylr"`. New tracked grammars appear on rebuild. Add a suggested input in [build_samples.py](build_samples.py) and a start symbol if needed. For a native-only update, run `python3 playground/build_samples.py` before building the CLI. Use `--check` to detect stale sources. Opening a private file in the browser never adds it to the catalog.
 
@@ -218,6 +229,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.

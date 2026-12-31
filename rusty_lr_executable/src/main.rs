@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 mod arg;
+mod browser;
 mod conflicts;
 mod console;
 mod locate;
@@ -15,13 +16,14 @@ mod playground;
 fn main() -> ExitCode {
     let args = arg::Args::parse();
 
+    let links = args.playground_links.enabled();
     let result = match args.command {
         Some(arg::Command::Playground(options)) => {
-            console::run(*options).map_err(|e| eprintln!("Playground: {e}"))
+            console::run(*options, links).map_err(|e| eprintln!("Playground: {e}"))
         }
         Some(arg::Command::Lsp(options)) => lsp::run(options.grammar_sets)
             .map_err(|e| eprintln!("RustyLR language server error: {e}")),
-        None => run(args.generate),
+        None => run(args.generate, links),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -29,7 +31,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: arg::GenerateArgs) -> Result<(), ()> {
+fn run(args: arg::GenerateArgs, links: bool) -> Result<(), ()> {
     let args = arg::GenerateArgs {
         check: args.check || args.verify_certificate.is_some(),
         ..args
@@ -73,10 +75,28 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     builder.layout(args.layout.into());
     builder.dense_limit(args.dense_limit);
 
+    let mut summaries = Vec::new();
+    let mut enrich = |grammar: &Grammar, source: &str| {
+        browser::generation(&args, input_file, grammar, source, &mut summaries)
+    };
+    let notes: Option<&mut rusty_lr_buildscript::DiagnosticNotes<'_>> = if links
+        && !args.check
+        && args.locate.is_none()
+        && args.save_conflicts.is_none()
+        && args.check_conflicts.is_none()
+    {
+        Some(&mut enrich)
+    } else {
+        None
+    };
+
     // The builder reports its own diagnostics before returning an error.
     if args.analyze || args.save_conflicts.is_some() || args.check_conflicts.is_some() {
-        let grammar = builder.analyze().map_err(drop)?;
+        let grammar = builder.analyze_with_notes(notes).map_err(drop)?;
         print_reports(&grammar, &args)?;
+        for link in summaries {
+            println!("{link}");
+        }
         if let Some(path) = &args.save_conflicts {
             return conflicts::save(&grammar, Path::new(input_file), path)
                 .map_err(|e| eprintln!("Cannot save conflicts to {}: {e}", path.display()));
@@ -90,8 +110,13 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         return Ok(());
     }
 
-    let (out, certificate) = builder.build_with_certificate().map_err(drop)?;
+    let (out, certificate) = builder
+        .build_with_certificate_and_notes(notes)
+        .map_err(drop)?;
     print_reports(&out.grammar, &args)?;
+    for link in summaries {
+        println!("{link}");
+    }
 
     // format the generated code
     let user_code = if args.no_format {
