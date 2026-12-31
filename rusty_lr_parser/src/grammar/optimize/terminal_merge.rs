@@ -268,6 +268,8 @@ impl Grammar {
             new_class_defs.push(class_def);
         }
 
+        #[cfg(feature = "playground-bindings")]
+        self.merge_sources(&old_class_to_new_class, &is_first_oldclass_in_newclass);
         self.terminal_class_id = new_term_class_id;
         self.terminal_classes = new_class_defs;
         self.other_terminal_class_id = self.terminal_class_id[self.other_terminal_index];

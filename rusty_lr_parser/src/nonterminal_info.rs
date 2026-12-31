@@ -62,6 +62,9 @@ pub struct Rule {
 
     /// in `Grammar::build_grammar()`, some production rules will be optimized out and deleted
     pub(crate) is_used: bool,
+    // Travel with this production through pruning, cloning and renumbering.
+    #[cfg(feature = "playground-bindings")]
+    pub(crate) syntax: crate::grammar::bindings::Syntax,
 }
 
 impl Rule {

@@ -1,0 +1,158 @@
+/* The tree and input keep their normal controls while the drawer is open. */
+:root {
+  --bind: #2458a4;
+  --bound: #eaf2ff;
+  --stroke: #93b5e6;
+}
+.inputWrap { position: relative; min-width: 0 }
+#input { position: relative; display: block; background: transparent }
+.inputBack { position: absolute; inset: 1px; border-radius: 7px; overflow: hidden; pointer-events: none }
+#inputMark { color: transparent; font: 16px/20px var(--mono); padding: 10px 12px; white-space: pre; letter-spacing: 1px; width: max-content }
+#inputMark mark, #color mark { background: #cbdefd; color: #103e84; border-radius: 3px; box-shadow: 0 2px var(--bind) }
+#color mark.pattern { background: #e0ecff; box-shadow: none }
+#color mark.ref { box-shadow: 0 0 0 1px #93b5e6; background: #dfebff }
+#inputMark mark { color: transparent }
+#inputMark mark.empty { display: inline-block; vertical-align: text-bottom; height: 1em; width: 0; box-shadow: 0 0 0 1.5px var(--bind) }
+#treeTools { position: absolute; bottom: 5px; right: 14px; display: flex; gap: 6px; align-items: center }
+#treeTools button {
+  position: static; min-height: 29px; padding: 0 9px; gap: 5px; background: white;
+  border: 1px solid #cfd5de; color: #355988; font-size: 13px;
+}
+#treeTools button:hover { background: #f3f7fc }
+#treeTools #stateButton.pause { border-color: #bd3c4e; color: #a51c32 }
+#treeTools svg, #bindStep svg { width: 15px; height: 15px }
+#treeTools #bindingToggle[aria-expanded=true], #bindPositions[aria-pressed=true] {
+  color: var(--bind); border-color: var(--stroke); background: var(--bound);
+}
+#bindingToggle[aria-expanded=true] i:last-child { transform: rotate(180deg) }
+#viewport { bottom: 37px }
+#stackChange { bottom: 5px; right: 290px }
+#inspect { pointer-events: none; right: 290px }
+.viewer:has(#bindingPanel:not([hidden])) .node { height: 36px; font-size: 16px }
+.node.scope { outline: 2px solid #e56a3c; outline-offset: 3px }
+.node.bound { background: var(--bind); color: white; border-color: var(--bind); box-shadow: 0 0 0 3px #d8e7fd }
+.node.leaf.bound { background: #dceaff; border-color: #5184ca; color: #144a96; box-shadow: none }
+.diagram path.bound, .diagram path.hot.bound { stroke: #4579c4; stroke-width: 3 }
+#tokens .bound { color: white; border-color: var(--bind); background: var(--bind) }
+#tokens .insertion { box-shadow: -3px 0 0 var(--bind) }
+#tokens .insertion:first-child { box-shadow: inset 3px 0 var(--bind) }
+#tokens { max-width: 58% }
+#bindingPanel { flex: none; border-top: 1px solid var(--line); padding: 8px 20px 10px; font-size: 13px; color: var(--muted) }
+.bindHeading, .bindFoot, .bindRow, .listHead { display: flex; align-items: center; gap: 10px }
+.bindHeading { min-height: 29px; flex-wrap: wrap; gap: 3px 11px; margin-bottom: 5px }
+#bindTitle { color: var(--ink); font: 600 16px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42% }
+#bindStep, #bindPositions { min-height: 26px; color: var(--bind); padding: 2px 5px; font-size: 12px; gap: 3px }
+#bindStep svg { width: 11px; height: 11px }
+#bindPositions { border: 1px solid var(--line); color: #536177; padding-inline: 8px }
+#bindUnit { margin-left: auto; font-size: 12px }
+#bindGrid { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px }
+#bindGrid:has(#bindList:not([hidden])) { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) }
+#bindRows, #bindList { max-height: 116px; overflow: auto; padding: 1px 4px; scrollbar-width: thin }
+#bindRows p { margin: 6px 0 12px }
+#bindGrid button:focus-visible { outline-offset: -3px }
+.bindRow {
+  display: grid; grid-template-columns: minmax(64px, .87fr) minmax(55px, .65fr) minmax(0,1.6fr) 14px;
+  width: 100%; text-align: left; padding: 5px 10px; min-height: 36px; border: 1px solid transparent;
+  color: var(--ink); border-radius: 7px; margin: 1px 0; font: 14px/1.4 var(--mono);
+}
+.bindRow > code, .bindRange { overflow: hidden; white-space: pre; text-overflow: ellipsis; font: inherit }
+.bindRow code:first-child { font-weight: 650 }
+.bindRow .bindRaw { color: #10634e }
+.bindRow .muted { font: italic 13px system-ui; color: var(--muted) }
+.bindRange { font-size: 13px; color: #505f75 }
+.bindRow svg { width: 14px; height: 14px; color: #8290a6 }
+.bindRow[aria-expanded=true] svg { color: var(--bind) }
+.bindRow:hover:enabled { background: #f3f6fb }
+.bindRow.active, .bindRow.active:hover { border-color: var(--stroke); background: var(--bound); color: var(--bind) }
+.bindRow.active span, .bindRow.active code { color: #13478e }
+.bindRow[aria-pressed=true] { box-shadow: inset 3px 0 var(--bind) }
+#bindList { border-left: 1px solid var(--line); padding-left: 14px }
+#bindList .bindRow { grid-template-columns: minmax(78px,1.2fr) minmax(52px,.7fr) minmax(0,1.3fr) }
+#bindList .bindRow.nested { padding-left: 22px; font-size: 13px }
+.listHead { padding: 0 10px; font-size: 13px; font-weight: 600; min-height: 34px; overflow-wrap: anywhere; background: white; position: sticky; top: -1px }
+.emptyText { display: block; margin: 10px }
+#bindList { scroll-padding-top: 35px }
+#bindList:has(.bindRow:nth-child(4)) { max-height: 151px }
+#bindSource { min-height: 24px; color: var(--bind); text-decoration: underline; font-weight: 500 }
+@media (min-width: 781px) {
+  .wrap:has(#source[open]) #bindSource { display: none }
+}
+#bindExcerpt {
+  display: block; overflow: auto; max-height: 54px; white-space: pre;
+  margin-top: 4px; padding: 4px 8px; background: #f4f7fc; color: #13478e;
+  font: 14px/1.4 var(--mono); border-radius: 6px;
+}
+.bindFoot { justify-content: space-between; gap: 3px 16px; margin-top: 6px; font-size: 12px; flex-wrap: wrap }
+#bindHint { color: #3c597f }
+#bindNote { margin-left: auto }
+@media (min-width: 781px) {
+  main.wrap:has(#bindingPanel:not([hidden])) { grid-template-rows: clamp(641px, 100dvh - 282px, 930px) auto }
+}
+@media (max-width: 1140px) {
+  #bindingPanel { padding-inline: 10px }
+  .bindRow { font-size: 13px; padding-inline: 6px; gap: 6px }
+  #bindGrid { gap: 6px }
+  #bindList { padding-left: 6px }
+  .legend { gap: 9px; left: 10px }
+  #stateButton span { display: none }
+  #treeTools { right: 9px }
+  #stackChange, #inspect { right: 210px }
+}
+@media (max-width: 780px) {
+  .viewer:has(#bindingPanel:not([hidden])) { height: clamp(630px, 80svh, 850px) }
+  #tokens { max-width: 100% }
+  #treeTools button { min-height: 34px }
+  #viewport { bottom: 42px }
+  #treeTools { right: 7px }
+  #bindUnit { margin-left: 0 }
+}
+@media (max-width: 580px), (min-width: 781px) and (max-width: 940px) {
+  #bindGrid:has(#bindList:not([hidden])) { grid-template-columns: minmax(0,1fr) }
+  #bindList { border: none; border-top: 1px solid var(--line); padding-left: 4px }
+  #bindList .listHead { min-height: 24px; font-size: 12px; padding-left: 6px }
+  #bindGrid { gap: 4px }
+  .bindHeading { gap: 3px 6px }
+  .bindFoot { gap: 2px; flex-direction: column; align-items: start }
+  #bindNote { margin: 0 }
+  .bindRow, .bindRange { font-size: 13px }
+  #bindRows, #bindList { max-height: 119px }
+  #bindList:has(.nested) { max-height: 145px }
+  #bindRows .bindRow { grid-template-columns: minmax(62px, .87fr) minmax(53px,.65fr) minmax(0,1.6fr) 12px }
+  .legend { display: none }
+  #inspect { max-width: none; right: 8px; bottom: 45px; background: #fffffff5 }
+  .viewer:has(#bindingPanel:not([hidden])) { min-height: 720px }
+  .viewer:has(#bindingPanel:not([hidden])) .node { font-size: 19px }
+  .viewer:has(#bindingPanel:not([hidden])) .node:not(.leaf) { height: 43px }
+  #bindList { scroll-padding-top: 25px }
+  .bindFoot { flex-flow: row wrap; align-items: center; gap: 1px 8px }
+  #bindNote { width: 100% }
+}
+@media (max-width: 510px) {
+  .editor:not(:has(details[open])) .inputWrap { grid-column: 1; grid-row: 2 }
+  .viewer:has(#bindingPanel:not([hidden])) .event { gap: 3px }
+}
+@media (min-width: 781px) and (max-width: 940px) {
+  main.wrap:has(#bindingPanel:not([hidden])) { grid-template-rows: 750px auto }
+}
+@media (forced-colors: active) {
+  .node.bound, #tokens .bound, .bindRow.active, #inputMark mark { outline: 2px dashed Highlight }
+}
+
+.treeTable { font-size: 13px; gap: 7px; margin-left: auto; color: #455c7d; font-weight: 550 }
+.treeTable select {
+  border: 1px solid #cfd5de; background: white; color: #214e8c; font: 550 13px/1.3 system-ui;
+  appearance: auto; height: 32px; border-radius: 7px; padding: 4px 7px; min-height: 30px;
+}
+.treeTable + .zoom { margin-left: 10px }
+.viewer .top { flex-wrap: wrap; gap: 6px 10px }
+.node.substituted:not(.bound) { border-style: dashed }
+.inspectReplay { color: var(--bind); border: 1px solid #cfd5de; padding: 4px 8px; min-height: 28px; font-size: 12px }
+#replayTracks article > .row { flex-wrap: wrap }
+@media (max-width: 620px), (min-width: 781px) and (max-width: 1070px) {
+  .viewer .top { padding: 7px 12px; display: grid; grid-template-columns: 1fr auto; gap: 3px 8px }
+  .treeTable { grid-row: 2; margin-left: 0 }
+  .treeTable + .zoom { margin-left: auto }
+  #status { justify-self: end }
+  .treeTable select { font-size: 12px; padding-inline: 4px }
+  .viewer:has(#bindingPanel:not([hidden])) { min-height: 750px }
+}

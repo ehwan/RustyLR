@@ -1,6 +1,8 @@
 //! One syntax-only Playground for the native CLI and the browser. This module
 //! accepts text, never opens files and never generates or invokes Rust code.
 
+#[cfg(target_arch = "wasm32")]
+mod bindings;
 pub mod certificate;
 mod diagram;
 mod optimization;
@@ -135,11 +137,14 @@ impl Project {
     }
 
     // Table comparisons, certificate inspection and replay can use a compressed table.
-    // The main tree and Context queries need individual productions.
+    // The inspector can also request the optimized tree and Context.
     fn build_table(mut args: GrammarArgs, level: Optimization) -> Result<Self, String> {
         args.optimization = level;
-        let mut project = Self::resolve(args)?;
-        let grammar = &mut project.grammar;
+        Self::resolve(args)?.finish_table()
+    }
+
+    fn finish_table(mut self) -> Result<Self, String> {
+        let grammar = &mut self.grammar;
         // Match the build script's pass limit. At None only mandatory
         // normalization, cycle checks and precedence still apply.
         grammar.optimize(25);
@@ -154,7 +159,7 @@ impl Project {
         if let Some(error) = grammar.render_conflict_errors().first() {
             return Err(error.format_plain(false));
         }
-        Ok(project)
+        Ok(self)
     }
 
     fn mode(&self) -> &'static str {
@@ -232,6 +237,12 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
     #[serde(tag = "op", rename_all = "lowercase")]
     enum Request {
         Samples,
+        Bindings {
+            source: String,
+            level: Option<String>,
+            input: String,
+            start: Option<String>,
+        },
         Certificate {
             source: String,
             level: Option<String>,
@@ -273,6 +284,17 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             document,
         } => json(&certificate::inspect(&source, level.as_deref(), &document)?),
         Request::Samples => Ok(SAMPLES.as_bytes().to_vec()),
+        Request::Bindings {
+            source,
+            input,
+            start,
+            level,
+        } => bindings::inspect(
+            &source,
+            &input,
+            start.as_deref(),
+            level.as_deref().unwrap_or("none"),
+        ),
         Request::Parse {
             source,
             input,
