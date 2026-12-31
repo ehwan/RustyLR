@@ -1029,13 +1029,27 @@ function choiceLabel(action, split) {
   return "Reduce " + (shared ? production(rule) : rule.lhs);
 }
 
+// In a long list, compare each path to the first result. Use this same
+// reference for both the caption and the links to the split and restore.
+function pathSplit(n) {
+  if (trace.split) return trace.split;
+  if ($("branchPanel").classList.contains("many")) return Playground.divergence(trace, 0, n || 1);
+}
+
 function makePaths() {
   const results = trace.multi && trace.results.length;
   // Recovery has its own candidate and result navigation. Keep that panel
   // separate from comparisons of ordinary DFS paths.
   const side = trace.branches.length > 1 && !trace.multi && !trace.attempts.length && trace.blocked < 0;
   const panel = $("branchPanel");
-  if (side) $("stage").append(panel);
+  if (side && panel.parentElement !== $("stage")) $("stage").append(panel);
+  $("paths").replaceChildren();
+  $("pathTitle").removeAttribute("title");
+  const pair = trace.pair;
+  trace.split = pair && Playground.divergence(trace, ...pair);
+  $("comparePaths").hidden = !side || trace.branches.length < 3;
+  $("comparePaths").textContent = pair ? "Change pair" : "Compare";
+  panel.classList.toggle("many", side && !pair && trace.branches.length > 2);
   panel.hidden = trace.branches.length === 1 && !trace.attempts.length && !trace.decisions.length;
   $("branchMeta").hidden = !side;
   const outcome = Playground.outcome(trace);
@@ -1043,17 +1057,19 @@ function makePaths() {
   $("outcomes").hidden = !side;
   $("outcomes").textContent = side ? outcome.count + (outcome.count === 1 ? " success" : " successes") +
     " · " + trace.branches.length + " branches" : "";
-  const comparison = side && Playground.compareBranches(trace);
+  const comparison = side && Playground.compareBranches(trace, pair);
   trace.comparison = comparison;
-  $("pathTitle").textContent = results ? "Results" : "Branches";
+  $("pathTitle").textContent = pair ? "Pinned" : results ? "Results" : "Branches";
   if (comparison) {
     const prefix = trace.chars.slice(0, comparison.pos).map(visible).join(trace.mode === "char" ? "" : " ");
     $("pathTitle").replaceChildren("After ", element("code", "", prefix || "ε"));
     $("pathTitle").title = prefix;
   }
-  $("total").hidden = Boolean(comparison);
+  $("total").hidden = Boolean(comparison || pair);
   $("total").textContent = results || trace.branches.length;
-  trace.branches.forEach(({ path, end, accepted, result: rank }, n) => {
+  const ids = pair ?? trace.branches.map((_, n) => n);
+  ids.forEach((n, i) => {
+    const { path, end, accepted, result: rank } = trace.branches[n];
     if (results && !accepted) return;
     const held = trace.steps[end].phase === "hold" && trace.steps[end].group != null;
     const { stack } = trace.steps[end];
@@ -1068,7 +1084,7 @@ function makePaths() {
     if (side) badge.append(accepted ? "Accept" : "Reject");
     btn.append(badge);
     if (comparison) {
-      const target = comparison.targets[n];
+      const target = comparison.targets[i];
       const step = trace.steps[target];
       const symbols = step.stack.slice(comparison.shared).map(node => visible(node.stackLabel ?? node.label));
       const expected = step.expected.map(expectedLabel).join(", ") || "∅";
@@ -1077,18 +1093,25 @@ function makePaths() {
       const detail = "Expected " + expected + ", saw " + token(comparison.pos);
       btn.append(code, element("small", "", detail));
       btn.title = code.textContent + " · " + detail + " · Step " + (target + 1);
-      btn.onclick = () => seek(target);
+      btn.onclick = () => seek(target, false, n);
       $("paths").append(btn);
       return;
     }
     const result = results && stack[0]?.children ? stack[0].children.map(n => visible(n.label)).join(" ") :
       stack.map(node => grouping(node)).join(" ") || "∅";
-    const choices = path.map(({ fork, choice }) => {
+    let choices;
+    const split = pathSplit(n);
+    if (split) {
+      const step = trace.steps[split.fork];
+      const action = step.actions[split.choices[pair ? i : n ? 1 : 0]];
+      choices = (pair ? "" : "vs " + (n ? 1 : 2) + " · ") + "Token " + step.pos + " · " + choiceLabel(action, step);
+    }
+    choices ??= path.map(({ fork, choice }) => {
       const split = trace.steps[fork];
       return choiceLabel(split.actions[choice], split);
-    });
+    }).join(" → ");
     const node = trace.steps[end].repair?.node;
-    const summary = held ? "Saved stack" : limited ? "Recovery unresolved" : choices.join(" → ") ||
+    const summary = held ? "Saved stack" : limited ? "Recovery unresolved" : choices ||
       (accepted && node ? "Recovered · @error " + trace.steps[end].ranges
         .filter(row => row.removed == null).map(row => Recovery.range(row.node)).join(", ") :
       accepted ? "No split" : "Rejected");
@@ -1104,8 +1127,10 @@ function makePaths() {
 function showBranch(n) {
   const branch = trace.branches[n];
   const side = !$("branchMeta").hidden;
-  const shared = side && index <= trace.branches[0].path[0]?.fork && !tokenRoute;
-  $("currentBranch").textContent = shared ? "Shared prefix" : "Branch " + (n + 1);
+  const shared = side && !tokenRoute && (index <= trace.branches[0].path[0]?.fork || index === trace.split?.fork);
+  const outside = trace.pair && !trace.pair.includes(n);
+  $("currentBranch").textContent = shared ? "Shared prefix" :
+    (tokenRoute ? "Following branch " : "Branch ") + (n + 1) + (outside ? " · Outside pair" : "");
   const step = trace.steps[index];
   $("currentState").textContent = "State " + step.state;
   const item = trace.comparison && trace.single_items?.[step.state];
@@ -1138,8 +1163,10 @@ function showBranch(n) {
   else if (trace.attempts.length && !branch.path.length) jump("First error", trace.attempts[0].at, "reset");
   if (branch.path.length) {
     // A recovery candidate can start a new segment without a fork restore.
-    const restore = branch.start || trace.branches[1]?.start;
-    const fork = trace.steps[restore]?.fork ?? branch.path.at(-1).fork;
+    const split = pathSplit(n);
+    const restore = split ? Playground.choiceStep(trace.steps, split.fork,
+      Math.max(...split.choices)) : branch.start || trace.branches[1]?.start;
+    const fork = split?.fork ?? trace.steps[restore]?.fork ?? branch.path.at(-1).fork;
     jump("Show split" + (side ? " · " + token(trace.steps[fork].pos) : ""), fork, "fork");
     if (!trace.decisions.length && trace.steps[restore]?.type === "restore")
       jump("Backtrack", restore, "reset");
@@ -1158,7 +1185,7 @@ function describe(step, n) {
       return ["Shift", "Read " + token(pos - 1) + " onto the stack."];
     case "reduce": return ["Reduce", production(rule)];
     case "fork": return ["Split " + number, "On " + (step.on_error != null ? "synthetic error" : token()) + " choose "];
-    case "restore": return ["Backtrack", "Restore split " + trace.steps[fork].number + " at " + (trace.steps[fork].on_error != null ? "synthetic error" : token())
+    case "restore": return ["Backtrack", "Restore split " + trace.steps[fork].number + " at token " + pos + " · " + (trace.steps[fork].on_error != null ? "synthetic error" : token())
       + ". Try " + choiceLabel(action, trace.steps[fork]) + "."];
     case "accept": return ["Accept", resolution ?? "Branch " + (n + 1) + " matched the entire input."];
     case "reject": return ["Reject", "Unexpected " + token() + ". Expected "
@@ -1692,16 +1719,19 @@ $("inspectState").onsubmit = async event => {
 };
 
 const breakpoints = new Set();
+let breakpointSource, breakpointTable;
 const statePanel = $("statePanel");
 function markTimeline() {
   $("marks").replaceChildren();
-  trace.steps.forEach(({ type, state, phase, resume }, i) => {
-    const pause = breakpoints.has(state);
-    if (!pause && !["fork","restore","candidate","decision"].includes(type) && !["hold","detect"].includes(phase) && !resume) return;
-    const tick = element("b", pause ? "break" : resume ? "resume" : phase || type);
-    tick.style.left = 100 * i / Math.max(1, timeline.max) + "%";
+  for (const {kind, count, position} of Playground.timelineMarks(trace.steps, breakpoints, $("marks").clientWidth)) {
+    const tick = element("b", kind);
+    if (count > 1) {
+      tick.classList.add("cluster");
+      tick.textContent = count;
+    }
+    tick.style.left = 100 * position + "%";
     $("marks").append(tick);
-  });
+  }
 }
 function showContext(step) {
   const prefix = trace.contexts[step.pos];
@@ -1809,10 +1839,10 @@ function render(forward = false, undo) {
   showStateButton(step.state);
   timeline.value = index;
   $("step").textContent = "Step " + (index + 1) + " / " + trace.steps.length;
+  $("step").setAttribute("aria-label", $("step").textContent + " · Open trace navigator");
   timeline.setAttribute("aria-valuetext", $("step").textContent);
-  $("prev").disabled = $("first").disabled = index === 0;
-  $("next").disabled = index === trace.steps.length - 1;
-  $("nextEvent").disabled = $("next").disabled;
+  for (const id of ["prev", "first"]) limitControl(id, index === 0);
+  for (const id of ["next", "feed", "nextEvent"]) limitControl(id, index === trace.steps.length - 1);
   const [action, detail] = describe(step, n);
   const title = action === "Reject" && trace.branches.length > 1 ? "Branch " + (n + 1) + " rejected" : action;
   const kind = step.type === "accept" && trace.actionExample ? "reject" : step.phase || (step.resume ? "resume" : step.type);
@@ -1846,22 +1876,34 @@ function render(forward = false, undo) {
   drawTree(before, true);
 }
 
-let showingResult, playbackEnd, tokenRoute;
+// Native disabled buttons drop focus when keyboard playback reaches a boundary.
+function limitControl(id, disabled) {
+  const button = $(id);
+  button.disabled = disabled && document.activeElement !== button;
+  button.setAttribute("aria-disabled", disabled || id === "feed" && $("message").hasAttribute("aria-busy"));
+}
+
+let playbackEnd, tokenRoute;
+function idlePlayButton() {
+  const replay = trace && index === trace.steps.length - 1;
+  $("play").replaceChildren(icon(replay ? "reset" : "play"));
+  $("play").setAttribute("aria-label", replay ? "Replay from start" : "Play from current step");
+  $("play").title = $("play").getAttribute("aria-label");
+}
 function stop() {
   clearTimeout(timer);
   timer = null;
   $("tokens").querySelector(".destination")?.classList.remove("destination");
   $("message").querySelector(".rewind")?.remove();
-  $("feed").removeAttribute("aria-disabled");
-  $("play").replaceChildren(icon("play"));
-  $("play").setAttribute("aria-label", "Play");
-  $("play").title = "Play";
+  $("message").removeAttribute("aria-busy");
+  if (trace) limitControl("feed", index === trace.steps.length - 1);
+  idlePlayButton();
 }
-function seek(target, forward = false) {
+function seek(target, forward = false, branch) {
   stop();
-  tokenRoute = null;
-  showingResult = false;
+  tokenRoute = branch != null && branch !== trace.steps[target].branch ? Playground.tokenRoute(trace, branch) : null;
   index = target;
+  idlePlayButton();
   render(forward);
 }
 function jumpTo(target) {
@@ -1880,12 +1922,14 @@ function advance() {
     index = path[path.indexOf(index) + direction];
   } else index++;
   render(direction > 0, direction < 0 ? previous : undefined);
-  if (index === playbackEnd || breakpoints.has(trace.steps[index].state)) stop();
+  if (breakpoints.has(trace.steps[index].state)) {
+    $("message").prepend(element("strong", "reject", "Breakpoint · State " + trace.steps[index].state));
+    stop();
+  } else if (index === playbackEnd) stop();
   else scheduleStep();
 }
 function playToToken(position) {
   stop();
-  showingResult = false;
   // Retain the chosen branch even when rewinding into its shared prefix.
   tokenRoute ??= Playground.tokenRoute(trace, trace.steps[index].branch);
   playbackEnd = tokenRoute.targets[position];
@@ -1896,17 +1940,14 @@ function playToToken(position) {
 function play(oneToken = false) {
   if (timer) return stop();
   const end = trace.steps.length - 1;
-  // Run initially shows a complete tree, which may be the first of several
-  // results. Replay from the beginning unless the user chose a position.
-  if (showingResult || index === end) seek(0);
+  if (index === end) seek(0);
   if (!end) return;
   tokenRoute = null;
   playbackEnd = oneToken ? Playground.feedTarget(trace.steps, index) : end;
   startPlayback();
 }
 function startPlayback() {
-  // Keep keyboard focus on Feed across a sequence of reductions.
-  $("feed").setAttribute("aria-disabled", "true");
+  $("message").setAttribute("aria-busy", "true");
   $("play").replaceChildren(icon("pause"));
   $("play").setAttribute("aria-label", "Pause");
   $("play").title = "Pause";
@@ -1949,7 +1990,8 @@ function clearTrace(label, message) {
   Inspector.reset();
   trace = tokenRoute = null;
   collapsed.clear();
-  breakpoints.clear();
+  // Editing only the sample input does not renumber the parser states.
+  if (grammar.value !== breakpointSource || treeLevel.value !== breakpointTable) breakpoints.clear();
   $("branchPanel").hidden = $("branchMeta").hidden = $("branchItem").hidden = $("outcomes").hidden = true;
   $("branchPanel").closest("main").append($("branchPanel"));
   $("pathTitle").removeAttribute("title");
@@ -1966,6 +2008,7 @@ function clearTrace(label, message) {
   $("message").textContent = label === "Error" ? "" : message;
   $("total").textContent = "";
   for (const id of ["paths", "jump", "tokens", "marks", "step", "scale"]) $(id).replaceChildren();
+  $("step").removeAttribute("aria-label");
   timeline.value = 0;
   timeline.removeAttribute("aria-valuetext");
   for (const el of document.querySelectorAll(".viewer button, #timeline")) el.disabled = true;
@@ -2044,6 +2087,8 @@ async function run(initialStart, recovery = active?.recovery !== false) {
     return;
   }
   for (const el of document.querySelectorAll(".viewer button, #timeline")) el.disabled = false;
+  breakpointSource = source;
+  breakpointTable = treeLevel.value;
   timeline.max = trace.steps.length - 1;
   markTimeline();
   Recovery.setup();
@@ -2051,7 +2096,6 @@ async function run(initialStart, recovery = active?.recovery !== false) {
   makePaths();
   makeTokens();
   seek((trace.branches.find(b => b.accepted) ?? trace.branches.find(b => trace.steps[b.end].type === "reject") ?? trace.branches[0]).end);
-  showingResult = true;
   const c = active?.caseData;
   if (c && treeLevel.value === "none" && source === active.grammar.replace(/\r\n?/g, "\n") && text === c.input && trace.start === c.start) showCase(c);
   return true;
@@ -2168,11 +2212,14 @@ document.addEventListener("focusin", event => {
   if (timer && event.target.closest("#tree, #message, #jump")) stop();
 });
 $("play").onclick = () => play();
-$("feed").onclick = () => { if (!timer) play(true); };
+$("play").onkeydown = e => {
+  if (e.repeat && (e.key === " " || e.key === "Enter")) e.preventDefault();
+};
+$("feed").onclick = () => { if (!timer && index < trace.steps.length - 1) play(true); };
 $("speed").onchange = () => { if (timer) scheduleStep(); };
 $("first").onclick = () => seek(0);
-$("prev").onclick = () => seek(index - 1);
-$("next").onclick = () => seek(index + 1, true);
+$("prev").onclick = () => { if (index) seek(index - 1); };
+$("next").onclick = () => { if (index < trace.steps.length - 1) seek(index + 1, true); };
 $("nextEvent").onclick = () => seek(Playground.nextEvent(trace.steps, index, breakpoints));
 timeline.oninput = () => {
   const target = Number(timeline.value);
@@ -2201,5 +2248,6 @@ $("help").onclick = $("subset").onclick = event => {
   guide.scrollTop = event.currentTarget === $("subset") ? $("syntax").offsetTop : 0;
 };
 Inspector.setup();
+TraceNavigator.setup();
 clearTrace("Opening", "Loading examples…");
 Navigation.start().catch(error => clearTrace("Error", error.message));

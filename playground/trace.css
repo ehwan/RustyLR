@@ -1,0 +1,101 @@
+/* Trace navigation stays local to the active run. */
+.controls button[aria-disabled="true"] { opacity: .55; cursor: default }
+.controls #step {
+  width: auto; padding-inline: 7px; gap: 7px; color: #284d82; font-size: 13px;
+  background: #f3f7fc; border: 1px solid #dbe3ef; font-variant-numeric: tabular-nums;
+}
+#step:not(:empty)::after {
+  content: ""; width: 5px; height: 5px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.controls #step:hover:enabled, #comparePaths:hover { background: #e3eeff }
+.controls #step:empty { display: none }
+#marks .cluster {
+  background: #e7ecf4; color: #384e70; border-radius: 6px;
+  transform: translate(-50%, -25%); min-width: 14px; width: auto; height: 14px;
+  text-align: center; font: 600 10px/14px var(--mono); padding: 0 2px;
+}
+#marks .cluster.break { background: #ffe1e5; color: #992133 }
+#comparePaths {
+  font-size: 12px; color: #284d82; padding: 0 7px; min-height: 27px;
+  border: 1px solid #ccd7e6; white-space: nowrap;
+}
+.pathHeader { display: flex; gap: 6px; align-items: center; justify-content: space-between; min-width: 0 }
+#stage .branches.many #paths { gap: 6px; scrollbar-gutter: stable }
+#stage .branches.many #paths .path { gap: 1px; padding: 6px 9px }
+#stage .branches.many .path code { font-size: 13px }
+#stage .branches.many .path small { font-size: 12px }
+#events, #branchChooser { width: min(660px, 96%); padding: clamp(14px, 3vw, 26px) }
+#events form:not([method]), .traceLinks, #eventFilters, #stateStops {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 14px;
+}
+#goToStep { float: none; margin: 18px 0 10px }
+#events label, #branchChooser label { font-size: 14px }
+#events input, #events select, #branchChooser select {
+  min-width: 0; height: 35px; padding: 5px 8px; background: white;
+  border: 1px solid #c4cede; font-size: 14px; font-weight: 500; appearance: auto;
+}
+#events input { width: 88px; font-variant-numeric: tabular-nums }
+#events select { width: auto }
+#stepCount, #eventCount { color: var(--muted); font-size: 13px }
+.traceHint { color: var(--muted); font-size: 13px; margin: 12px 0 0 }
+#goToStep button, .traceLinks button, #stateStops button {
+  border: 1px solid var(--line); padding: 3px 10px; font-size: 13px; color: #284d82;
+}
+#goToStep button, #pinPair { color: white; background: var(--ink); padding-inline: 16px }
+#goToStep button:hover, #pinPair:hover:enabled { background: #3c506a }
+#eventFilters { margin: 16px 0 6px; border-top: 1px solid var(--line); padding-top: 14px; gap: 8px 15px }
+#eventCount { margin-left: auto }
+#stateStops:not(:empty) { padding: 6px 0; max-height: 94px; overflow: auto; font-size: 13px }
+#stateStops button { color: #a22338; min-height: 28px; font-size: 12px }
+#eventRows {
+  position: relative; overflow: auto; max-height: min(365px, 42dvh);
+  margin: 8px -5px 0; scrollbar-width: thin;
+}
+#eventRows button {
+  display: grid; grid-template-columns: 1fr 1.25fr 1fr 1fr 1fr auto; width: 100%; gap: 6px;
+  text-align: left; justify-items: start; font: 13px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; padding: 8px; border-bottom: 1px solid var(--line);
+}
+#eventRows button:focus-visible { outline-offset: -3px }
+#eventRows [aria-current] { background: var(--peach); color: #983714 }
+#eventRows button small, #eventRows .reject { color: #a22338 }
+#eventRows .accept { color: var(--green) }
+#eventRows .recovery { color: #684197 }
+#eventRows code { overflow-wrap: anywhere; max-width: 100%; background: transparent }
+#eventRows p { font-size: 14px; color: var(--muted); padding-inline: 6px }
+#sharedChoice { font-size: 14px; color: #425574; overflow-wrap: anywhere }
+#pairPreview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 15px 0 }
+#pairPreview section { border: 1px solid var(--line); padding: 14px; border-radius: 10px }
+#pairPreview label { display: grid; gap: 6px; color: #475877; font-size: 13px }
+#pairPreview section > div { margin-top: 15px; font-size: 13px; overflow-wrap: anywhere }
+#pairPreview code {
+  display: block; max-height: 115px; overflow: auto; padding: 8px;
+  border-radius: 6px; margin: 9px 0 12px; font-size: 15px;
+}
+#pairPreview p { margin-bottom: 0 }
+#pairPreview span { padding: 2px 6px; border-radius: 5px; font-weight: 600 }
+@media (max-width: 1050px) {
+  #stage .branches.many #paths { flex-direction: column; max-height: 155px }
+  #stage .branches.many #paths .path { flex: none; grid-template-columns: auto 1fr auto; gap: 2px 10px }
+  #stage .branches.many .path .outcome { grid-column: 3 }
+  #stage .branches.many .path code { grid-column: 2; grid-row: 1 }
+  #stage .branches.many .path small { grid-column: 2 / -1 }
+}
+@media (max-width: 650px), (min-width: 781px) and (max-width: 1080px) {
+  .controls #step { width: auto; height: 29px; min-height: 28px; font-size: 12px }
+  #marks .cluster { transform: translate(-50%, -45%) }
+}
+@media (max-width: 520px) {
+  #stage .branches:has(#comparePaths:not([hidden])) #jump button + button { display: none }
+  #stage .branches:has(#comparePaths:not([hidden])) #total { display: none }
+  #pairPreview { grid-template-columns: minmax(0,1fr) }
+  #eventRows button { grid-template-columns: .92fr 1.2fr 1fr; gap: 0 3px }
+  #eventRows code { font-size: 13px }
+  #eventFilters label { gap: 4px }
+  #events input { width: 72px }
+}
+@media (max-width: 375px) {
+  #events h2, #branchChooser h2 { font-size: 18px }
+  #eventFilters { gap: 8px }
+}

@@ -396,7 +396,6 @@ kbd {
 .controls button { width: 34px; height: 34px }
 #feed { width: auto; padding: 0 10px; border: 1px solid #a3daca; color: #086555; background: var(--mint); font-size: 14px }
 #feed:hover:enabled { background: #c7efdf }
-#feed[aria-disabled] { opacity: .55; cursor: default }
 #play { border-radius: 50%; background: var(--ink); color: white; width: 38px; height: 38px }
 #play:hover { background: #3c506a }
 .track { flex: 1; min-width: 0; margin: 0 13px; position: relative }
@@ -525,9 +524,6 @@ dialog a { font-weight: 600; color: #a93813 }
   #groupings code { font-size: 11px }
   #groupings button > span, #groupings strong { font-size: 13px }
   #groupings button:first-child span { font-size: 12px }
-  .controls { display: grid; grid-template-columns: repeat(5, auto) 1fr auto; gap: 0 3px }
-  .track { grid-column: 1 / -1; grid-row: 1; margin: 0 0 7px }
-  #step { justify-self: end }
   .event { flex-direction: column; align-items: start; gap: 6px; margin: 0 }
   .viewer { height: clamp(440px, 100svh - 391px, 620px) }
   .editor:not(:has(details[open])) details { grid-column: 1; border-bottom: none; grid-row: 3 }
@@ -550,9 +546,6 @@ dialog a { font-weight: 600; color: #a93813 }
   nav { gap: 3px }
   #stackChange { left: 9px; right: 100px; gap: 3px; font-size: 12px }
   #stackChange code { padding-inline: 4px; font-size: 12px }
-  #step { grid-column: 6 / -1; grid-row: 1 }
-  .track { grid-column: 1 / 6 }
-  .controls .picker { grid-column: 7; margin-left: 0 }
 }
 @media (max-width: 345px) {
   h1 { font-size: 0; gap: 0 }
@@ -667,15 +660,16 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #outcomes { grid-row: 1; grid-column: 2; align-self: end; justify-self: end; font-size: 11px }
   .top:has(#outcomes:not([hidden])) #status { align-self: start; margin-bottom: 16px; grid-row: 1; grid-column: 2 }
 }
-@media (max-width: 560px), (min-width: 781px) and (max-width: 940px) {
+.tracePosition { display: flex; flex: 1; align-items: center; min-width: 0 }
+@media (max-width: 650px), (min-width: 781px) and (max-width: 1080px) {
   .viewer .controls { display: grid; grid-template-columns: repeat(4, auto) 1fr auto auto; gap: 3px }
-  .viewer .controls .track { grid-row: 1; grid-column: 1 / 7; margin: 0 6px 6px 0 }
-  .viewer #step { grid-row: 1; grid-column: 7; font-size: 12px; justify-self: end }
+  .tracePosition { grid-row: 1; grid-column: 1 / -1; margin-bottom: 8px }
+  .viewer .controls .track { margin: 0 12px 0 0 }
   .viewer .controls .picker { grid-column: 7; margin: 0; justify-self: end }
   .viewer #feed, #nextEvent { padding: 0 6px; font-size: 13px }
 }
 @media (max-width: 375px) {
-  .viewer .controls button:not(#feed, #nextEvent) { min-width: 29px; width: 29px; height: 32px }
+  .viewer .controls button:not(#feed, #nextEvent, #step) { min-width: 29px; width: 29px; height: 32px }
   .viewer #feed, #nextEvent { padding: 0 4px; font-size: 12px }
   .viewer .controls { gap: 1px }
   #stage #jump button + button { display: none }

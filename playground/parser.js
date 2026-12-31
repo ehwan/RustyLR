@@ -71,13 +71,33 @@ const Playground = (() => {
     return i;
   }
 
+  function eventKind(step) {
+    if (step.resume || step.phase || ["candidate", "decision"].includes(step.type)) return "recovery";
+    if (["accept", "reject", "fork", "restore"].includes(step.type)) return step.type;
+  }
+
   function nextEvent(steps, from, breakpoints) {
-    for (let i = from + 1; i < steps.length; i++) {
-      const step = steps[i];
-      if (step.resume || step.phase || breakpoints.has(step.state) ||
-          !["shift", "reduce"].includes(step.type)) return i;
-    }
+    for (let i = from + 1; i < steps.length; i++)
+      if (eventKind(steps[i]) || breakpoints.has(steps[i].state)) return i;
     return steps.length - 1;
+  }
+
+  // Single marks stay at their actual step. Merge adjacent marks that
+  // would overlap, keeping the individual steps in the event list.
+  function timelineMarks(steps, breakpoints, width) {
+    const marks = [];
+    steps.forEach((step, i) => {
+      const kind = breakpoints.has(step.state) ? "break" : step.resume ? "resume" : step.phase || step.type;
+      if (!["break", "fork", "restore", "candidate", "decision", "hold", "detect", "resume"].includes(kind)) return;
+      const position = i / Math.max(1, steps.length - 1);
+      const group = marks.at(-1);
+      if (group && (position - group.position) * width < 26) {
+        group.count++;
+        group.position += (position - group.position) / group.count;
+        if (kind === "break") group.kind = kind;
+      } else marks.push({kind, position, count: 1});
+    });
+    return marks;
   }
 
   // The badge describes the whole recorded search. A rejected path or an
@@ -115,23 +135,37 @@ const Playground = (() => {
     return { branch, indices: indices.reverse(), targets };
   }
 
+  // Branch numbers belong to DFS segments. Two late results can share
+  // several restored choices before they take different actions.
+  function divergence(trace, left, right) {
+    const a = trace.branches[left]?.path, b = trace.branches[right]?.path;
+    if (!a || !b) return;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      if (a[i].fork !== b[i].fork) return;
+      if (a[i].choice !== b[i].choice)
+        return { fork: a[i].fork, choices: [a[i].choice, b[i].choice] };
+    }
+  }
+
   // Compare the first rejected lookahead with the other path at the same
   // token boundary. Use the actual shift on that path, including reductions
   // leading to it. A branch number alone misses shared and restored steps.
-  function compareBranches(trace) {
-    const { branches, steps } = trace;
-    if (branches.length !== 2 || branches.some(b => b.limited || !b.path.length)) return;
-    const fork = branches[0].path[0].fork;
-    if (branches[1].path[0].fork !== fork || steps[fork].on_error != null) return;
+  function compareBranches(trace, pair) {
+    if (!pair && trace.branches.length !== 2) return;
+    const ids = pair ?? [0, 1], steps = trace.steps;
+    const split = divergence(trace, ...ids);
+    if (!split || steps[split.fork].on_error != null) return;
+    const branches = ids.map(id => trace.branches[id]);
+    if (branches.some(b => b.limited)) return;
     const failed = branches.filter(b => !b.accepted);
     if (!failed.length) return;
     const pos = Math.min(...failed.map(b => steps[b.end].pos));
     const targets = branches.map(({ end }, n) => {
       if (steps[end].pos === pos) return end;
-      const { indices, targets } = tokenRoute(trace, n);
+      const { indices, targets } = tokenRoute(trace, ids[n]);
       return indices[indices.indexOf(targets[pos]) - 1];
     });
-    if (targets.some(i => i == null || steps[i].pos !== pos || i <= fork)) return;
+    if (targets.some(i => i == null || steps[i].pos !== pos || i <= split.fork)) return;
     const [a, b] = targets.map(i => steps[i].stack);
     let shared = 0;
     while (shared < a.length && a[shared] === b[shared]) shared++;
@@ -162,7 +196,7 @@ const Playground = (() => {
   }
 
   return { predecessor, compareArithmetic, tracks, choiceStep, feedTarget, tokenRoute, readFile, downloadText,
-    nextEvent, outcome, compareBranches, problem };
+    eventKind, nextEvent, timelineMarks, outcome, divergence, compareBranches, problem };
 })();
 
 if (typeof module !== "undefined") module.exports = Playground;

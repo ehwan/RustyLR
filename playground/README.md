@@ -165,11 +165,15 @@ When the tree extends beyond the viewport, **Center** returns to the top of the 
 
 **Next event** jumps from the current step to the next split, backtrack, recovery event, state breakpoint or branch result. Use **Next step** for a single action or **Play** for continuous playback.
 
-Choose **Feed** to advance by one token. In **Ambiguous arithmetic**, the first press shifts `2` from the input onto the stack. The second shows `2 → Expr` before shifting `+`. A reduction highlights the affected stack entries and their input span, then draws edges up to the new parent. An empty reduction shows `ε`. The stack change stays visible when your system requests reduced motion.
+Choose **Feed** to advance by one token. In **Ambiguous arithmetic**, choose **Go to start** and then press Feed to shift `2` onto the stack. Press it again to see `2 → Expr` before shifting `+`. A reduction highlights the affected stack entries and their input span, then draws edges up to the new parent. An empty reduction shows `ε`. The stack change stays visible when your system requests reduced motion.
 
 Click an input token below the tree to play forward or backward to the step that shifted it. Click **EOF** for the current branch's result. With the keyboard, Tab to the tokens, use the arrow keys to pick one and press Enter. If the branch rejects before reaching the selected token, playback stops at the rejection. Selecting another token changes the destination immediately. Playback respects the speed and state breakpoints. Rewinding past a split keeps the branch selected for the next token click.
 
-After **Run parser**, Feed and Play begin at the start of the trace. Select a node or move the slider to continue from a specific step. At EOF, choose Feed to finish the branch. Feed also stops at a breakpoint, a rejected branch or a restored checkpoint.
+**Run parser** opens the first successful result if there is one. Feed, Play and Next step continue from the displayed step in search order. At EOF, Feed finishes the branch or moves to the next restored checkpoint. At the end of the trace, Play changes to **Replay from start**.
+
+Select the step counter to open the **Trace navigator**. Jump to a step, replay from the start or go to the end of the current branch or the whole search. Filter the list by event or enter a state number to see its visits. Use ↑, ↓, Home and End inside the list and Enter to jump. Numbers below the slider count nearby marks. The navigator lists their individual steps.
+
+For three or more ordinary branches, **Compare** shows two paths at their first different choice. Try `1+2+3+4+5+6` in **Ambiguous arithmetic**. Compare branches 1 and 42, then choose **Show these two**. The slider still covers all 42 branches. **Change pair → Show all branches** restores the list. The unpinned list compares each path with branch 1 and branch 1 with branch 2. Recovery has separate controls for saved stacks and results.
 
 In **Ambiguous arithmetic**, select **Branch 2** to compare the other grouping. Choose **Show split** to try shifting or reducing at the star.
 
@@ -185,7 +189,7 @@ Choose **Backtracking**, jump to the start and press **Feed** twice. Open **Cont
 - **All paths** combines the expectations at every shift that reached the same prefix, before acting on the next token. At the empty prefix it uses the start step. A shared prefix needs only one visit until paths split. EOF means the grammar can end here.
 - **Restore** links jump to the next untried choice of each pending checkpoint, innermost first. An already explored path still contributes to **All paths** after its checkpoint is gone.
 
-Below the paths, inspect LR items and transitions. **Next visit** jumps to the next occurrence of this state. **Pause here during playback** marks its visits on the timeline. Rerunning the parser clears breakpoints.
+Below the paths, inspect LR items and transitions. **Next visit** jumps to the next occurrence of this state. **Pause here during playback** marks its visits on the timeline. Manage all breakpoints in the trace navigator. They survive reruns with different input and reset when you change the grammar or table.
 
 ## Read a railroad diagram
 
@@ -255,6 +259,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.
