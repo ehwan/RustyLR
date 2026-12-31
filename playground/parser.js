@@ -64,7 +64,8 @@ const Playground = (() => {
   function feedTarget(steps, from) {
     let i = from;
     while (i + 1 < steps.length) {
-      const { type } = steps[++i];
+      const { type, phase } = steps[++i];
+      if (type === "recovery" && phase !== "absorb" && phase !== "hold") continue;
       if (type !== "reduce" && type !== "fork") break;
     }
     return i;
@@ -72,6 +73,13 @@ const Playground = (() => {
 
   // A restore starts a new DFS segment at an earlier split. Follow those
   // links back to the shared prefix, skipping the other branches' events.
+  function predecessor(step, i) {
+    if (step.type === "restore") return step.fork;
+    if (step.type === "decision") return step.sources[0];
+    if (step.type === "candidate" && step.rank > 0) return step.source;
+    return i - 1;
+  }
+
   function tokenRoute(trace, branch) {
     const { end } = trace.branches[branch];
     const indices = [];
@@ -80,8 +88,8 @@ const Playground = (() => {
     for (let i = end; i >= 0;) {
       const step = trace.steps[i];
       indices.push(i);
-      if (step.type === "shift") targets[step.pos - 1] = i;
-      i = step.type === "restore" ? step.fork : i - 1;
+      if (step.type === "shift" || step.phase === "absorb") targets[step.pos - 1] = i;
+      i = predecessor(step, i);
     }
     return { branch, indices: indices.reverse(), targets };
   }
@@ -93,7 +101,7 @@ const Playground = (() => {
     return steps.findIndex(step => step.type === "restore" && step.fork === fork && step.choice === choice);
   }
 
-  return { compareArithmetic, tracks, choiceStep, feedTarget, tokenRoute, readFile, downloadText };
+  return { predecessor, compareArithmetic, tracks, choiceStep, feedTarget, tokenRoute, readFile, downloadText };
 })();
 
 if (typeof module !== "undefined") module.exports = Playground;

@@ -232,6 +232,11 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
     #[serde(tag = "op", rename_all = "lowercase")]
     enum Request {
         Samples,
+        Recovery {
+            source: String,
+            input: String,
+            start: Option<String>,
+        },
         Certificate {
             source: String,
             level: Option<String>,
@@ -272,6 +277,16 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             level,
             document,
         } => json(&certificate::inspect(&source, level.as_deref(), &document)?),
+        Request::Recovery {
+            source,
+            input,
+            start,
+        } => json(&Project::build(&source)?.walk_with_recovery(
+            &input,
+            start.as_deref(),
+            None,
+            true,
+        )?),
         Request::Samples => Ok(SAMPLES.as_bytes().to_vec()),
         Request::Parse {
             source,

@@ -950,3 +950,165 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #compareMode button { font-size: 12px; padding-inline: 3px }
   #certificateResult:not(:empty) { padding: 12px }
 }
+
+/* Panic recovery shares the main tree and playback controls. */
+#recovery, #stages, #coverage, #coverage span { display: flex; align-items: center }
+#recovery {
+  gap: 14px; border-bottom: 1px solid var(--line); padding: 9px 18px;
+  background: #fafbfd; font-size: 13px;
+}
+#attemptPicker { flex: none }
+#attempt { height: 31px; padding-left: 10px; font-size: 13px; max-width: 155px; background: white }
+#attempt:disabled { opacity: 1; color: var(--muted); padding-right: 10px; cursor: default }
+#attempt:disabled + i { display: none }
+#stages { gap: 4px; overflow-x: auto; position: relative; scrollbar-width: thin }
+#stages button { white-space: nowrap; flex: none; min-height: 30px; color: #5a6677; padding: 0 9px; gap: 6px }
+#stages button:focus-visible { outline-offset: -2px }
+#stages button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor }
+#stages .done::before, #stages [aria-current]::before { background: currentColor }
+#stages .done, #message :is(.unwind,.insert,.retry,.absorb) { color: #684197 }
+#stages .detect, #message :is(.detect,.missing,.deferred) { color: #aa2437 }
+#stages .resume, #message .resume { color: var(--green) }
+#stages [aria-current] { color: #552c8d; background: #eee5ff; box-shadow: inset 0 0 0 1px #cab5ef }
+#stages .detect[aria-current] { color: #a8223a; background: #ffeaed; box-shadow: inset 0 0 0 1px #efb4c2 }
+#stages .resume[aria-current] { color: #086555; background: var(--mint); box-shadow: inset 0 0 0 1px #a3daca }
+#marks .detect { background: #b1233d; width: 7px; height: 7px }
+#marks .resume { background: #107052; width: 7px; height: 7px }
+#coverage {
+  min-height: 50px; padding: 8px 18px; gap: 7px 13px; flex-wrap: wrap;
+  border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
+}
+#coverage span { gap: 7px }
+#coverage code { padding: 3px 6px; border-radius: 5px; font: 600 14px var(--mono); overflow-wrap: anywhere }
+#coverage .excerpt { padding: 1px 14px 1px 0; border-right: 1px solid #d9dfe7; border-radius: 0; white-space: pre-wrap; color: var(--ink); letter-spacing: 1px }
+#coverage button { color: #92324b; background: #ffeff1; padding: 2px 9px; min-height: 30px; gap: 6px }
+#coverage .binding, #stackChange .synthetic, #coverage .absorbed code { color: #633295; background: #f0e9fd }
+#coverage .binding { font: 600 14px var(--mono) }
+#coverage button:hover { box-shadow: inset 0 0 0 1px currentColor }
+#coverage .binding code { padding: 0 }
+#coverage .popped code { color: #9e223b; background: #ffe9ed }
+#coverage .resumed code, #coverage .survives { color: var(--green); background: var(--mint) }
+#tokens button[data-role="blocked"] { border-color: #ba3653; color: #a01934; background: #ffe9ed; box-shadow: inset 0 -2px #c74460 }
+#tokens button[data-role="popped"] { border: 1px dashed #c45165; background: #ffedf0; color: #9e223b; text-decoration: line-through }
+#tokens button[data-role="absorbed"] { color: #5d318e; background: #f0e9fd; border-color: #b199dc }
+#tokens button[data-role="resumed"] { color: var(--green); background: var(--mint); border-color: #50ae92; box-shadow: inset 0 -2px #27997b }
+#tokens button[data-role].selected { color: white; background: #324664 }
+#tokens button[data-role].destination { box-shadow: inset 0 -3px #345990 }
+.node.synthetic { color: #623591; border: 1.7px solid #9164c6; background: #f2ecff; border-radius: 10px; box-shadow: none }
+.node.synthetic.current { box-shadow: 0 0 0 5px #e5d9fc; background: #7144a5; color: white }
+.node.synthetic small {
+  position: absolute; top: 45px; color: #603790;
+  font: 600 14px var(--mono); background: #fcfdff; padding: 1px 4px;
+}
+.node.synced { border-color: #2d987f; background: #d4f3eb }
+.node.synced.current { background: var(--green); color: white; box-shadow: 0 0 0 5px #c9f2e3 }
+.discarded { position: absolute; border: 1.5px dashed #d69ba8; border-radius: 13px; background: #fff7f8ba; text-align: center; padding-top: 9px }
+.discarded span { color: #963950; font-size: 13px; font-weight: 600 }
+.node.lost { color: #a1314b; background: #fff0f2; border: 1.5px dashed #c86c81; box-shadow: none }
+.diagram path.lost { stroke: #c78796; stroke-dasharray: 4 4 }
+.outcome.limited { background: #ede9fc; width: 20px; text-align: center; color: #59268c }
+@media (max-width: 1130px) {
+  #recovery, #coverage { gap: 6px 9px; padding: 7px 12px }
+  #stages { gap: 1px }
+  #stages button { padding: 0 6px; font-size: 12px }
+}
+@media (max-width: 620px), (min-width: 781px) and (max-width: 950px) {
+  #recovery { flex-wrap: wrap }
+  #stages { width: 100%; justify-content: space-between }
+  #stages button { padding-inline: 5px }
+  #stages button::before { display: none }
+  #coverage { font-size: 12px; gap: 5px 9px }
+  #coverage .excerpt { border: none; padding-right: 0 }
+  #coverage span { gap: 4px }
+  #coverage code { font-size: 13px; padding: 2px 4px }
+  #coverage .binding { font-size: 13px }
+}
+@media (max-width: 780px) {
+  .viewer:has(#recovery:not([hidden])) { min-height: 525px }
+}
+@media (max-width: 450px) {
+  #recovery { padding: 5px 8px; gap: 3px }
+  #coverage { padding: 6px 10px }
+  #stages button { padding-inline: 4px; font-size: 11.5px }
+  #coverage .excerpt { flex: 1 1 35%; min-width: 0 }
+}
+#positions { display: flex; gap: 4px; flex: none; max-width: 100%; overflow: auto; scrollbar-width: thin }
+#positions button { font-size: 12px; border: 1px solid #d4dae5; padding: 0 9px; background: white; color: #49566b; white-space: nowrap; gap: 6px; flex: none }
+#positions button[aria-pressed=true] { border-color: #bd5265; background: #fff0f2; color: #95263d }
+#positions button:hover { border-color: #bd5265 }
+#positions button:focus-visible { outline-offset: -2px }
+#positions code { font: 600 13px var(--mono); max-width: 48px; overflow: hidden; text-overflow: ellipsis }
+#tokens:has([data-position]) { padding-bottom: 17px }
+#tokens button[data-position] { position: relative; min-width: 28px }
+#tokens button[data-position]::after {
+  content: attr(data-position); position: absolute; top: calc(100% + 4px); color: #5d697d;
+  font: 11px var(--mono); text-decoration: none;
+}
+@media (max-width: 1150px) {
+  #recovery:has(#positions button:nth-child(3)) { flex-wrap: wrap }
+}
+@media (max-width: 620px), (min-width: 781px) and (max-width: 950px) {
+  #positions button { min-height: 28px }
+  #tokens button[data-position] { min-width: 25px }
+}
+@media (min-width: 1100px) and (max-width: 1390px) {
+  main.wrap:has(#recovery:not([hidden])) { grid-template-columns: 372px minmax(0, 1fr) }
+}
+#cohort { display: flex; gap: 9px; align-items: center; padding: 8px 18px; background: white; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap }
+#cohort button { min-height: 28px; border: 1px solid #cfd5de; color: #485369; padding: 0 9px; gap: 8px; font-size: 13px }
+#cohort button code { font: 600 14px var(--mono); max-width: 115px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#cohort .held[aria-pressed=true], #cohort .gate[aria-pressed=true] { color: #9e223b; background: #fff0f2; border-color: #c56d80 }
+#cohort .gate, #message .decision, #message .hold { color: #9e223b }
+#cohort .native { display: flex; margin-left: auto; gap: 9px; align-items: center; font-size: 12px; flex-wrap: wrap }
+#cohort .native code { font: 600 13px var(--mono); padding: 4px 7px; background: var(--mint); color: var(--green); border-radius: 5px }
+#marks .decision, #marks .candidate { background: #7542a1 }
+#marks .hold { background: #b1233d }
+#message .candidate { color: #623591 }
+#attempt { max-width: 200px }
+@media (max-width: 780px) {
+  #cohort { padding: 6px 9px; gap: 5px; font-size: 12px }
+  #cohort .native { margin-left: 0; width: 100% }
+  #cohort button { padding-inline: 6px }
+  .viewer:has(#cohort:not([hidden])) { min-height: 610px }
+}
+@media (max-width: 1080px) and (min-width: 781px) {
+  .viewer:has(#cohort:not([hidden])) { min-height: 545px }
+}
+.path .title { white-space: nowrap }
+.path .title::before { flex: none }
+#paths .path:has(.title) { grid-template-columns: minmax(94px, 1fr) minmax(0, auto) }
+/* The range list follows the selected path. An earlier recovery may still
+   be visible after a surrounding reduction drops its entire subtree. */
+#ranges, #ranges .observed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+#ranges {
+  border-top: 1px solid var(--line); padding: 8px 18px;
+  font-size: 13px; color: var(--muted); overflow-y: auto; max-height: 96px; flex: none;
+}
+#ranges button, #focusErrors { min-height: 28px; padding: 2px 9px; gap: 7px; font-size: 13px; color: #5c358f }
+#ranges button, #focusErrors[aria-pressed=true] { background: #f1eaff; border: 1px solid #e2d5f9 }
+#focusErrors { margin-right: 9px; border: 1px solid #cdd5df; color: #5d398a }
+#ranges button.removed { color: #9e223b; background: #fff0f2; border: 1px dashed #da889c }
+#ranges button:hover, #ranges [aria-current], #focusErrors:hover { box-shadow: inset 0 0 0 1px currentColor }
+#ranges code { font: 600 13px var(--mono) }
+#ranges .observed { margin-left: auto; font-size: 12px }
+#ranges .observed code { color: var(--green); background: var(--mint); padding: 4px 6px; border-radius: 5px }
+#tokens button[data-role="retained"] { background: #f1eaff; border-color: #8f6fc8; color: #663da3 }
+#tokens button.priorError { box-shadow: inset 0 -3px #964f99 }
+.diagram path.skipped { stroke-dasharray: 1 6; stroke-linecap: round; stroke-width: 2.5 }
+.node.synthetic.lost small { color: #9e223b; background: #fff0f2 }
+@media (max-width: 1130px) {
+  #ranges { padding: 6px 11px; gap: 5px }
+  #ranges button, #ranges code, #focusErrors { font-size: 12px; padding-inline: 4px }
+  .viewer:has(#ranges:not([hidden])) { min-height: 590px }
+}
+@media (max-width: 780px) {
+  .viewer:has(#ranges:not([hidden])) { min-height: 645px }
+  #ranges { max-height: 118px }
+  #ranges .observed { width: 100% }
+}
+@media (max-width: 490px), (min-width: 781px) and (max-width: 905px) {
+  .top:has(#focusErrors:not([hidden])) { flex-wrap: wrap; row-gap: 4px }
+  .top:has(#focusErrors:not([hidden])) #scale { display: none }
+  #focusErrors { margin-right: 1px }
+  #ranges strong { display: none }
+}

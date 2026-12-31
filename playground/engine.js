@@ -56,8 +56,8 @@
     }
   }
 
-  async function parse(source, input, start) {
-    const trace = await raw({op: "parse", source, input, start});
+  async function traceFor(op, source, input, start) {
+    const trace = await raw({op, source, input, start});
     // Resolve arena indices once. Rewinding to a fork restores the same
     // forest and choice objects the UI used when it first saw the fork.
     const node = id => trace.nodes[id];
@@ -65,12 +65,21 @@
       if (item.children) item.children = item.children.map(node);
     }
     for (const step of trace.steps) {
+      const topId = step.stack.at(-1);
       if (step.type === "restore") {
         const saved = trace.steps[step.fork];
         step.stack = saved.stack;
         step.action = saved.actions[step.choice];
       } else {
         step.stack = step.stack.map(node);
+      }
+      if (step.discarded) step.discarded = step.discarded.map(node);
+      if (step.phase === "insert" || step.phase === "absorb") {
+        const item = step.stack.at(-1);
+        // A synthetic symbol has a location only. A new arena entry on
+        // absorption keeps all earlier snapshots and bindings unchanged.
+        item.binding = Object.freeze({name: "@error", unit: "token",
+          nodeId: topId, from: item.from, to: item.to});
       }
       if (step.type === "reduce") step.rule = trace.rules[step.rule];
     }
@@ -92,6 +101,8 @@
     raw({op: "replay", source, input, level, start, mode});
   const certificate = (source, document, level) =>
     raw({op: "certificate", source, document, level});
-  globalThis.RustyLR = {certificate, raw, parse, diagram, state, analyze, optimization, samples, replay};
+  const parse = (source, input, start) => traceFor("parse", source, input, start);
+  const recover = (source, input, start) => traceFor("recovery", source, input, start);
+  globalThis.RustyLR = {recover, certificate, raw, parse, diagram, state, analyze, optimization, samples, replay};
   if (typeof module !== "undefined") module.exports = globalThis.RustyLR;
 })();

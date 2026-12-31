@@ -10,6 +10,8 @@
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
   <script defer src="dependencies.js"></script>
+  <script defer src="recovery-examples.js"></script>
+  <script defer src="recovery.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -21,7 +23,7 @@
           <path d="M10 9v16M10 21c0-7 13 0 13-10" stroke="white" stroke-width="2.2" fill="none"/>
           <g fill="white"><circle cx="10" cy="9" r="3.3"/><circle cx="10" cy="25" r="3.3"/><circle cx="23" cy="10" r="3.3"/></g>
         </svg>
-        RustyLR <span>Playground</span><!-- build revision -->
+        RustyLR <span>Playground</span>
       </h1>
       <nav>
         <button id="openGrammar" aria-label="Open .rustylr file" title="Open a .rustylr file in the editor">
@@ -82,7 +84,7 @@
       <textarea id="input" rows="1" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"
         autocorrect="off" placeholder="Empty input"></textarea>
       <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
-      <div class="about">Syntax only <b>·</b> <button id="subset">Input guide</button></div>
+      <div class="about">Rust actions off <b>·</b> <button id="subset">Input guide</button></div>
     </section>
 
     <section class="panel viewer" aria-labelledby="treeTitle">
@@ -90,6 +92,7 @@
         <h2 id="treeTitle"><i data-icon="tree"></i>Parse tree</h2>
         <span id="status"></span>
         <div class="zoom">
+          <button id="focusErrors" aria-pressed="false" hidden title="Show only stack roots and error productions. Dotted edges skip intermediate symbols.">Error paths</button>
           <button id="minus" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
           <span id="scale"></span>
           <button id="plus" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
@@ -97,6 +100,14 @@
         </div>
       </div>
       <div id="groupings" role="group" aria-label="Compare arithmetic groupings" hidden></div>
+      <div id="cohort" role="group" aria-label="Recovery decision and saved stacks" hidden></div>
+      <div id="recovery" hidden>
+        <div id="positions" role="group" aria-label="Recovery attempts"></div>
+        <div id="attemptPicker" class="picker">
+          <select id="attempt" aria-label="Recovery attempt"></select><i data-icon="down"></i>
+        </div>
+        <div id="stages" role="group" aria-label="Jump to a recovery step"></div>
+      </div>
       <div id="canvas">
         <div id="viewport" role="region" aria-label="Parser stack and subtrees" tabindex="0">
           <div id="tree"></div>
@@ -106,6 +117,8 @@
         <button id="stateButton" aria-haspopup="dialog" title="Compare expected tokens, checkpoints and LR state" hidden></button>
         <div id="inspect" hidden></div>
       </div>
+      <div id="coverage" hidden></div>
+      <div id="ranges" role="group" aria-label="Error ranges on this path" hidden></div>
       <div class="trace">
         <div class="event">
           <div role="status" id="message"></div>
@@ -116,7 +129,7 @@
           <button id="prev" aria-label="Previous step" title="Previous step"><i data-icon="prev"></i></button>
           <button id="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
           <button id="next" aria-label="Next step" title="Next step"><i data-icon="next"></i></button>
-          <button id="feed" title="Play up to the next shift, backtrack or branch result">Feed</button>
+          <button id="feed" title="Play up to the next shift, absorption, backtrack or branch result">Feed</button>
           <div class="track">
             <div id="marks" aria-hidden="true"></div>
             <input type="range" id="timeline" min="0" value="0" aria-label="Trace step">
@@ -137,7 +150,7 @@
 
     <section class="panel branches" aria-labelledby="branchTitle">
       <div class="row">
-        <h2 id="branchTitle"><i data-icon="fork"></i>Branches <span id="total"></span></h2>
+        <h2 id="branchTitle"><i data-icon="fork"></i><span id="pathTitle">Branches</span> <span id="total"></span></h2>
         <div id="jump"></div>
       </div>
       <div id="paths"></div>
@@ -210,7 +223,7 @@
         </div>
       </div>
       <div id="replayLog" role="group" aria-label="Jump to a nearby frame"></div>
-      <p class="hint">A dash holds one side while the other advances. Prune explains a skipped choice. The highlighted token blocks it. Tied branches can change order across builds. Replay skips Rust actions.</p>
+      <p class="hint">A dash holds one side while the other advances. Prune explains a skipped choice. The highlighted token blocks it. Tied branches can change order across builds. Comparison replay skips Rust actions and recovery.</p>
     </section>
     <div id="tableSummary"></div>
     <form id="inspectState" hidden>
@@ -252,7 +265,7 @@
     <h2 id="guideTitle">Explore a parse</h2>
     <p>Choose a branch to see its final tree. In <strong>Ambiguous arithmetic</strong>, reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
     <p>Choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
-    <p>Choose <strong>Feed</strong> to watch the reductions before the next token shifts onto the stack. At EOF, feed again to finish the branch. Feed also stops at breakpoints and when the parser backtracks. Choose <strong>Next step</strong> for one action at a time or <strong>Play</strong> to replay the full trace.</p>
+    <p>Choose <strong>Feed</strong> to watch the steps until the next token shifts or is absorbed into an error range. At EOF, feed again to finish the branch. Feed also stops at breakpoints and when the parser backtracks. Choose <strong>Next step</strong> for one action at a time or <strong>Play</strong> to replay the full trace.</p>
     <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
     <p>The orange node marks the top of the stack. The outlined input token is next. Select a token to play forward or backward to its shift on this branch. Select <strong>EOF</strong> to reach the branch result. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
     <p>Open <strong>Grammar → Diagram</strong> to explore a rule before precedence or input selects a path. In <strong>Balanced parentheses</strong>, the inner <code>List</code> nests another list. The final <code>List</code> allows another pair to follow. The diagram draws that repetition as a loop.</p>
@@ -261,12 +274,17 @@
     <p>Choose <strong>Analyze</strong> to check the grammar without any input. Follow a line number to its rule or inspect an LR state by number. To preview a file before importing it, open <strong>Diagram</strong> and choose <strong>Open .rustylr</strong>.</p>
     <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. In <strong>Backtracking</strong>, watch the left side rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token. Choose <strong>Tables</strong> to inspect each build. The main tree keeps its original position.</p>
     <p>Choose <strong>List folding</strong> and switch to <strong>Batch lookahead</strong>. Compare <code>balanced</code> with <code>size</code> to see when an item joins the list through a Fold. <strong>First result</strong> models <code>parse()</code> and stops at the first successful path.</p>
-    <p>Below the guided examples, choose a repository sample to load its grammar and suggested input. The recovery diagnostic intentionally stops at rejection because recovery is disabled.</p>
+    <h3>Error recovery</h3>
+    <p>Compare <strong>JSON · Inner error discarded</strong> and <strong>JSON · Both errors retained</strong>. Select a discarded range to see its unwind, or a surviving range to see it form. <strong>Error paths</strong> shows stack roots and productions containing the synthetic symbol. Dotted edges skip intermediate symbols. Toggle it off for the full tree. Generated JSON results come from the repository tests for the exact examples.</p>
+    <p>Try <strong>Duplicate recoveries</strong> with <code>ab?y</code>. Choose a saved stack, then <strong>All blocked</strong>. Select each candidate or use Play to reach both results. Identical results keep separate cards. <strong>Split on error</strong> shows two internal choices for each candidate. The generated values shown for exact presets were recorded separately. Edited grammars show syntax only.</p>
+    <p>Try <strong>Block recovery</strong>. Select <strong>Token 2</strong> and step forward. The stack loses <code>a</code> before the first <code>?</code> is retried. The next <code>?</code> starts a second attempt. Select <strong>Resume</strong> to see the closing brace shift normally.</p>
+    <p>Dashed red nodes show discarded history outside the live tree. Violet marks a synthetic <code>error</code>. Its half-open range counts input tokens from zero. Select the range to jump to its latest change. Feed and token clicks include absorbed tokens.</p>
+    <p>Recovery requires a real token and a syntax failure on every path reaching it. A surviving shift rules it out. The walker saves stacks that fail on the current token. It explores each recovery candidate in depth-first order, including choices on the synthetic symbol. Grammars with merge actions can remain unresolved. EOF can finish a parse but cannot start recovery. Returning <code>Err</code> from a Rust action rejects that branch and does not trigger recovery.</p>
     <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
     <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. Select a step to visit another stack or a checkpoint to see it restored. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
     <p>In Context, inspect the LR state below the expected tokens. Turn on <strong>Pause here during playback</strong> to stop when the trace next visits this state. Run the parser again to clear breakpoints.</p>
     <h3 id="syntax">Grammar and input</h3>
-    <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using unoptimized parser tables with precedence applied. It skips Rust actions, token matchers and error recovery, so results can differ from the generated parser.</p>
+    <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using unoptimized parser tables with precedence applied. The main tree models panic recovery across syntax paths. Rust actions, token matchers and merges never run. Optimize and ordinary terminal replay skip recovery.</p>
     <p>Use a <code>.rustylr</code> grammar. For multiple <code>%start</code> declarations, choose an entry point in <strong>Start</strong>. Enter text for <code>char</code> or UTF-8 bytes for <code>u8</code>. Spaces and line breaks count. For a custom token type, enter space-separated <code>%token</code> names such as <code>num plus num</code>. Use <code>&lt;Others&gt;</code> for the fallback class.</p>
     <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
   </dialog>

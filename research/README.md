@@ -4,6 +4,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 
 | Previous approach | Outcome |
 |---|---|
+| [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
 | [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
@@ -15,6 +16,12 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
+
+## Playground error recovery
+
+The [browser timeline](../playground/README.md#follow-error-recovery) keeps the failed stacks for the current token until all ordinary alternatives have been exhausted. Recovering immediately would add a result for `aby`. Deduplicating stacks would lose one of the two results for `ab?y`. An earlier replay failure on a buffered token is ineligible. Explore choices on the synthetic symbol before resuming the next saved stack.
+
+The last `@error` alone hides earlier ranges. [Nested JSON recovery](optimization-contracts.md#recovery-and-diagnostic-lifetime) can discard a completed subtree and its diagnostic. Track the synthetic nodes on the selected path and retain the unwind that removed each one. The [tests](../playground/recovery.test.js) cover both surviving and discarded errors. Revisit semantic rejection and merges if the generated parser can supply trusted events.
 
 ## Parameterized grammar patterns
 

@@ -116,6 +116,9 @@ fn track(g: &Grammar, trace: Trace, level: &str, tokens: &[String], mode: Mode) 
         let mut blocked_at = None;
         let mut reduced = None;
         let (kind, detail) = match step.event {
+            Event::Decision { .. } | Event::Candidate { .. } | Event::Recovery { .. } => {
+                unreachable!("recovery is opt-in on the main tree")
+            }
             Event::Start => (Kind::Start, trace.start.clone()),
             Event::Shift { fold, chain } => {
                 track.shifts += 1;
