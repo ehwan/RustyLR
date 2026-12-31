@@ -10,7 +10,7 @@ use super::super::TerminalClassDefinition;
 use super::Grammar;
 use crate::error::Info;
 use crate::error::Warning;
-use crate::nonterminal_info::ReduceAction;
+use crate::nonterminal_info::{ReduceAction, Rule};
 use crate::parser::location::Located;
 use crate::terminal_info::TerminalName;
 
@@ -25,6 +25,54 @@ enum PureActionKey {
     OptionSome(usize),
     OptionNone,
     Tuple(Vec<usize>),
+}
+
+/// Two completed productions in one LR state must match suffixes of the
+/// same stack. Compare under the proposed partition, before deleting rules.
+fn may_compete(a: &Rule, b: &Rule, class: &[usize]) -> bool {
+    let normalize = |symbol| match symbol {
+        Symbol::Terminal(TerminalSymbol::Terminal(t)) => {
+            Symbol::Terminal(TerminalSymbol::Terminal(class[t]))
+        }
+        _ => symbol,
+    };
+    a.tokens
+        .iter()
+        .rev()
+        .zip(b.tokens.iter().rev())
+        .all(|(a, b)| normalize(a.symbol) == normalize(b.symbol))
+}
+
+/// Within one rule context, process each proposed class in production
+/// order. Every gap containing a competing reduction starts a new group.
+fn split_competing_alternatives(
+    rules: &[Rule],
+    group: BTreeMap<usize, usize>,
+    class: &[usize],
+    term_sets: &mut BTreeSet<BTreeSet<usize>>,
+) {
+    let mut ordered: Vec<_> = group.into_iter().map(|(t, i)| (class[t], i, t)).collect();
+    ordered.sort_unstable();
+    for members in ordered.chunk_by(|a, b| a.0 == b.0) {
+        let mut start = 0;
+        for (n, pair) in members.windows(2).enumerate() {
+            let (_, prev, _) = pair[0];
+            let (_, next, _) = pair[1];
+            if rules[prev + 1..next]
+                .iter()
+                .any(|r| may_compete(&rules[next], r, class))
+            {
+                // The last segment is already separated by the sets for earlier segments.
+                term_sets.insert(
+                    members[start..=n]
+                        .iter()
+                        .map(|&(_, _, term)| term)
+                        .collect(),
+                );
+                start = n + 1;
+            }
+        }
+    }
 }
 
 impl Grammar {
@@ -59,9 +107,10 @@ impl Grammar {
         //      A -> X z Y
         // here, we can group {x, y, z} into one class and merge them
         //      A -> X <class> Y
+        let mut nonadjacent = Vec::new();
         for nonterm_def in self.nonterminals.iter() {
             let mut same_ruleset = BTreeMap::new();
-            for rule in &nonterm_def.rules {
+            for (rule_idx, rule) in nonterm_def.rules.iter().enumerate() {
                 for (token_idx, term_mapped) in rule.tokens.iter().enumerate() {
                     if let Symbol::Terminal(TerminalSymbol::Terminal(term)) = term_mapped.symbol {
                         let pure_action_key = match rule.reduce_action.as_ref() {
@@ -111,7 +160,7 @@ impl Grammar {
                         let dprec = rule.dprec.map_or(0, Located::into_value);
                         let shift_reduce_order = rule.shift_reduce_order;
 
-                        if !same_ruleset
+                        if same_ruleset
                             .entry((
                                 prefix,
                                 suffix,
@@ -121,25 +170,57 @@ impl Grammar {
                                 shift_reduce_order,
                                 pure_action_key,
                             ))
-                            .or_insert_with(BTreeSet::new)
-                            .insert(term)
+                            .or_insert_with(BTreeMap::new)
+                            .insert(term, rule_idx)
+                            .is_some()
                         {
-                            // if it is false, it is reduce/reduce conflict (duplicated rule)
-                            // so stop optimization
+                            // Duplicate alternatives are distinct outcomes.
                             return None;
                         }
                     }
                 }
             }
-            term_sets.extend(same_ruleset.into_values());
+            for group in same_ruleset.into_values() {
+                term_sets.insert(group.keys().copied().collect());
+                if group.len() > 1 {
+                    let first = group.values().min().unwrap();
+                    let last = group.values().max().unwrap();
+                    if last - first + 1 != group.len() {
+                        nonadjacent.push((&nonterm_def.rules, group));
+                    }
+                }
+            }
         }
 
-        let term_partition = crate::partition::minimal_partition(
-            term_sets.into_iter().map(|terms| terms.into_iter()),
-        );
-
+        let partition = |sets: &BTreeSet<BTreeSet<usize>>| {
+            crate::partition::minimal_partition(sets.iter().map(|terms| terms.iter().copied()))
+        };
+        let mut term_partition = partition(&term_sets);
         if term_partition.len() == self.terminal_classes.len() {
             return Some(false);
+        }
+
+        // A merged class keeps just one representative production. Split it
+        // wherever this could move a reduction past a competing alternative
+        // of the same nonterminal and reverse DFS order. Refining a partition
+        // cannot introduce new suffix matches, so one pass suffices.
+        if !nonadjacent.is_empty() {
+            let mut class = vec![0; self.terminal_classes.len()];
+            for (id, terms) in term_partition.values().enumerate() {
+                for &term in terms {
+                    class[term] = id;
+                }
+            }
+            let initial_sets = term_sets.len();
+            for (rules, group) in nonadjacent {
+                split_competing_alternatives(rules, group, &class, &mut term_sets);
+            }
+            if term_sets.len() != initial_sets {
+                term_partition = partition(&term_sets);
+                if term_partition.len() == self.terminal_classes.len() {
+                    return Some(false);
+                }
+            }
         }
 
         // convert all terminals using terminal class

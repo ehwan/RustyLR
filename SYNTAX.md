@@ -849,6 +849,10 @@ Word: 'a'+;
 
 Use `%optimize none;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
 
+A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. A custom [location](#location-tracking) can change even a single child's span, so RustyLR also keeps unit reductions for these types. The default location and explicit integer ranges allow this optimization.
+
+Terminal merging keeps alternatives separate when choosing one representative could reverse the order of competing reductions.
+
 Use [`--explain-optimization`](rusty_lr_executable/README.md#explain-optimization-decisions) to see which tables and list representations the generator chose and why. The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
 
 ### Memory use for repetitions

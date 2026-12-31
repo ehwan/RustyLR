@@ -489,17 +489,21 @@ fn state_hints_require_a_successful_grammar_check() {
             .find(|d| d.message.contains("conflict on 'd'"))
             .unwrap();
         assert_eq!(d.severity, Some(DiagnosticSeverity::INFORMATION));
-        assert!(
-            d.message.contains("state 16 before compression"),
-            "{}",
-            d.message
-        );
+        let (prefix, _) = d.message.split_once(" before compression").unwrap();
+        let (_, index) = prefix.rsplit_once("state ").unwrap();
         assert_eq!(
-            d.message.contains("--analysis-state 16"),
+            d.message.contains("--analysis-state"),
             inspectable,
             "{}",
             d.message
         );
+        if inspectable {
+            assert!(
+                d.message.contains(&format!("--analysis-state {index}`")),
+                "{}",
+                d.message
+            );
+        }
     }
 }
 

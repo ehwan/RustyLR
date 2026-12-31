@@ -45,12 +45,12 @@ Use `--analysis-state N` with the number in the lookahead report. Keep the same 
 
 ```sh
 rustylr --analyze --optimize balanced example/diagnostics/multiple.rustylr
-rustylr --analyze --optimize balanced --analysis-state 16 example/diagnostics/multiple.rustylr
+rustylr --analyze --optimize balanced --analysis-state 20 example/diagnostics/multiple.rustylr
 ```
 
-In this example, analysis state 16 can reduce `'p'` to either `C` or `D` on `'d'`. Its incoming states are 14 and 15. Follow these numbers with `--analysis-state` as well.
+In this example, analysis state 20 can reduce `'p'` to either `C` or `D` on `'d'`. Its incoming states are 18 and 19. Follow these numbers with `--analysis-state` as well.
 
-The [CLI](../../rusty_lr_executable/README.md#check-a-grammar) also offers `--state N` for the final parser table. Compression can remove states, merge equivalent rows or combine a sequence of shifts. Here, `--state 14` shows the two reductions and `--state 16` shows only `C → 'a' C 'd'`. Different analysis states can share a final row even when their incoming stacks require different lookahead bounds.
+The [CLI](../../rusty_lr_executable/README.md#check-a-grammar) also offers `--state N` for the final parser table. Compression can remove states, merge equivalent rows or combine a sequence of shifts. Here, `--state 15` shows the two reductions and `--state 20` shows only `S → '3' Nested`. Different analysis states can share a final row even when their incoming stacks require different lookahead bounds.
 
 State numbers can change between versions. The editor uses the optimization level in the grammar, so omit CLI overrides when following a report from the editor.
 

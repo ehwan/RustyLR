@@ -7,22 +7,23 @@ use crate::tokens::{CAmbigToken, CAmbigUserData};
 ====================================Grammar=====================================
 
 # of terminal classes: 9
-# of states: 34
+# of states: 35
 
 0: Program -> Stmt+
 1: Stmt -> kw_typedef ident semi
-2: Stmt -> ident star ident semi
+2: Stmt -> TypeName star ident semi
 3: Stmt -> Expr semi
-4: Expr -> Expr plus Expr
-5: Expr -> Expr star Expr
-6: Expr -> lparen ident rparen Expr
-7: Expr -> lparen Expr rparen
-8: Expr -> ident
-9: Expr -> int_lit
-10: Stmt+ -> Stmt
-11: Stmt+ -> Stmt+ Stmt
-12: Stmt+ -> Stmt+
-13: Augmented -> VirtualStart(0) Program eof
+4: TypeName -> ident
+5: Expr -> Expr plus Expr
+6: Expr -> Expr star Expr
+7: Expr -> lparen TypeName rparen Expr
+8: Expr -> lparen Expr rparen
+9: Expr -> ident
+10: Expr -> int_lit
+11: Stmt+ -> Stmt
+12: Stmt+ -> Stmt+ Stmt
+13: Stmt+ -> Stmt+
+14: Augmented -> VirtualStart(0) Program eof
 
 */
 // =============================Generated Codes Begin==============================
@@ -48,7 +49,7 @@ pub type ProgramDfsContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> =
     __Data<__RustyLRAllocator>,
     ProgramExtracter,
     u8,
-    1usize,
+    2usize,
     {
         <Data as ::rusty_lr::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS
             as usize
@@ -190,6 +191,7 @@ impl ::core::fmt::Debug for TerminalClasses {
 pub enum NonTerminals {
     Program,
     Stmt,
+    TypeName,
     Expr,
     _StmtPlusInner4,
     _StmtPlus5,
@@ -198,7 +200,7 @@ pub enum NonTerminals {
 impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
-        assert!(value < 6usize, "Non-terminal index out of bounds");
+        assert!(value < 7usize, "Non-terminal index out of bounds");
         unsafe { ::core::mem::transmute(value as usize) }
     }
 }
@@ -219,6 +221,7 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
         match self {
             NonTerminals::Program => "Program",
             NonTerminals::Stmt => "Stmt",
+            NonTerminals::TypeName => "TypeName",
             NonTerminals::Expr => "Expr",
             NonTerminals::_StmtPlusInner4 => "Stmt+",
             NonTerminals::_StmtPlus5 => "Stmt+",
@@ -229,6 +232,7 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
         match self {
             NonTerminals::Program => None,
             NonTerminals::Stmt => None,
+            NonTerminals::TypeName => None,
             NonTerminals::Expr => None,
             NonTerminals::_StmtPlusInner4 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
@@ -250,13 +254,19 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
 #[allow(unused_braces, unused_parens, non_snake_case, non_camel_case_types)]
 #[doc(hidden)]
 #[derive(Clone)]
-pub enum __RustyLRData<__RustyLRAllocator, __RustyLRData0, __RustyLRData1> {
+pub enum __RustyLRData<
+    __RustyLRAllocator,
+    __RustyLRData0,
+    __RustyLRData1,
+    __RustyLRData2,
+> {
     __Allocator(
         ::core::convert::Infallible,
         ::core::marker::PhantomData<__RustyLRAllocator>,
     ),
     __terminals(__RustyLRData0),
     __variant1(__RustyLRData1),
+    __variant2(__RustyLRData2),
     Empty,
 }
 #[doc(hidden)]
@@ -264,6 +274,7 @@ pub type __Data<__RustyLRAllocator> = __RustyLRData<
     __RustyLRAllocator,
     CAmbigToken,
     u64,
+    String,
 >;
 pub type Data = __Data<::rusty_lr::__prelude::Global>;
 impl<__RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy> ::core::fmt::Debug
@@ -273,6 +284,7 @@ for __Data<__RustyLRAllocator> {
             Self::__Allocator(never, _) => match *never {}
             Self::__terminals(..) => f.write_str(stringify!(__terminals)),
             Self::__variant1(..) => f.write_str(stringify!(__variant1)),
+            Self::__variant2(..) => f.write_str(stringify!(__variant2)),
             Self::Empty => f.write_str("Empty"),
         }
     }
@@ -307,19 +319,6 @@ for ProgramExtracter {
 impl<
     __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
 > __Data<__RustyLRAllocator> {
-    fn custom_reduce_action_0(
-        mut name: CAmbigToken,
-        __rustylr_allocator: __RustyLRAllocator,
-        data: &mut CAmbigUserData,
-    ) -> Result<String, u8> {
-        Ok({
-            let CAmbigToken::Ident(name) = name else { unreachable!() };
-            if data.strict_types && !data.is_typedef(&name) {
-                return Err(1);
-            }
-            name
-        })
-    }
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
         stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
@@ -342,6 +341,18 @@ impl<
             stack.pop().unwrap()
         };
         let Self::__variant1(value) = slot else { unreachable!() };
+        value
+    }
+    #[inline(always)]
+    fn __take__variant2<const KEEP: bool>(
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
+    ) -> String {
+        let slot = if KEEP {
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+        } else {
+            stack.pop().unwrap()
+        };
+        let Self::__variant2(value) = slot else { unreachable!() };
         value
     }
     ///Program -> Stmt+
@@ -416,7 +427,7 @@ impl<
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
-    ///Stmt -> ident star ident semi
+    ///Stmt -> TypeName star ident semi
     #[inline]
     fn reduce_Stmt_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
@@ -442,7 +453,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -452,14 +463,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut var = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_0 = Self::__take__terminals::<true>(__data_stack);
-        let __rustylr_data_0 = Self::custom_reduce_action_0(
-                __rustylr_data_0,
-                __rustylr_allocator,
-                data,
-            )
-            .map_err(::rusty_lr::parser::Failure::Syntax)?;
-        let mut ty = __rustylr_data_0;
+        let mut ty = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, u8> {
             Ok({
@@ -505,6 +509,42 @@ impl<
         let __res = (|| -> Result<_, u8> { Ok({ e.wrapping_add(3003) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
+        Ok(())
+    }
+    ///TypeName -> ident
+    #[inline]
+    fn reduce_TypeName_0(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
+        data: &mut CAmbigUserData,
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut name = Self::__take__terminals::<true>(__data_stack);
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, u8> {
+            Ok({
+                let CAmbigToken::Ident(name) = name else { unreachable!() };
+                if data.strict_types && !data.is_typedef(&name) {
+                    return Err(1);
+                }
+                name
+            })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
+        *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
     ///Expr -> Expr plus Expr
@@ -583,7 +623,7 @@ impl<
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
-    ///Expr -> lparen ident rparen Expr
+    ///Expr -> lparen TypeName rparen Expr
     #[inline]
     fn reduce_Expr_2(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
@@ -605,7 +645,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
@@ -618,14 +658,7 @@ impl<
         }
         let mut e = Self::__take__variant1::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_1 = Self::__take__terminals::<false>(__data_stack);
-        let __rustylr_data_1 = Self::custom_reduce_action_0(
-                __rustylr_data_1,
-                __rustylr_allocator,
-                data,
-            )
-            .map_err(::rusty_lr::parser::Failure::Syntax)?;
-        let mut ty = __rustylr_data_1;
+        let mut ty = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, u8> {
             Ok({ (ty.len() as u64).wrapping_mul(13).wrapping_add(e) })
@@ -847,6 +880,11 @@ impl<
                         (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
                     )
                 }
+                Self::__variant2(__value) => {
+                    Self::__variant2(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
                 Self::Empty => Self::Empty,
                 Self::__Allocator(never, _) => match *never {}
             },
@@ -920,7 +958,7 @@ impl<
                 )
             }
             4usize => {
-                Self::reduce_Expr_0(
+                Self::reduce_TypeName_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -930,7 +968,7 @@ impl<
                 )
             }
             5usize => {
-                Self::reduce_Expr_1(
+                Self::reduce_Expr_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -940,7 +978,7 @@ impl<
                 )
             }
             6usize => {
-                Self::reduce_Expr_2(
+                Self::reduce_Expr_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -950,7 +988,7 @@ impl<
                 )
             }
             7usize => {
-                Self::reduce_Expr_3(
+                Self::reduce_Expr_2(
                     data_stack,
                     location_stack,
                     push_data,
@@ -960,7 +998,7 @@ impl<
                 )
             }
             8usize => {
-                Self::reduce_Expr_4(
+                Self::reduce_Expr_3(
                     data_stack,
                     location_stack,
                     push_data,
@@ -970,7 +1008,7 @@ impl<
                 )
             }
             9usize => {
-                Self::reduce_Expr_5(
+                Self::reduce_Expr_4(
                     data_stack,
                     location_stack,
                     push_data,
@@ -980,7 +1018,7 @@ impl<
                 )
             }
             10usize => {
-                Self::reduce__StmtPlusInner4_0(
+                Self::reduce_Expr_5(
                     data_stack,
                     location_stack,
                     push_data,
@@ -990,7 +1028,7 @@ impl<
                 )
             }
             11usize => {
-                Self::reduce__StmtPlusInner4_1(
+                Self::reduce__StmtPlusInner4_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -1000,6 +1038,16 @@ impl<
                 )
             }
             12usize => {
+                Self::reduce__StmtPlusInner4_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            13usize => {
                 if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
@@ -1017,8 +1065,8 @@ impl<
     #[inline(always)]
     fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
         match rule_index {
-            10usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777226u32),
-            11usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554443u32),
+            11usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777227u32),
+            12usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554444u32),
             _ => ::rusty_lr::parser::table::FoldAction::None,
         }
     }
@@ -1029,7 +1077,7 @@ impl<
     ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
         let __rustylr_allocator = *data_stack.allocator();
         match rule_index {
-            10usize => {
+            11usize => {
                 let slot = data_stack.last_mut().unwrap();
                 let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
@@ -1055,7 +1103,7 @@ impl<
     ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
         let __rustylr_allocator = *data_stack.allocator();
         match rule_index {
-            11usize => {
+            12usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
@@ -1083,14 +1131,21 @@ impl<
 }
 ::rusty_lr::__rusty_lr_value_sizes! {
     Parser, __Data < __RustyLRAllocator >, (CAmbigToken, "CAmbigToken", false, &
-    ["%tokentype"]), (u64, "u64", false, & ["Expr", "Program", "Stmt", "Stmt+"])
+    ["%tokentype"]), (u64, "u64", false, & ["Expr", "Program", "Stmt", "Stmt+"]),
+    (String, "String", false, & ["TypeName"])
 }
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,
     NonTerminals,
     u8,
-    ::rusty_lr::parser::table::FlatActions<u8, u8, 12usize, 6usize, false>,
+    ::rusty_lr::parser::table::FlatActions<
+        ::rusty_lr::parser::table::StaticRules<u8, 2usize>,
+        u8,
+        12usize,
+        7usize,
+        false,
+    >,
 >;
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///
@@ -1104,44 +1159,45 @@ unsafe impl ::core::marker::Sync for Parser {}
 #[rustfmt::skip]
 impl Parser {
     const __ROWS: ::rusty_lr::parser::table::SerializedRows = ::rusty_lr::parser::table::SerializedRows {
-        rule_names: &[0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5],
-        rule_lengths: &[1, 3, 4, 2, 3, 3, 4, 3, 1, 1, 1, 2, 1, 3],
+        rule_names: &[0, 1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6],
+        rule_lengths: &[1, 3, 4, 2, 1, 3, 3, 4, 3, 1, 1, 1, 2, 1, 3],
         shift_term_data: &[
-            2147516427, 65536, 2147614721, 2147713026, 262149, 163843, 2147778561,
-            2147713026, 557061, 327686, 2147844097, 2147713026, 262149, 425987, 491524,
-            2147844097, 2147713026, 262149, 2147844097, 2147713026, 262149, 425987,
-            2148073473, 2147713026, 557061, 622598, 2147844097, 2147713026, 557061,
-            688131, 720900, 2147844097, 2147713026, 557061, 2147844097, 2147713026,
-            557061, 688131, 688131, 720900, 819206, 2148368394, 425987, 491524, 983047,
-            65536, 2147614721, 2147713026, 262149,
+            2147516427, 65536, 2147614721, 2147647490, 196613, 2147713025, 2147647490,
+            262149, 2147713025, 2147647490, 262149, 327686, 2147844097, 2147647490,
+            262149, 425987, 491524, 2147844097, 2147647490, 262149, 2147844097,
+            2147647490, 262149, 425987, 425987, 491524, 589830, 655366, 2147844097,
+            2147647490, 196613, 720899, 753668, 2147844097, 2147647490, 196613,
+            2147844097, 2147647490, 196613, 720899, 2148335626, 720899, 753668, 1015815,
+            65536, 2147614721, 2147647490, 196613,
         ],
         shift_term_offsets: &[
-            0, 1, 5, 5, 5, 6, 6, 6, 6, 9, 10, 13, 13, 15, 18, 18, 21, 22, 25, 26, 29, 31,
-            34, 37, 38, 41, 41, 42, 42, 42, 45, 45, 49, 49, 49,
+            0, 1, 5, 5, 5, 5, 5, 8, 8, 11, 12, 15, 15, 17, 20, 20, 23, 24, 27, 27, 28,
+            31, 33, 36, 39, 40, 41, 41, 41, 41, 41, 44, 44, 48, 48, 48,
         ],
         shift_term_folds: &[],
         shift_nonterm_data: &[
-            2148335616, 2148401153, 2148433922, 2148499459, 2148564996, 2148270082,
-            2147876866, 2147942402, 2148007938, 2148270082, 2148139010, 2147942402,
-            2148237314, 2148532225, 2148433922,
+            2148302848, 2148368385, 2148401154, 2148466691, 2148532228, 2148597765,
+            2148106242, 2148040707, 2147778562, 2148040707, 2147876867, 2147942403,
+            2148007939, 2148171779, 2147942403, 2148270083, 2148564993, 2148401154,
+            2148466691,
         ],
         shift_nonterm_offsets: &[
-            0, 0, 5, 5, 5, 5, 5, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 13,
-            13, 13, 13, 13, 13, 13, 13, 13, 15, 15, 15,
+            0, 0, 6, 6, 6, 6, 6, 8, 8, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 13, 13,
+            14, 14, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 19, 19, 19,
         ],
         reduce_data: &[
-            0, 1, 1, 1, 1, 1, 2, 1, 1, 5, 1, 1, 10, 1, 1, 3, 1, 8, 4, 1, 8, 7, 1, 8, 0,
-            1, 2, 1, 1, 2, 2, 1, 2, 5, 1, 2, 10, 1, 2, 3, 1, 9, 4, 1, 9, 6, 1, 9, 7, 1,
-            9, 3, 1, 8, 4, 1, 8, 6, 1, 8, 3, 1, 8, 4, 1, 8, 6, 1, 8, 7, 1, 8, 3, 1, 6, 4,
-            1, 6, 7, 1, 6, 3, 1, 5, 4, 1, 5, 6, 1, 5, 7, 1, 5, 4, 1, 4, 7, 1, 4, 3, 1, 8,
-            4, 1, 8, 6, 1, 8, 3, 1, 6, 4, 1, 6, 6, 1, 6, 4, 1, 4, 6, 1, 4, 3, 1, 7, 4, 1,
-            7, 6, 1, 7, 7, 1, 7, 0, 1, 10, 1, 1, 10, 2, 1, 10, 5, 1, 10, 10, 1, 10, 0, 1,
-            3, 1, 1, 3, 2, 1, 3, 5, 1, 3, 10, 1, 3, 10, 1, 12, 0, 1, 11, 1, 1, 11, 2, 1,
-            11, 5, 1, 11, 10, 1, 11, 10, 1, 0,
+            0, 1, 1, 1, 1, 1, 2, 1, 1, 5, 1, 1, 10, 1, 1, 3, 2, 4, 9, 4, 1, 9, 7, 1, 9,
+            3, 1, 10, 4, 1, 10, 6, 1, 10, 7, 1, 10, 3, 1, 9, 4, 1, 9, 6, 2, 4, 9, 3, 1,
+            9, 4, 1, 9, 6, 1, 9, 7, 1, 9, 3, 1, 7, 4, 1, 7, 6, 1, 7, 3, 1, 6, 4, 1, 6, 6,
+            1, 6, 7, 1, 6, 4, 1, 5, 6, 1, 5, 3, 1, 8, 4, 1, 8, 6, 1, 8, 7, 1, 8, 3, 1, 7,
+            4, 1, 7, 7, 1, 7, 4, 1, 5, 7, 1, 5, 0, 1, 11, 1, 1, 11, 2, 1, 11, 5, 1, 11,
+            10, 1, 11, 0, 1, 2, 1, 1, 2, 2, 1, 2, 5, 1, 2, 10, 1, 2, 0, 1, 3, 1, 1, 3, 2,
+            1, 3, 5, 1, 3, 10, 1, 3, 10, 1, 13, 0, 1, 12, 1, 1, 12, 2, 1, 12, 5, 1, 12,
+            10, 1, 12, 10, 1, 0,
         ],
         reduce_offsets: &[
-            0, 0, 0, 0, 15, 24, 24, 39, 51, 51, 60, 60, 72, 81, 81, 93, 93, 99, 99, 108,
-            108, 117, 117, 117, 123, 123, 135, 135, 135, 150, 150, 165, 168, 183, 186,
+            0, 0, 0, 0, 15, 25, 37, 37, 47, 47, 47, 47, 59, 68, 68, 80, 80, 86, 86, 98,
+            98, 98, 107, 107, 107, 113, 113, 113, 128, 128, 143, 143, 158, 161, 176, 179,
         ],
     };
 }
@@ -1151,18 +1207,18 @@ impl ::rusty_lr::parser::Parser for Parser {
     type TermClass = TerminalClasses;
     type NonTerm = NonTerminals;
     type StateIndex = u8;
-    type ReduceRules = u8;
+    type ReduceRules = ::rusty_lr::parser::table::StaticRules<u8, 2usize>;
     type Tables = Tables;
     const ERROR_USED: bool = false;
     const HAS_CONFLICTS: bool = true;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
     const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
-        static ACTIONS: [u32; 408usize] = Parser::__ROWS.actions::<408usize>(12usize);
-        static GOTOS: [u16; 204usize] = Parser::__ROWS.gotos::<204usize>(6usize);
+        static ACTIONS: [u32; 420usize] = Parser::__ROWS.actions::<420usize>(12usize);
+        static GOTOS: [u16; 245usize] = Parser::__ROWS.gotos::<245usize>(7usize);
         Some(::rusty_lr::parser::table::DirectTables {
             width: 12usize,
-            goto_width: 6usize,
+            goto_width: 7usize,
             actions: &ACTIONS,
             gotos: &GOTOS,
             folds: Self::__ROWS.shift_term_folds,
@@ -1177,24 +1233,24 @@ impl ::rusty_lr::parser::Parser for Parser {
             let mut rules = [RuleInfo {
                 lhs: NonTerminals::from_usize(0),
                 len: 0,
-            }; 14usize];
+            }; 15usize];
             let mut i = 0;
-            while i < 14usize {
+            while i < 15usize {
                 rules[i] = RuleInfo {
                     lhs: NonTerminals::from_usize(names[i] as usize),
                     len: lengths[i] as usize,
                 };
                 i += 1;
             }
-            let mut states = [StaticState::Ordinary; 34usize];
-            states[27usize] = StaticState::Accept;
-            const CHAINS: &[u16] = &[2, 3, 2, 5, 6, 2];
-            const STEPS: &[u16] = &[32769, 7, 32769, 7];
+            let mut states = [StaticState::Ordinary; 35usize];
+            states[26usize] = StaticState::Accept;
+            const CHAINS: &[u16] = &[2, 3, 2, 28, 29, 3];
+            const STEPS: &[u16] = &[32769, 7, 3, 32769, 7];
             let mut steps = [ChainStep {
                 expected: TerminalClasses::from_usize(0),
                 target: ShiftTarget::new(0, false),
                 next_offset: 0,
-            }; 4usize];
+            }; 5usize];
             let mut cursor = 0usize;
             i = 0;
             while i < CHAINS.len() {
@@ -1227,7 +1283,7 @@ impl ::rusty_lr::parser::Parser for Parser {
                     FlatActions {
                         terms: StaticRows {
                             values: &{
-                                let mut values = [const { None }; 408usize];
+                                let mut values = [const { None }; 420usize];
                                 values[11] = Some(
                                     TermAction::Shift(ShiftTarget::new(1, true)),
                                 );
@@ -1238,82 +1294,139 @@ impl ::rusty_lr::parser::Parser for Parser {
                                     TermAction::Shift(ShiftTarget::new(4, true)),
                                 );
                                 values[14] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
                                 values[17] = Some(
-                                    TermAction::Shift(ShiftTarget::new(8, false)),
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
                                 );
-                                values[36] = Some(TermAction::Reduce(1));
-                                values[37] = Some(TermAction::Reduce(1));
-                                values[38] = Some(TermAction::Reduce(1));
-                                values[41] = Some(TermAction::Reduce(1));
-                                values[46] = Some(TermAction::Reduce(1));
+                                values[36] = Some(
+                                    TermAction::Reduce(StaticRules([1, 0], 1)),
+                                );
+                                values[37] = Some(
+                                    TermAction::Reduce(StaticRules([1, 0], 1)),
+                                );
+                                values[38] = Some(
+                                    TermAction::Reduce(StaticRules([1, 0], 1)),
+                                );
+                                values[41] = Some(
+                                    TermAction::Reduce(StaticRules([1, 0], 1)),
+                                );
+                                values[46] = Some(
+                                    TermAction::Reduce(StaticRules([1, 0], 1)),
+                                );
                                 values[51] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(5, false), 8),
+                                    TermAction::Reduce(StaticRules([4, 9], 2)),
                                 );
-                                values[52] = Some(TermAction::Reduce(8));
-                                values[55] = Some(TermAction::Reduce(8));
-                                values[72] = Some(TermAction::Reduce(2));
-                                values[73] = Some(TermAction::Reduce(2));
-                                values[74] = Some(TermAction::Reduce(2));
-                                values[77] = Some(TermAction::Reduce(2));
-                                values[82] = Some(TermAction::Reduce(2));
-                                values[87] = Some(TermAction::Reduce(9));
-                                values[88] = Some(TermAction::Reduce(9));
-                                values[90] = Some(TermAction::Reduce(9));
-                                values[91] = Some(TermAction::Reduce(9));
-                                values[97] = Some(
-                                    TermAction::Shift(ShiftTarget::new(9, true)),
+                                values[52] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
                                 );
-                                values[98] = Some(
+                                values[55] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[63] = Some(
+                                    TermAction::Reduce(StaticRules([10, 0], 1)),
+                                );
+                                values[64] = Some(
+                                    TermAction::Reduce(StaticRules([10, 0], 1)),
+                                );
+                                values[66] = Some(
+                                    TermAction::Reduce(StaticRules([10, 0], 1)),
+                                );
+                                values[67] = Some(
+                                    TermAction::Reduce(StaticRules([10, 0], 1)),
+                                );
+                                values[73] = Some(
                                     TermAction::Shift(ShiftTarget::new(7, true)),
                                 );
-                                values[101] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                values[74] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
-                                values[111] = Some(TermAction::Reduce(8));
-                                values[112] = Some(TermAction::Reduce(8));
+                                values[77] = Some(
+                                    TermAction::Shift(ShiftTarget::new(8, false)),
+                                );
+                                values[87] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[88] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[90] = Some(
+                                    TermAction::Reduce(StaticRules([4, 9], 2)),
+                                );
+                                values[97] = Some(
+                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                );
+                                values[98] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[101] = Some(
+                                    TermAction::Shift(ShiftTarget::new(8, false)),
+                                );
                                 values[114] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(10, false), 8),
+                                    TermAction::Shift(ShiftTarget::new(10, false)),
                                 );
                                 values[121] = Some(
                                     TermAction::Shift(ShiftTarget::new(11, true)),
                                 );
                                 values[122] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
                                 values[125] = Some(
                                     TermAction::Shift(ShiftTarget::new(8, false)),
                                 );
-                                values[135] = Some(TermAction::Reduce(8));
-                                values[136] = Some(TermAction::Reduce(8));
-                                values[138] = Some(TermAction::Reduce(8));
-                                values[139] = Some(TermAction::Reduce(8));
+                                values[135] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[136] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[138] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[139] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
                                 values[147] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(13, false), 6),
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(13, false),
+                                        StaticRules([7, 0], 1),
+                                    ),
                                 );
                                 values[148] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(15, false), 6),
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(15, false),
+                                        StaticRules([7, 0], 1),
+                                    ),
                                 );
-                                values[151] = Some(TermAction::Reduce(6));
+                                values[150] = Some(
+                                    TermAction::Reduce(StaticRules([7, 0], 1)),
+                                );
                                 values[157] = Some(
                                     TermAction::Shift(ShiftTarget::new(11, true)),
                                 );
                                 values[158] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
                                 values[161] = Some(
                                     TermAction::Shift(ShiftTarget::new(8, false)),
                                 );
-                                values[171] = Some(TermAction::Reduce(5));
-                                values[172] = Some(TermAction::Reduce(5));
-                                values[174] = Some(TermAction::Reduce(5));
-                                values[175] = Some(TermAction::Reduce(5));
+                                values[171] = Some(
+                                    TermAction::Reduce(StaticRules([6, 0], 1)),
+                                );
+                                values[172] = Some(
+                                    TermAction::Reduce(StaticRules([6, 0], 1)),
+                                );
+                                values[174] = Some(
+                                    TermAction::Reduce(StaticRules([6, 0], 1)),
+                                );
+                                values[175] = Some(
+                                    TermAction::Reduce(StaticRules([6, 0], 1)),
+                                );
                                 values[181] = Some(
                                     TermAction::Shift(ShiftTarget::new(11, true)),
                                 );
                                 values[182] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
                                 values[185] = Some(
                                     TermAction::Shift(ShiftTarget::new(8, false)),
@@ -1321,115 +1434,177 @@ impl ::rusty_lr::parser::Parser for Parser {
                                 values[195] = Some(
                                     TermAction::Shift(ShiftTarget::new(13, false)),
                                 );
-                                values[196] = Some(TermAction::Reduce(4));
-                                values[199] = Some(TermAction::Reduce(4));
-                                values[205] = Some(
-                                    TermAction::Shift(ShiftTarget::new(18, true)),
+                                values[196] = Some(
+                                    TermAction::Reduce(StaticRules([5, 0], 1)),
                                 );
-                                values[206] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                values[198] = Some(
+                                    TermAction::Reduce(StaticRules([5, 0], 1)),
                                 );
-                                values[209] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                values[207] = Some(
+                                    TermAction::Shift(ShiftTarget::new(13, false)),
                                 );
-                                values[219] = Some(TermAction::Reduce(8));
-                                values[220] = Some(TermAction::Reduce(8));
+                                values[208] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, false)),
+                                );
+                                values[210] = Some(
+                                    TermAction::Shift(ShiftTarget::new(18, false)),
+                                );
+                                values[219] = Some(
+                                    TermAction::Reduce(StaticRules([8, 0], 1)),
+                                );
+                                values[220] = Some(
+                                    TermAction::Reduce(StaticRules([8, 0], 1)),
+                                );
                                 values[222] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(19, false), 8),
+                                    TermAction::Reduce(StaticRules([8, 0], 1)),
                                 );
-                                values[229] = Some(
+                                values[223] = Some(
+                                    TermAction::Reduce(StaticRules([8, 0], 1)),
+                                );
+                                values[234] = Some(
+                                    TermAction::Shift(ShiftTarget::new(20, false)),
+                                );
+                                values[241] = Some(
                                     TermAction::Shift(ShiftTarget::new(11, true)),
                                 );
-                                values[230] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                values[242] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
-                                values[233] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                values[245] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
                                 );
-                                values[243] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(21, false), 6),
+                                values[255] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(22, false),
+                                        StaticRules([7, 0], 1),
+                                    ),
                                 );
-                                values[244] = Some(
-                                    TermAction::ReduceThenShift(ShiftTarget::new(22, false), 6),
+                                values[256] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(23, false),
+                                        StaticRules([7, 0], 1),
+                                    ),
                                 );
-                                values[246] = Some(TermAction::Reduce(6));
-                                values[253] = Some(
-                                    TermAction::Shift(ShiftTarget::new(11, true)),
-                                );
-                                values[254] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
-                                );
-                                values[257] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                values[259] = Some(
+                                    TermAction::Reduce(StaticRules([7, 0], 1)),
                                 );
                                 values[265] = Some(
                                     TermAction::Shift(ShiftTarget::new(11, true)),
                                 );
                                 values[266] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
                                 );
                                 values[269] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
                                 );
-                                values[279] = Some(
-                                    TermAction::Shift(ShiftTarget::new(21, false)),
+                                values[277] = Some(
+                                    TermAction::Shift(ShiftTarget::new(11, true)),
                                 );
-                                values[280] = Some(TermAction::Reduce(4));
-                                values[282] = Some(TermAction::Reduce(4));
+                                values[278] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[281] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
                                 values[291] = Some(
-                                    TermAction::Shift(ShiftTarget::new(21, false)),
-                                );
-                                values[292] = Some(
                                     TermAction::Shift(ShiftTarget::new(22, false)),
                                 );
-                                values[294] = Some(
-                                    TermAction::Shift(ShiftTarget::new(25, false)),
+                                values[292] = Some(
+                                    TermAction::Reduce(StaticRules([5, 0], 1)),
                                 );
-                                values[303] = Some(TermAction::Reduce(7));
-                                values[304] = Some(TermAction::Reduce(7));
-                                values[306] = Some(TermAction::Reduce(7));
-                                values[307] = Some(TermAction::Reduce(7));
-                                values[322] = Some(
-                                    TermAction::Shift(ShiftTarget::new(27, true)),
+                                values[295] = Some(
+                                    TermAction::Reduce(StaticRules([5, 0], 1)),
                                 );
-                                values[336] = Some(TermAction::Reduce(10));
-                                values[337] = Some(TermAction::Reduce(10));
-                                values[338] = Some(TermAction::Reduce(10));
-                                values[341] = Some(TermAction::Reduce(10));
-                                values[346] = Some(TermAction::Reduce(10));
-                                values[351] = Some(
-                                    TermAction::Shift(ShiftTarget::new(13, false)),
+                                values[310] = Some(
+                                    TermAction::Shift(ShiftTarget::new(26, true)),
                                 );
-                                values[352] = Some(
-                                    TermAction::Shift(ShiftTarget::new(15, false)),
+                                values[324] = Some(
+                                    TermAction::Reduce(StaticRules([11, 0], 1)),
                                 );
-                                values[355] = Some(
-                                    TermAction::Shift(ShiftTarget::new(30, false)),
+                                values[325] = Some(
+                                    TermAction::Reduce(StaticRules([11, 0], 1)),
                                 );
-                                values[360] = Some(TermAction::Reduce(3));
-                                values[361] = Some(TermAction::Reduce(3));
-                                values[362] = Some(TermAction::Reduce(3));
-                                values[365] = Some(TermAction::Reduce(3));
-                                values[370] = Some(TermAction::Reduce(3));
+                                values[326] = Some(
+                                    TermAction::Reduce(StaticRules([11, 0], 1)),
+                                );
+                                values[329] = Some(
+                                    TermAction::Reduce(StaticRules([11, 0], 1)),
+                                );
+                                values[334] = Some(
+                                    TermAction::Reduce(StaticRules([11, 0], 1)),
+                                );
+                                values[348] = Some(
+                                    TermAction::Reduce(StaticRules([2, 0], 1)),
+                                );
+                                values[349] = Some(
+                                    TermAction::Reduce(StaticRules([2, 0], 1)),
+                                );
+                                values[350] = Some(
+                                    TermAction::Reduce(StaticRules([2, 0], 1)),
+                                );
+                                values[353] = Some(
+                                    TermAction::Reduce(StaticRules([2, 0], 1)),
+                                );
+                                values[358] = Some(
+                                    TermAction::Reduce(StaticRules([2, 0], 1)),
+                                );
+                                values[363] = Some(
+                                    TermAction::Shift(ShiftTarget::new(22, false)),
+                                );
+                                values[364] = Some(
+                                    TermAction::Shift(ShiftTarget::new(23, false)),
+                                );
+                                values[367] = Some(
+                                    TermAction::Shift(ShiftTarget::new(31, false)),
+                                );
                                 values[372] = Some(
-                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                    TermAction::Reduce(StaticRules([3, 0], 1)),
                                 );
                                 values[373] = Some(
-                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                    TermAction::Reduce(StaticRules([3, 0], 1)),
                                 );
                                 values[374] = Some(
-                                    TermAction::Shift(ShiftTarget::new(7, true)),
+                                    TermAction::Reduce(StaticRules([3, 0], 1)),
                                 );
                                 values[377] = Some(
-                                    TermAction::Shift(ShiftTarget::new(8, false)),
+                                    TermAction::Reduce(StaticRules([3, 0], 1)),
                                 );
-                                values[382] = Some(TermAction::Reduce(12));
-                                values[384] = Some(TermAction::Reduce(11));
-                                values[385] = Some(TermAction::Reduce(11));
-                                values[386] = Some(TermAction::Reduce(11));
-                                values[389] = Some(TermAction::Reduce(11));
-                                values[394] = Some(TermAction::Reduce(11));
-                                values[406] = Some(TermAction::Reduce(0));
+                                values[382] = Some(
+                                    TermAction::Reduce(StaticRules([3, 0], 1)),
+                                );
+                                values[384] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                );
+                                values[385] = Some(
+                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                );
+                                values[386] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[389] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
+                                values[394] = Some(
+                                    TermAction::Reduce(StaticRules([13, 0], 1)),
+                                );
+                                values[396] = Some(
+                                    TermAction::Reduce(StaticRules([12, 0], 1)),
+                                );
+                                values[397] = Some(
+                                    TermAction::Reduce(StaticRules([12, 0], 1)),
+                                );
+                                values[398] = Some(
+                                    TermAction::Reduce(StaticRules([12, 0], 1)),
+                                );
+                                values[401] = Some(
+                                    TermAction::Reduce(StaticRules([12, 0], 1)),
+                                );
+                                values[406] = Some(
+                                    TermAction::Reduce(StaticRules([12, 0], 1)),
+                                );
+                                values[418] = Some(
+                                    TermAction::Reduce(StaticRules([0, 0], 1)),
+                                );
                                 values
                             },
                             spans: &[],
@@ -1438,22 +1613,26 @@ impl ::rusty_lr::parser::Parser for Parser {
                         },
                         gotos: StaticRows {
                             values: &{
-                                let mut values = [const { None }; 204usize];
-                                values[6] = Some(ShiftTarget::new(26, true));
-                                values[7] = Some(ShiftTarget::new(28, true));
-                                values[8] = Some(ShiftTarget::new(29, true));
-                                values[9] = Some(ShiftTarget::new(31, true));
-                                values[10] = Some(ShiftTarget::new(33, true));
-                                values[50] = Some(ShiftTarget::new(24, true));
-                                values[62] = Some(ShiftTarget::new(12, true));
-                                values[80] = Some(ShiftTarget::new(14, true));
-                                values[92] = Some(ShiftTarget::new(16, true));
-                                values[104] = Some(ShiftTarget::new(24, true));
-                                values[116] = Some(ShiftTarget::new(20, true));
-                                values[128] = Some(ShiftTarget::new(14, true));
-                                values[134] = Some(ShiftTarget::new(23, true));
-                                values[187] = Some(ShiftTarget::new(32, true));
-                                values[188] = Some(ShiftTarget::new(29, true));
+                                let mut values = [const { None }; 245usize];
+                                values[7] = Some(ShiftTarget::new(25, true));
+                                values[8] = Some(ShiftTarget::new(27, true));
+                                values[9] = Some(ShiftTarget::new(28, true));
+                                values[10] = Some(ShiftTarget::new(30, true));
+                                values[11] = Some(ShiftTarget::new(32, true));
+                                values[12] = Some(ShiftTarget::new(34, true));
+                                values[44] = Some(ShiftTarget::new(19, true));
+                                values[45] = Some(ShiftTarget::new(17, true));
+                                values[58] = Some(ShiftTarget::new(9, true));
+                                values[59] = Some(ShiftTarget::new(17, true));
+                                values[73] = Some(ShiftTarget::new(12, true));
+                                values[94] = Some(ShiftTarget::new(14, true));
+                                values[108] = Some(ShiftTarget::new(16, true));
+                                values[143] = Some(ShiftTarget::new(21, true));
+                                values[157] = Some(ShiftTarget::new(14, true));
+                                values[164] = Some(ShiftTarget::new(24, true));
+                                values[225] = Some(ShiftTarget::new(33, true));
+                                values[226] = Some(ShiftTarget::new(28, true));
+                                values[227] = Some(ShiftTarget::new(30, true));
                                 values
                             },
                             spans: &[],

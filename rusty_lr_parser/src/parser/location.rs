@@ -72,6 +72,15 @@ pub enum Location {
 
     CallSite,
 }
+
+impl From<std::ops::Range<usize>> for Location {
+    fn from(value: std::ops::Range<usize>) -> Self {
+        // Even 0..0 denotes an input position. CallSite is reserved for
+        // locations that do not come from the token stream.
+        Self::Range(value.start, value.end)
+    }
+}
+
 impl Default for Location {
     fn default() -> Self {
         Location::CallSite

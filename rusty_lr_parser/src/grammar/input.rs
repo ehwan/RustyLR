@@ -64,7 +64,9 @@ impl Grammar {
                 rusty_lr_core::parser::Failure::Syntax(error) => {
                     let message = error.to_string();
                     let (location, spans) = match error.branch_errors.into_iter().next() {
-                        Some(branch) => (error.location, branch.into_userdata().span_manager),
+                        Some(branch) => {
+                            (error.location.into(), branch.into_userdata().span_manager)
+                        }
                         None => (Location::CallSite, SpanManager::new()),
                     };
                     (ParseArgError::MacroLineParse { location, message }, spans)

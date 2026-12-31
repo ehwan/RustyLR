@@ -14,6 +14,59 @@ fn grammar_allocation_error_has_no_input_span() {
 }
 
 #[test]
+fn grammar_stack_ranges_preserve_error_positions_and_eof() {
+    use crate::parser::location::Location::Range;
+
+    // Input positions include empty spans. Only failures without a source
+    // position (such as allocation failure) use CallSite.
+    for (input, expected) in [
+        (quote! {}, Range(0, 0)),
+        (quote! { ? }, Range(0, 1)),
+        (quote! { S: }, Range(2, 2)),
+    ] {
+        let Err((err, spans)) = Grammar::parse_args(input) else {
+            panic!("expected a grammar error");
+        };
+        assert_eq!(err.location(), expected);
+        if expected == Range(0, 0) {
+            assert!(spans.get_byterange(&expected).is_none());
+            assert_eq!(
+                spans.get_span_in_location(&expected).byte_range(),
+                proc_macro2::Span::call_site().byte_range(),
+            );
+        }
+    }
+    let args = Grammar::parse_args(quote! { %start S; S: [%]; }).unwrap();
+    assert_eq!(args.error_recovered.len(), 1);
+    assert_eq!(args.error_recovered[0].location, Range(7, 8));
+}
+
+#[test]
+fn grammar_stack_ranges_preserve_compound_and_split_tokens() {
+    use crate::parser::location::Location::Range;
+
+    // The lexer splits the separator pattern into tokens and retains the
+    // action body as a single token.
+    let args = Grammar::parse_args(quote! {
+        %start S; S: x=$sep('a', ',', +, trailing) { x };
+    })
+    .unwrap();
+    assert!(args.error_recovered.is_empty());
+    let rule = &args.rules[0].rule_lines[0];
+    assert_eq!(rule.separator_location, Range(5, 6));
+    assert_eq!(rule.tokens[0].0.as_ref().unwrap().location(), Range(6, 7));
+    assert!(matches!(
+        &rule.tokens[0].1,
+        PatternArgs::Sep {
+            location: Range(8, 19),
+            trailing: Some(Range(17, 18)),
+            ..
+        }
+    ));
+    assert_eq!(args.span_manager.spans.len(), 21);
+}
+
+#[test]
 fn directives_rules_sep_and_box() {
     let simple = Grammar::parse_args(quote! {
         %tokentype char;

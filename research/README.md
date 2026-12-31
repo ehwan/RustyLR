@@ -13,6 +13,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
+| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. Integer ranges restored most bootstrap optimizations while keeping the checks on observable reductions. |
 
 ## Parameterized grammar patterns
 
@@ -82,6 +83,18 @@ Batch `error_recovery/periodic_errors` took 13.73% longer in the initial 12 pair
 **2026-12-31 · [PR #240](https://github.com/ehwan/RustyLR/pull/240).** The query could suggest inserting `)` before `;` in `add(x,y;`. In `add(x,);`, the [call grammar](../README.md#expressive-grammar-syntax) accepts the comma as a separator and blocks on `)`. By then the query can no longer suggest deleting the comma. It also requires a live context and a suffix that can reach EOF after one edit. Callers handling a returned parse error and editors working with incomplete input often lack one of those conditions.
 
 **Revisit when** a concrete editor or diagnostic workflow can use suggestions at the positions it needs. Test both inputs and incomplete lines without replaying Rust actions or changing recovery.
+
+## Preserving semantics during optimization
+
+**2026-12-31 at `832de814`.** In the [regression grammar](../rusty_lr/tests/integration/optimizations.rs), `Language` accepted `pcx` and `pcy` without optimization. Substituting `'p'` for both `C` and `D` made `High` and `Low` compete on `'c'`. Then `%dprec` discarded the only path for `pcy`. Separate examples exposed reordered actions, lost effects during recovery and a missing single-child location merge.
+
+Requiring a symbol to occur just once in the grammar blocked safe substitutions in disjoint contexts. The [unit pass](../rusty_lr_parser/src/grammar/optimize/unit_elim.rs) instead groups possible LR items by their incoming symbol. The [terminal pass](../rusty_lr_parser/src/grammar/optimize/terminal_merge.rs) checks whether intervening alternatives could reduce on the same stack. The [IR tests](../rusty_lr_parser/src/grammar/tests/codegen_and_optim.rs) check that safe subsets still merge.
+
+**Revisit when** a grammar loses a useful optimization because distinct states share an incoming symbol. A more precise analysis must still preserve the competing actions, their timing and the location history covered by the regression tests.
+
+**2026-12-31 follow-up to `b093554a` on WSL x86-64.** The [bootstrap grammar](../rusty_lr_parser/src/parser/parser.rustylr) grew from 215 to 263 states. Sharing equivalent terminal-set reductions for custom locations brought it to 220 but left mean parsing time within 0.1% of the fix across four grammar inputs. Instead, the bootstrap parser now carries integer ranges on its stack. It converts them to the existing location type when storing spans or reporting errors. This brought the state count to 217. The [location tests](../rusty_lr_parser/src/grammar/tests/parsing.rs) cover empty input, recovery and token groups.
+
+On the same grammar file from `832de814`, `Grammar::parse_args` took 7.1% less time than at `b093554a` across four code layouts. Against `832de814` it took 1.8% longer at the native layout and 1.1% less time across layouts. The separate [C ambiguity benchmark](../benchmark/grammars/c_ambig_glr.rustylr) still needs attention. Keeping the fallible `TypeName` reduction added one state and increased user instructions on `semantic_prune_160` by 24% for the first result and 20% for all results. Investigate the cost of the choice at `ident` while preserving the point at which `Err` rejects a branch.
 
 ## Maintaining this log
 

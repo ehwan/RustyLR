@@ -30,7 +30,10 @@ use rusty_lr_core::production::Associativity;
 %deny conflicts;
 %userdata GrammarArgs;
 
-%location Location;
+// The lexer supplies indices into SpanManager. The optimizer recognizes
+// that merging one integer range preserves it. Convert to Location only
+// when storing a span in the grammar or reporting a diagnostic.
+%location std::ops::Range<usize>;
 
 %tokentype Lexed;
 %token ident Lexed::Ident(ident);
@@ -92,10 +95,10 @@ Rule(box RuleDefArgs)
             unreachable!( "Rule-Ident" );
         };
         if let Some(first) = RuleLines.first_mut() {
-            first.separator_location = @colon;
+            first.separator_location = Location::from(@colon);
         }
         RuleDefArgs {
-            name: Located::new(ident.to_string(), @ident),
+            name: Located::new(ident.to_string(), Location::from(@ident)),
             typename: RuleType.map(|t| t.stream()),
             rule_lines: RuleLines,
         }
@@ -107,13 +110,13 @@ Rule(box RuleDefArgs)
         data.error_recovered.push( RecoveredError {
             message: "Expected semicolon or rule alternative".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#production-rules".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         if let Some(first) = RuleLines.first_mut() {
-            first.separator_location = @colon;
+            first.separator_location = Location::from(@colon);
         }
         RuleDefArgs {
-            name: Located::new(ident.to_string(), @ident),
+            name: Located::new(ident.to_string(), Location::from(@ident)),
             typename: RuleType.map(|t| t.stream()),
             rule_lines: RuleLines,
         }
@@ -134,7 +137,7 @@ RuleType(Option<Group>)
 
 RuleLines(Vec<RuleLineArgs>)
     : RuleLines pipe RuleLine {
-        RuleLine.separator_location = @pipe;
+        RuleLine.separator_location = Location::from(@pipe);
         RuleLines.push( RuleLine );
         RuleLines
     }
@@ -162,7 +165,7 @@ PrecDef(box PrecDPrecArgs)
         data.error_recovered.push( RecoveredError {
             message: "Expected <ident> to token or <literal>".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         PrecDPrecArgs::None
     }
@@ -170,13 +173,13 @@ PrecDef(box PrecDPrecArgs)
         let Lexed::IntLiteral(i) = int_literal else {
             unreachable!( "PrecDPrecArgs-DPrec" );
         };
-        PrecDPrecArgs::DPrec(Located::new(i, @int_literal)) 
+        PrecDPrecArgs::DPrec(Located::new(i, Location::from(@int_literal)))
     }
     | percent! dprec! error {
         data.error_recovered.push( RecoveredError {
             message: "Expected integer literal".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#rule-priority".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         PrecDPrecArgs::None
     }
@@ -184,7 +187,7 @@ PrecDef(box PrecDPrecArgs)
         data.error_recovered.push( RecoveredError {
             message: "Expected %prec or %dprec".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         PrecDPrecArgs::None
     }
@@ -198,7 +201,7 @@ MappedSymbol(box (Option<Located<String>>, PatternArgs))
         let $ident = ident else {
             unreachable!( "Token-Ident" );
         };
-        ( Some(Located::new(ident.to_string(), @ident)), Pattern )
+        ( Some(Located::new(ident.to_string(), Location::from(@ident))), Pattern )
     }
     | ident equal error {
         let $ident = ident else {
@@ -207,9 +210,9 @@ MappedSymbol(box (Option<Located<String>>, PatternArgs))
         data.error_recovered.push( RecoveredError {
             message: "Expected pattern after symbol binding".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
-        ( Some(Located::new(ident.to_string(), @ident)), PatternArgs::Ident(Default::default()) )
+        ( Some(Located::new(ident.to_string(), Location::from(@ident))), PatternArgs::Ident(Default::default()) )
     }
     ;
 
@@ -218,7 +221,7 @@ TerminalSetItem(TerminalSetItem)
         let $ident = ident else {
             unreachable!( "TerminalSetItem-Range1" );
         };
-        TerminalSetItem::Terminal( Located::new(ident.to_string(), @ident) )
+        TerminalSetItem::Terminal( Located::new(ident.to_string(), Location::from(@ident)) )
     }
     | first=ident minus last=ident {
         let Lexed::Ident(first) = first else {
@@ -228,13 +231,13 @@ TerminalSetItem(TerminalSetItem)
             unreachable!( "TerminalSetItem-Range3" );
         };
 
-        TerminalSetItem::Range( Located::new(first.to_string(), @first), Located::new(last.to_string(), @last) )
+        TerminalSetItem::Range( Located::new(first.to_string(), Location::from(@first)), Located::new(last.to_string(), Location::from(@last)) )
     }
     | ident minus error {
         data.error_recovered.push( RecoveredError {
             message: "Expected ident for terminal set".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         TerminalSetItem::Terminal( Default::default() )
     }
@@ -242,7 +245,7 @@ TerminalSetItem(TerminalSetItem)
         let Lexed::CharLiteral(ch) = char_literal else {
             unreachable!( "TerminalSetItem-CharLiteral1" );
         };
-        TerminalSetItem::Char(Located::new(ch.value(), @char_literal))
+        TerminalSetItem::Char(Located::new(ch.value(), Location::from(@char_literal)))
     }
     | first=char_literal minus last=char_literal {
         let Lexed::CharLiteral(first) = first else {
@@ -251,13 +254,13 @@ TerminalSetItem(TerminalSetItem)
         let Lexed::CharLiteral(last) = last else {
             unreachable!( "TerminalSetItem-CharLiteral3" );
         };
-        TerminalSetItem::CharRange(Located::new(first.value(), @first), Located::new(last.value(), @last))
+        TerminalSetItem::CharRange(Located::new(first.value(), Location::from(@first)), Located::new(last.value(), Location::from(@last)))
     }
     | char_literal minus error {
         data.error_recovered.push( RecoveredError {
             message: "Expected char literal for terminal set".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         TerminalSetItem::Terminal( Default::default() )
     }
@@ -265,7 +268,7 @@ TerminalSetItem(TerminalSetItem)
         let Lexed::ByteLiteral(b) = byte_literal else {
             unreachable!( "TerminalSetItem-ByteLiteral1" );
         };
-        TerminalSetItem::Byte(Located::new(b.value(), @byte_literal))
+        TerminalSetItem::Byte(Located::new(b.value(), Location::from(@byte_literal)))
     }
     | first=byte_literal minus last=byte_literal {
         let Lexed::ByteLiteral(first) = first else {
@@ -274,13 +277,13 @@ TerminalSetItem(TerminalSetItem)
         let Lexed::ByteLiteral(last) = last else {
             unreachable!( "TerminalSetItem-ByteLiteral3" );
         };
-        TerminalSetItem::ByteRange(Located::new(first.value(), @first), Located::new(last.value(), @last))
+        TerminalSetItem::ByteRange(Located::new(first.value(), Location::from(@first)), Located::new(last.value(), Location::from(@last)))
     }
     | byte_literal minus error {
         data.error_recovered.push( RecoveredError {
             message: "Expected byte literal for terminal set".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         TerminalSetItem::Terminal( Default::default() )
     }
@@ -291,25 +294,25 @@ TerminalSet(TerminalSet)
         TerminalSet {
             negate: caret.is_some(),
             items: TerminalSetItem.into_iter().collect(),
-            open_location: @lbracket,
-            close_location: @rbracket,
+            open_location: Location::from(@lbracket),
+            close_location: Location::from(@rbracket),
         }
     }
     | lbracket caret? error rbracket {
         data.error_recovered.push( RecoveredError {
             message: "Expected terminal set item".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         TerminalSet {
             negate: caret.is_some(),
             items: vec![],
-            open_location: @lbracket,
-            close_location: @rbracket,
+            open_location: Location::from(@lbracket),
+            close_location: Location::from(@rbracket),
         }
     }
     | dot {
-        let span = @dot;
+        let span = Location::from(@dot);
         TerminalSet {
             negate: true,
             items: vec![],
@@ -329,51 +332,51 @@ Pattern(PatternArgs): ident {
     let $ident = ident else {
         unreachable!( "Pattern-Ident" );
     };
-    PatternArgs::Ident( Located::new(ident.to_string(), @ident) )
+    PatternArgs::Ident( Located::new(ident.to_string(), Location::from(@ident)) )
 }
 | Pattern bounds %prec quantifier_reduce {
     let Lexed::Bounds(_, counts) = bounds else { unreachable!() };
-    Pattern.counted(counts, false, @bounds, data)
+    Pattern.counted(counts, false, Location::from(@bounds), data)
 }
 | Pattern bounds question {
     let Lexed::Bounds(_, counts) = bounds else { unreachable!() };
-    Pattern.counted(counts, true, @bounds.merge(&@question), data)
+    Pattern.counted(counts, true, Location::from(@bounds).merge(&Location::from(@question)), data)
 }
 | Pattern plus %prec quantifier_reduce {
     let Lexed::Plus(plus) = plus else {
         unreachable!( "Pattern-Plus" );
     };
-    PatternArgs::Plus { base: Box::new(Pattern), lazy: false, op_location: @plus }
+    PatternArgs::Plus { base: Box::new(Pattern), lazy: false, op_location: Location::from(@plus) }
 }
 | Pattern plus question {
-    PatternArgs::Plus { base: Box::new(Pattern), lazy: true, op_location: @plus.merge(&@question) }
+    PatternArgs::Plus { base: Box::new(Pattern), lazy: true, op_location: Location::from(@plus).merge(&Location::from(@question)) }
 }
 | Pattern star %prec quantifier_reduce {
-    PatternArgs::Star { base: Box::new(Pattern), lazy: false, op_location: @star }
+    PatternArgs::Star { base: Box::new(Pattern), lazy: false, op_location: Location::from(@star) }
 }
 | Pattern star question {
-    PatternArgs::Star { base: Box::new(Pattern), lazy: true, op_location: @star.merge(&@question) }
+    PatternArgs::Star { base: Box::new(Pattern), lazy: true, op_location: Location::from(@star).merge(&Location::from(@question)) }
 }
 | Pattern question %prec quantifier_reduce {
-    PatternArgs::Question { base: Box::new(Pattern), lazy: false, op_location: @question }
+    PatternArgs::Question { base: Box::new(Pattern), lazy: false, op_location: Location::from(@question) }
 }
 | Pattern q1=question q2=question {
-    PatternArgs::Question { base: Box::new(Pattern), lazy: true, op_location: @q1.merge(&@q2) }
+    PatternArgs::Question { base: Box::new(Pattern), lazy: true, op_location: Location::from(@q1).merge(&Location::from(@q2)) }
 }
 | Pattern exclamation {
-    PatternArgs::Exclamation { base: Box::new(Pattern), op_location: @exclamation }
+    PatternArgs::Exclamation { base: Box::new(Pattern), op_location: Location::from(@exclamation) }
 }
 | TerminalSet {
     PatternArgs::TerminalSet( TerminalSet )
 }
 | lparen $sep( Pattern*, pipe, + ) rparen {
-    PatternArgs::Group { alternatives: Pattern.into_iter().map(|items|items.into_iter().collect()).collect(), open_location: @lparen, close_location: @rparen }
+    PatternArgs::Group { alternatives: Pattern.into_iter().map(|items|items.into_iter().collect()).collect(), open_location: Location::from(@lparen), close_location: Location::from(@rparen) }
 }
 | lparen error rparen {
     data.error_recovered.push( RecoveredError {
         message: "syntax error when parsing GROUP".to_string(),
         link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-        location: @error,
+        location: Location::from(@error),
     });
     PatternArgs::Ident( Default::default() )
 }
@@ -381,25 +384,25 @@ Pattern(PatternArgs): ident {
     let Lexed::ByteLiteral(b) = byte_literal else {
         unreachable!( "Pattern-ByteLiteral" );
     };
-    PatternArgs::Byte(Located::new(b.value(), @byte_literal))
+    PatternArgs::Byte(Located::new(b.value(), Location::from(@byte_literal)))
 }
 | byte_str_literal {
     let Lexed::ByteStrLiteral(b) = byte_str_literal else {
         unreachable!( "Pattern-ByteStringLiteral" );
     };
-    PatternArgs::ByteString(Located::new(b.value(), @byte_str_literal))
+    PatternArgs::ByteString(Located::new(b.value(), Location::from(@byte_str_literal)))
 }
 | char_literal {
     let Lexed::CharLiteral(c) = char_literal else {
         unreachable!( "Pattern-CharLiteral" );
     };
-    PatternArgs::Char(Located::new(c.value(), @char_literal))
+    PatternArgs::Char(Located::new(c.value(), Location::from(@char_literal)))
 }
 | str_literal {
     let Lexed::StrLiteral(s) = str_literal else {
         unreachable!( "Pattern-StringLiteral" );
     };
-    PatternArgs::String(Located::new(s.value(), @str_literal))
+    PatternArgs::String(Located::new(s.value(), Location::from(@str_literal)))
 }
 | p1=Pattern minus p2=Pattern {
     PatternArgs::Minus { base: Box::new(p1), exclude: Box::new(p2) }
@@ -412,7 +415,7 @@ Pattern(PatternArgs): ident {
         data.error_recovered.push( RecoveredError {
             message: "Expected $sep".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @ident,
+            location: Location::from(@ident),
         });
     }
     let (at_least_one, lazy, trailing) = SepOptions;
@@ -422,7 +425,7 @@ Pattern(PatternArgs): ident {
         at_least_one,
         lazy,
         trailing,
-        location: *@$
+        location: Location::from(@$.clone())
     }
 }
 // | Pattern error {
@@ -444,7 +447,7 @@ SepOptions((bool, bool, Option<Location>))
         data.error_recovered.push(RecoveredError {
             message: "Unexpected $sep arguments".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         (false, false, None)
     }
@@ -452,7 +455,7 @@ SepOptions((bool, bool, Option<Location>))
         data.error_recovered.push(RecoveredError {
             message: "Expected '+', '+?', '*', '*?', or 'trailing'".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         (false, false, None)
     }
@@ -460,7 +463,7 @@ SepOptions((bool, bool, Option<Location>))
         data.error_recovered.push(RecoveredError {
             message: "Expected 'trailing' after the $sep quantifier".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         (SepQuantifier.0, SepQuantifier.1, None)
     }
@@ -476,12 +479,12 @@ SepTrailing(Option<Location>)
     : ident {
         let $ident = ident else { unreachable!("SepTrailing") };
         if ident == "trailing" {
-            Some(@ident)
+            Some(Location::from(@ident))
         } else {
             data.error_recovered.push(RecoveredError {
                 message: "Expected 'trailing' in $sep".to_string(),
                 link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
-                location: @ident,
+                location: Location::from(@ident),
             });
             None
         }
@@ -499,7 +502,7 @@ Action(Option<Group>)
         data.error_recovered.push( RecoveredError {
             message: "Expected reduce action block or rule terminator".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#reduceaction-optional".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
         None
     }
@@ -511,19 +514,19 @@ IdentOrLiteral(IdentOrLiteral)
         let $ident = ident else {
             unreachable!( "IdentOrLiteral-Ident" );
         };
-        IdentOrLiteral::Ident( Located::new(ident.to_string(), @ident) )
+        IdentOrLiteral::Ident( Located::new(ident.to_string(), Location::from(@ident)) )
     }
     | byte_literal {
         let Lexed::ByteLiteral(b) = byte_literal else {
             unreachable!( "IdentOrLiteral-ByteLiteral" );
         };
-        IdentOrLiteral::Byte(Located::new(b.value(), @byte_literal))
+        IdentOrLiteral::Byte(Located::new(b.value(), Location::from(@byte_literal)))
     }
     | char_literal {
         let Lexed::CharLiteral(c) = char_literal else {
             unreachable!( "IdentOrLiteral-CharLiteral" );
         };
-        IdentOrLiteral::Char(Located::new(c.value(), @char_literal))
+        IdentOrLiteral::Char(Located::new(c.value(), Location::from(@char_literal)))
     }
     ;
 
@@ -532,22 +535,22 @@ AllowTarget(AllowTarget)
         let Lexed::Ident(ident) = ident else {
             unreachable!( "AllowTarget-Ident" );
         };
-        AllowTarget::Ident( Located::new(ident.to_string(), @ident) )
+        AllowTarget::Ident( Located::new(ident.to_string(), Location::from(@ident)) )
     }
     | dollar {
-        AllowTarget::Ident(Located::new("$".to_string(), @dollar))
+        AllowTarget::Ident(Located::new("$".to_string(), Location::from(@dollar)))
     }
     | byte_literal {
         let Lexed::ByteLiteral(b) = byte_literal else {
             unreachable!( "AllowTarget-ByteLiteral" );
         };
-        AllowTarget::Byte(Located::new(b.value(), @byte_literal))
+        AllowTarget::Byte(Located::new(b.value(), Location::from(@byte_literal)))
     }
     | char_literal {
         let Lexed::CharLiteral(c) = char_literal else {
             unreachable!( "AllowTarget-CharLiteral" );
         };
-        AllowTarget::Char(Located::new(c.value(), @char_literal))
+        AllowTarget::Char(Located::new(c.value(), Location::from(@char_literal)))
     }
     | first=char_literal minus last=char_literal {
         let Lexed::CharLiteral(first) = first else {
@@ -556,7 +559,7 @@ AllowTarget(AllowTarget)
         let Lexed::CharLiteral(last) = last else {
             unreachable!( "AllowTarget-CharLiteralRange2" );
         };
-        AllowTarget::CharRange(Located::new(first.value(), @first), Located::new(last.value(), @last))
+        AllowTarget::CharRange(Located::new(first.value(), Location::from(@first)), Located::new(last.value(), Location::from(@last)))
     }
     | first=byte_literal minus last=byte_literal {
         let Lexed::ByteLiteral(first) = first else {
@@ -565,7 +568,7 @@ AllowTarget(AllowTarget)
         let Lexed::ByteLiteral(last) = last else {
             unreachable!( "AllowTarget-ByteLiteralRange2" );
         };
-        AllowTarget::ByteRange(Located::new(first.value(), @first), Located::new(last.value(), @last))
+        AllowTarget::ByteRange(Located::new(first.value(), Location::from(@first)), Located::new(last.value(), Location::from(@last)))
     }
     | TerminalSet {
         AllowTarget::TerminalSet(TerminalSet)
@@ -587,114 +590,114 @@ Directive
         let $ident = ident else {
             unreachable!( "TokenDef-Ident" );
         };
-        data.terminals.push( (Located::new(ident.to_string(), @ident), RustCode) );
+        data.terminals.push( (Located::new(ident.to_string(), Location::from(@ident)), RustCode) );
     }
     | percent token ident semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected token definition".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#token-definition-must-defined".to_string(),
-            location: @ident
+            location: Location::from(@ident)
         });
     }
     | percent token error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected token name".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#token-definition-must-defined".to_string(),
-            location: @error
+            location: Location::from(@error)
         });
     }
     | percent merge ident Action semicolon {
         let $ident = ident else { unreachable!() };
-        data.merges.push((Located::new(ident.to_string(), @ident), Action.map(|group| group.into_token_stream())));
+        data.merges.push((Located::new(ident.to_string(), Location::from(@ident)), Action.map(|group| group.into_token_stream())));
     }
     | percent merge error semicolon {
         data.error_recovered.push(RecoveredError {
             message: "Expected a nonterminal after %merge".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#merge".to_string(),
-            location: @error
+            location: Location::from(@error)
         });
     }
     | percent start ident semicolon {
         let $ident = ident else {
             unreachable!( "StartDef-Ident" );
         };
-        data.start_rule_name.push(Located::new(ident.to_string(), @ident));
+        data.start_rule_name.push(Located::new(ident.to_string(), Location::from(@ident)));
     }
     | percent start error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected start rule name".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#start-symbol-must-defined".to_string(),
-            location: @error
+            location: Location::from(@error)
         });
     }
     | percent tokentype RustCode semicolon {
-        data.token_typename.push( (@tokentype, RustCode) );
+        data.token_typename.push( (Location::from(@tokentype), RustCode) );
     }
     | percent tokentype semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected token type definition".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#token-type-must-defined".to_string(),
-            location: @tokentype
+            location: Location::from(@tokentype)
         });
     }
     | percent userdata RustCode semicolon {
-        data.userdata_typename.push( (@userdata, RustCode) );
+        data.userdata_typename.push( (Location::from(@userdata), RustCode) );
     }
     | percent userdata semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected userdata definition".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#userdata-type-optional".to_string(),
-            location: @userdata
+            location: Location::from(@userdata)
         });
     }
     | percent left IdentOrLiteral+ semicolon {
-        data.precedences.push( (@left, Some(Associativity::Left), IdentOrLiteral.into_iter().collect()) );
+        data.precedences.push( (Location::from(@left), Some(Associativity::Left), IdentOrLiteral.into_iter().collect()) );
     }
     | percent left error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected <ident> to token or <literal>".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence".to_string(),
-            location: @error
+            location: Location::from(@error)
         });
     }
     | percent right IdentOrLiteral+ semicolon {
-        data.precedences.push( (@right, Some(Associativity::Right), IdentOrLiteral.into_iter().collect()) );
+        data.precedences.push( (Location::from(@right), Some(Associativity::Right), IdentOrLiteral.into_iter().collect()) );
     }
     | percent right error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected <ident> to token or <literal>".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence".to_string(),
-            location: @error
+            location: Location::from(@error)
         });
     }
     | percent precedence IdentOrLiteral+ semicolon {
-        data.precedences.push( (@precedence, None, IdentOrLiteral.into_iter().collect()) );
+        data.precedences.push( (Location::from(@precedence), None, IdentOrLiteral.into_iter().collect()) );
     }
     | percent precedence error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected <ident> to token or <literal>".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence".to_string(),
-            location: @error
+            location: Location::from(@error)
         });
     }
     | percent errortype RustCode semicolon {
-        data.error_typename.push( (@errortype, RustCode) );
+        data.error_typename.push( (Location::from(@errortype), RustCode) );
     }
     | percent errortype semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected error type definition".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#error-type-optional".to_string(),
-            location: @errortype
+            location: Location::from(@errortype)
         });
     }
     | percent moduleprefix RustCode semicolon {
-        data.module_prefix.push( (@moduleprefix, RustCode) );
+        data.module_prefix.push( (Location::from(@moduleprefix), RustCode) );
     }
     | percent moduleprefix semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected moduleprefix definition".to_string(),
             link: "This is hidden directive, user must not use this explicitly".to_string(),
-            location: @moduleprefix
+            location: Location::from(@moduleprefix)
         });
     }
     | percent lalr semicolon {
@@ -704,7 +707,7 @@ Directive
         data.error_recovered.push( RecoveredError {
             message: "Expected semicolon".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#lalr-parser-generation".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
     }
     | percent optimize ident semicolon {
@@ -714,7 +717,7 @@ Directive
             Err(_) => data.error_recovered.push(RecoveredError {
                 message: "Expected none, balanced, speed or size after %optimize".to_string(),
                 link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels".to_string(),
-                location: @ident,
+                location: Location::from(@ident),
             }),
         }
     }
@@ -722,17 +725,17 @@ Directive
         data.error_recovered.push(RecoveredError {
             message: "Expected none, balanced, speed or size after %optimize".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
     }
     | percent location! RustCode semicolon! {
-        data.location_typename.push((@location, RustCode));
+        data.location_typename.push((Location::from(@location), RustCode));
     }
     | percent location! semicolon! {
         data.error_recovered.push( RecoveredError {
             message: "Expected location type definition".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#location-tracking".to_string(),
-            location: @location,
+            location: Location::from(@location),
         });
     }
     | percent deny ident semicolon {
@@ -743,7 +746,7 @@ Directive
             _ => data.error_recovered.push(RecoveredError {
                 message: "Expected conflicts or ambiguity after %deny".to_string(),
                 link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#diagnostic-suppression".to_string(),
-                location: @ident,
+                location: Location::from(@ident),
             }),
         }
     }
@@ -751,33 +754,33 @@ Directive
         data.error_recovered.push(RecoveredError {
             message: "Expected conflicts or ambiguity after %deny".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#diagnostic-suppression".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
     }
     | percent allow ident semicolon {
         let $ident = ident else {
             unreachable!( "AllowDef-Ident" );
         };
-        data.allowed_diagnostics.push((Located::new(ident.to_string(), @ident), None));
+        data.allowed_diagnostics.push((Located::new(ident.to_string(), Location::from(@ident)), None));
     }
     | percent allow ident lparen AllowTarget rparen semicolon {
         let $ident = ident else {
             unreachable!( "AllowDef-Ident" );
         };
-        data.allowed_diagnostics.push((Located::new(ident.to_string(), @ident), Some(AllowTarget)));
+        data.allowed_diagnostics.push((Located::new(ident.to_string(), Location::from(@ident)), Some(AllowTarget)));
     }
     | percent allow ident lparen error rparen semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected diagnostic suppression target".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#diagnostic-suppression".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
     }
     | percent allow error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected diagnostic name".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#diagnostic-suppression".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
     }
     | percent ident semicolon {
@@ -790,14 +793,14 @@ Directive
         data.error_recovered.push(RecoveredError {
             message,
             link: format!("https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#{}", section),
-            location: @ident,
+            location: Location::from(@ident),
         });
     }
     | percent error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected directive, e.g. %token, %start, ...".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#syntax".to_string(),
-            location: @error,
+            location: Location::from(@error),
         });
     }
     ;

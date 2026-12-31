@@ -888,9 +888,11 @@ fn per_transition_push_and_noop_reduce_deduplication() {
     );
     assert!(code.contains("data_stack . push_value (Self :: Empty) ?"));
 
+    // A final unit action is still chained into the immediately following
+    // parent reduction, even when the parent has no action of its own.
     let chained = build_full(quote! {
         %tokentype u8; %userdata usize; %start Root;
-        Root : b'(' Step b')'; Step : b'z' { *userdata += 1; };
+        Root : b'(' Step; Step : b'z' { *userdata += 1; };
     })
     .emit_compiletime()
     .to_string();
@@ -1282,6 +1284,51 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
         .count();
     assert_eq!(unused_helper_warnings, 1);
     assert_eq!(unused_always_warnings, 1);
+}
+
+#[test]
+fn inlining_retains_only_observable_unit_boundaries() {
+    let g = build_full(quote! {
+        %tokentype char; %userdata usize; %start S;
+        S: 'p' X 'b' | 'q' Y 'b' | 'r' Z;
+        X: Alias;
+        Y: Alias;
+        Alias: Inner;
+        Inner: 'a' { *data += 1; };
+        Z: 'a' { *data += 2; };
+    });
+
+    // The same 'a' is safe in disjoint contexts. Both paths through
+    // Alias must run the inner action before shifting 'b'.
+    for name in ["Inner", "Z"] {
+        assert!(!g.nonterminals_index.contains_key(name), "{name}");
+    }
+    let action_count = |name: &str| {
+        let nt = &g.nonterminals[g.nonterminals_index[name]];
+        nt.rules
+            .iter()
+            .flat_map(|r| &r.tokens)
+            .map(|t| t.reduce_action_chains.len())
+            .sum::<usize>()
+    };
+    assert_eq!(action_count("S"), 1);
+    for name in ["X", "Y"] {
+        assert_eq!(action_count(name), 1);
+    }
+}
+
+#[test]
+fn terminal_merging_preserves_safe_subsets_and_disjoint_reductions() {
+    let g = build_full(quote! {
+        %tokentype char; %start S; %start Other;
+        S: 'a' | 'b' | 'z' 'a' | 'z' 'b' | 'z' 'c' | 'c' | 'z' S { () };
+        Other: 'm' | 'q' Pair | 'x' 't' | 'n';
+        Pair: 'j' 'k';
+    });
+    let class = |ch| g.terminal_class_id[g.get_terminal_index_from_char(ch)];
+    assert_eq!(class('a'), class('b'));
+    assert_ne!(class('a'), class('c'));
+    assert_eq!(class('m'), class('n'));
 }
 
 #[test]

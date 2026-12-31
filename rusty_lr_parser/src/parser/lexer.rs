@@ -8,7 +8,6 @@ use proc_macro2::TokenTree;
 use quote::ToTokens;
 use quote::TokenStreamExt;
 
-use super::location::Location;
 use super::parser_expanded::GrammarContext;
 use super::parser_expanded::ParseError;
 
@@ -241,7 +240,7 @@ fn ident_to_keyword(ident: Ident) -> Option<Lexed> {
 fn feed_location(
     context: &mut GrammarContext,
     term: Lexed,
-    location: Location,
+    location: std::ops::Range<usize>,
 ) -> Result<(), ParseError> {
     // The grammar lexer only needs fatal parse errors here. In GLR builds, successful feeds may
     // carry pruned-branch diagnostics, but lexer fallback decisions are driven by `can_feed`.
@@ -260,7 +259,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
         match next {
             TokenTree::Ident(ident) => {
                 let location = context.userdata_mut().span_manager.add_span(span);
-                let location = Location::Range(location, location + 1);
+                let location = location..location + 1;
                 match ident_to_keyword(ident.clone()) {
                     Some(keyword) => {
                         if context.try_can_feed(&keyword)? {
@@ -276,7 +275,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
             }
             TokenTree::Punct(punct) => {
                 let location = context.userdata_mut().span_manager.add_span(span);
-                let location = Location::Range(location, location + 1);
+                let location = location..location + 1;
 
                 match punct.as_char() {
                     ':' => feed_location(context, Lexed::Colon(punct), location)?,
@@ -301,7 +300,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                     let token = Lexed::ParenGroup(group);
                     if context.try_can_feed(&token)? {
                         let location = context.userdata_mut().span_manager.add_span(span);
-                        let location = Location::Range(location, location + 1);
+                        let location = location..location + 1;
                         feed_location(context, token, location)?;
                     } else {
                         let Lexed::ParenGroup(group) = token else {
@@ -313,7 +312,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                             .userdata_mut()
                             .span_manager
                             .add_span(open_span.clone());
-                        let open_location = Location::Range(open_location, open_location + 1);
+                        let open_location = open_location..open_location + 1;
 
                         // feed the splitted tokens
                         feed_location(context, Lexed::LParen, open_location)?;
@@ -324,13 +323,13 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                             .userdata_mut()
                             .span_manager
                             .add_span(close_span.clone());
-                        let close_location = Location::Range(close_location, close_location + 1);
+                        let close_location = close_location..close_location + 1;
                         feed_location(context, Lexed::RParen, close_location)?;
                     }
                 }
                 Delimiter::Brace => {
                     let location = context.userdata_mut().span_manager.add_span(span);
-                    let location = Location::Range(location, location + 1);
+                    let location = location..location + 1;
                     // Whitespace is not reliable in a macro token stream. A numeric
                     // group is a suffix only where a pattern can actually continue.
                     if let Some(counts) = super::args::Bounds::parse(group.stream())
@@ -345,7 +344,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                     let token = Lexed::BracketGroup(group);
                     if context.try_can_feed(&token)? {
                         let location = context.userdata_mut().span_manager.add_span(span);
-                        let location = Location::Range(location, location + 1);
+                        let location = location..location + 1;
                         feed_location(context, token, location)?;
                     } else {
                         let Lexed::BracketGroup(group) = token else {
@@ -356,7 +355,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                             .userdata_mut()
                             .span_manager
                             .add_span(open_span.clone());
-                        let open_location = Location::Range(open_location, open_location + 1);
+                        let open_location = open_location..open_location + 1;
                         // feed the splitted tokens
                         feed_location(context, Lexed::LBracket, open_location)?;
                         feed_recursive(group.stream(), context)?;
@@ -366,13 +365,13 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                             .userdata_mut()
                             .span_manager
                             .add_span(close_span.clone());
-                        let close_location = Location::Range(close_location, close_location + 1);
+                        let close_location = close_location..close_location + 1;
                         feed_location(context, Lexed::RBracket, close_location)?;
                     }
                 }
                 _ => {
                     let location = context.userdata_mut().span_manager.add_span(span);
-                    let location = Location::Range(location, location + 1);
+                    let location = location..location + 1;
                     // for now, compound for nonegroup is not in syntax, so ignore it
                     feed_location(context, Lexed::NoneGroup(group), location)?;
                 }
@@ -397,7 +396,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                     _ => Lexed::OtherLiteral(lit),
                 };
                 let location = context.userdata_mut().span_manager.add_span(span);
-                let location = Location::Range(location, location + 1);
+                let location = location..location + 1;
                 feed_location(context, term, location)?
             }
         };
