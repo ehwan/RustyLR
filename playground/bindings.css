@@ -87,9 +87,6 @@
 .bindFoot { justify-content: space-between; gap: 3px 16px; margin-top: 6px; font-size: 12px; flex-wrap: wrap }
 #bindHint { color: #3c597f }
 #bindNote { margin-left: auto }
-@media (min-width: 781px) {
-  main.wrap:has(#bindingPanel:not([hidden])) { grid-template-rows: clamp(641px, 100dvh - 282px, 930px) auto }
-}
 @media (max-width: 1140px) {
   #bindingPanel { padding-inline: 10px }
   .bindRow { font-size: 13px; padding-inline: 6px; gap: 6px }
@@ -102,7 +99,6 @@
   #canvas:has(#centerTree:not([hidden])) :is(#stackChange, #inspect) { right: 280px }
 }
 @media (max-width: 780px) {
-  .viewer:has(#bindingPanel:not([hidden])) { height: clamp(630px, 80svh, 850px) }
   #tokens { max-width: 100% }
   #treeTools button { min-height: 34px }
   #viewport { bottom: 42px }
@@ -123,7 +119,6 @@
   #bindRows .bindRow { grid-template-columns: minmax(62px, .87fr) minmax(53px,.65fr) minmax(0,1.6fr) 12px }
   .legend { display: none }
   #inspect, #canvas:has(#centerTree:not([hidden])) #inspect { max-width: none; right: 8px; bottom: 45px; background: #fffffff5 }
-  .viewer:has(#bindingPanel:not([hidden])) { min-height: 720px }
   .viewer:has(#bindingPanel:not([hidden])) .node { font-size: 19px }
   .viewer:has(#bindingPanel:not([hidden])) .node:not(.leaf) { height: 43px }
   #bindList { scroll-padding-top: 25px }
@@ -133,9 +128,6 @@
 @media (max-width: 510px) {
   .editor:not(:has(details[open])) .inputWrap { grid-column: 1; grid-row: 2 }
   .viewer:has(#bindingPanel:not([hidden])) .event { gap: 3px }
-}
-@media (min-width: 781px) and (max-width: 940px) {
-  main.wrap:has(#bindingPanel:not([hidden])) { grid-template-rows: 750px auto }
 }
 @media (forced-colors: active) {
   .node.bound, #tokens .bound, .bindRow.active, #inputMark mark { outline: 2px dashed Highlight }
@@ -157,5 +149,4 @@
   .treeTable + .zoom { margin-left: auto }
   #status { justify-self: end }
   .treeTable select { font-size: 12px; padding-inline: 4px }
-  .viewer:has(#bindingPanel:not([hidden])) { min-height: 750px }
 }

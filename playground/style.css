@@ -88,7 +88,7 @@ main.wrap {
   margin: 24px auto;
   display: grid;
   grid-template-columns: clamp(310px, 26vw, 385px) minmax(0, 1fr);
-  grid-template-rows: clamp(510px, 100dvh - 285px, 850px) auto;
+  grid-template-rows: clamp(640px, 100dvh - 125px, 960px);
   gap: 18px;
 }
 .panel {
@@ -102,7 +102,7 @@ main.wrap {
 h2, label, summary { font-size: 16px; font-weight: 630; letter-spacing: -.25px }
 h2 i, summary i, label i { color: #495566 }
 .editor {
-  grid-row: span 2;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   padding: 16px 20px 12px;
@@ -125,7 +125,7 @@ select { padding-right: 32px; font-size: 14px; font-weight: 550 }
 select:hover, #input:hover { border-color: #9ca5b1 }
 .editor .picker { margin: 7px 0 19px }
 details { border-top: 1px solid var(--line) }
-details[open] { flex: 1; position: relative; min-height: 240px }
+.editor details[open] { flex: 1; position: relative; min-height: 240px }
 summary { height: 55px; list-style: none }
 summary::-webkit-details-marker { display: none }
 summary i:last-child { margin-left: auto }
@@ -462,7 +462,7 @@ dialog a { font-weight: 600; color: #a93813 }
   .about { font-size: 12px }
 }
 @media (min-width: 781px) and (max-height: 800px) {
-  main.wrap { margin: 12px auto; grid-template-rows: clamp(445px, 100dvh - 235px, 565px) auto; gap: 12px }
+  main.wrap { margin: 12px auto; grid-template-rows: max(595px, 100dvh - 88px); gap: 12px }
   header .wrap { height: 55px }
   .top { padding-block: 8px }
   .branches { padding-block: 8px 12px }
@@ -491,7 +491,7 @@ dialog a { font-weight: 600; color: #a93813 }
   .editor > .row:first-child { grid-row: 1; grid-column: 2; justify-content: end }
   .editor > .row:first-child label { position: absolute; clip-path: inset(50%) }
   details { border: none; border-bottom: 1px solid var(--line) }
-  details[open] { height: 300px }
+  .editor details[open] { height: 300px }
   summary { height: 37px }
   .code { inset: 37px 0 8px }
   #run { margin: 0; padding: 0 13px; height: 42px }
@@ -502,7 +502,6 @@ dialog a { font-weight: 600; color: #a93813 }
   .top { padding-block: 8px; gap: 6px }
   h2, label, summary { font-size: 15px; gap: 6px }
   .viewer { height: clamp(460px, 62dvh, 640px) }
-  .viewer:has(#groupings:not([hidden])) { min-height: 510px }
   .event { flex-wrap: wrap; margin-bottom: 4px }
   #tokens { max-width: 100% }
   .trace { padding-block: 10px }
@@ -617,22 +616,12 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 #stage #jump button:first-child { background: #eff5ff }
 #stage #jump button:hover { background: #e1edff }
 #stage #jump button + button { font-size: 12px; min-height: 24px }
-@media (min-width: 781px) {
-  main.wrap:has(#stage #branchPanel, > #branchPanel[hidden]) {
-    grid-template-rows: clamp(640px, 100dvh - 125px, 960px);
-  }
-  main.wrap:has(#stage #branchPanel, > #branchPanel[hidden]) .editor { grid-row: 1 }
-  @media (max-height: 800px) {
-    main.wrap:has(#stage #branchPanel, > #branchPanel[hidden]) { grid-template-rows: max(595px, 100dvh - 88px) }
-  }
-}
 @media (max-width: 1170px) {
   #outcomes { font-size: 12px }
   #stage:has(.branches) .legend { display: none }
 }
 @media (max-width: 1050px) {
   #stage { flex-direction: column }
-  .viewer:has(#bindingPanel:not([hidden])) #stage:has(.branches) { min-height: 375px }
   #stage .branches {
     width: auto; border: 0; border-top: 1px solid var(--line); padding: 8px 12px 10px;
     display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px;
@@ -645,16 +634,9 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #stage .path code { font-size: 13px }
   #stage .path .outcome svg { display: none }
 }
-@media (min-width: 781px) and (max-width: 1050px) {
-  main.wrap:has(#stage #branchPanel):has(#bindingPanel:not([hidden])) {
-    grid-template-rows: minmax(max(680px, 100dvh - 110px), max-content)
-  }
-}
 @media (max-width: 780px) {
   main .viewer:has(#stage .branches) { height: auto; min-height: 0 }
   #stage:has(.branches) #canvas { min-height: clamp(245px, 100svh - 605px, 465px) }
-  main .viewer:has(#recovery:not([hidden])) { height: auto }
-  .viewer:has(#recovery:not([hidden])) #stage { min-height: 220px }
 }
 @media (max-width: 620px), (min-width: 781px) and (max-width: 1070px) {
   #outcomes { grid-row: 1; grid-column: 2; align-self: end; justify-self: end; font-size: 11px }
@@ -1205,9 +1187,6 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #coverage code { font-size: 13px; padding: 2px 4px }
   #coverage .binding { font-size: 13px }
 }
-@media (max-width: 780px) {
-  .viewer:has(#recovery:not([hidden])) { min-height: 525px }
-}
 @media (max-width: 450px) {
   #recovery { padding: 5px 8px; gap: 3px }
   #coverage { padding: 6px 10px }
@@ -1251,10 +1230,6 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #cohort { padding: 6px 9px; gap: 5px; font-size: 12px }
   #cohort .native { margin-left: 0; width: 100% }
   #cohort button { padding-inline: 6px }
-  .viewer:has(#cohort:not([hidden])) { min-height: 610px }
-}
-@media (max-width: 1080px) and (min-width: 781px) {
-  .viewer:has(#cohort:not([hidden])) { min-height: 545px }
 }
 .path .title { white-space: nowrap }
 .path .title::before { flex: none }
@@ -1281,10 +1256,8 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 @media (max-width: 1130px) {
   #ranges { padding: 6px 11px; gap: 5px }
   #ranges button, #ranges code, #focusErrors { font-size: 12px; padding-inline: 4px }
-  .viewer:has(#ranges:not([hidden])) { min-height: 590px }
 }
 @media (max-width: 780px) {
-  .viewer:has(#ranges:not([hidden])) { min-height: 645px }
   #ranges { max-height: 118px }
   #ranges .observed { width: 100% }
 }
@@ -1293,18 +1266,6 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   .top:has(#focusErrors:not([hidden])) #scale { display: none }
   #focusErrors { margin-right: 1px }
   #ranges strong { display: none }
-}
-
-/* Keep the stack visible when both the inspector and recovery history
-   need vertical space. Let the page grow for wrapped rows on phones. */
-.viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) #stage { min-height: 235px }
-@media (min-width: 781px) {
-  main.wrap:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) {
-    grid-template-rows: minmax(clamp(760px, 100dvh - 282px, 930px), max-content) auto
-  }
-}
-@media (max-width: 780px) {
-  .viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) { height: auto }
 }
 
 #evidence {padding:10px 16px 14px; border-bottom:1px solid var(--line); background:#fbfcfe}

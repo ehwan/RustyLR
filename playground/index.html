@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bindings.css">
   <link rel="stylesheet" href="trace.css">
+  <link rel="stylesheet" href="inspection.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -20,6 +21,7 @@
   <script defer src="navigation.js"></script>
   <script defer src="lookahead.js"></script>
   <script defer src="trace.js"></script>
+  <script defer src="inspection.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -137,15 +139,11 @@
         </div>
       </div>
       <section id="evidence" aria-label="Compare the two reported parses" hidden></section>
-      <div id="groupings" role="group" aria-label="Compare arithmetic groupings" hidden></div>
-      <div id="cohort" role="group" aria-label="Recovery decision and saved stacks" hidden></div>
-      <div id="recovery" hidden>
-        <div id="positions" role="group" aria-label="Recovery attempts"></div>
-        <div id="attemptPicker" class="picker">
-          <select id="attempt" aria-label="Recovery attempt"></select><i data-icon="down"></i>
-        </div>
-        <div id="stages" role="group" aria-label="Jump to a recovery step"></div>
-      </div>
+      <details id="precedence" hidden>
+        <summary><i data-icon="down"></i>Edit precedence <span id="directive"></span></summary>
+        <p>Choosing a directive edits the grammar and reruns this input. Both trees removes the directive.</p>
+        <div id="groupings" role="group" aria-label="Compare arithmetic groupings"></div>
+      </details>
       <div id="stage">
         <div id="canvas">
           <div id="branchMeta" hidden><strong id="currentBranch"></strong><span id="currentState"></span></div>
@@ -157,14 +155,26 @@
           <div class="legend"><span>Nonterminal</span><span>Token</span></div>
           <div id="treeTools">
             <button id="centerTree" title="Center the top of the stack" hidden>Center</button>
-            <button id="stateButton" aria-haspopup="dialog" title="Compare expected tokens, checkpoints and LR state" hidden></button>
+            <button id="stateButton" aria-controls="statePanel" aria-expanded="false" title="Compare expected tokens, checkpoints and LR state" hidden></button>
+            <button id="recoveryToggle" aria-controls="recoveryPanel" aria-expanded="false" hidden>Recovery</button>
             <button id="bindingToggle" aria-expanded="false" aria-controls="bindingPanel" title="Inspect the source and input for a reduction" hidden><i data-icon="bindings"></i>Bindings<i data-icon="down"></i></button>
           </div>
           <div id="inspect" hidden></div>
         </div>
       </div>
-      <div id="coverage" hidden></div>
-      <div id="ranges" role="group" aria-label="Error ranges on this path" hidden></div>
+      <div id="parsePolicy" hidden></div>
+      <section id="recoveryPanel" aria-label="Recovery" tabindex="0" hidden>
+        <div id="cohort" role="group" aria-label="Recovery decision and saved stacks" hidden></div>
+        <div id="recovery" hidden>
+          <div id="positions" role="group" aria-label="Recovery attempts"></div>
+          <div id="attemptPicker" class="picker">
+            <select id="attempt" aria-label="Recovery attempt"></select><i data-icon="down"></i>
+          </div>
+          <div id="stages" role="group" aria-label="Jump to a recovery step"></div>
+        </div>
+        <div id="coverage" hidden></div>
+        <div id="ranges" role="group" aria-label="Error ranges on this path" hidden></div>
+      </section>
       <section id="bindingPanel" aria-label="Bindings" hidden>
         <div class="bindHeading">
           <strong id="bindTitle"></strong>
@@ -173,6 +183,7 @@
           <button id="bindPositions" aria-pressed="false">All positions</button>
           <span id="bindUnit"></span>
         </div>
+        <p class="bindMode">Nonterminals show bindings. Tokens and the step button jump to their creation.</p>
         <div id="bindGrid">
           <div id="bindRows" role="group" aria-label="Patterns and whole reduction"></div>
           <div id="bindList" role="group" aria-label="List items" hidden></div>
@@ -372,23 +383,32 @@
   </dialog>
 
   <dialog id="statePanel" aria-labelledby="stateTitle">
-    <form method="dialog"><button aria-label="Close state"><i data-icon="close"></i></button></form>
-    <button class="shareView dialogShare" aria-haspopup="dialog">Share view</button>
+    <div class="contextTools">
+      <button id="contextSize">Expand</button>
+      <button class="shareView" aria-haspopup="dialog">Share view</button>
+      <form method="dialog"><button aria-label="Close context" title="Close context"><i data-icon="close"></i></button></form>
+    </div>
     <h2 id="stateTitle">LR state</h2>
     <p id="stateStep"></p>
-    <p class="hint">Stack <code id="stackSymbols"></code></p>
     <div class="expectations">
       <div><strong>Next on this stack</strong><code id="expected"></code></div>
       <div><strong id="prefixLabel">All paths</strong><code id="prefixExpected"></code></div>
     </div>
-    <p class="hint">Compare the current step with every path just after reading this prefix, including paths already explored.</p>
-    <div id="arrivals" class="visits" aria-label="Jump to a prefix step"></div>
-    <div id="pending" class="visits" aria-label="Restore a saved checkpoint"></div>
+    <p class="hint">Stack <code id="stackSymbols"></code></p>
+    <details id="contextPaths" open>
+      <summary><i data-icon="down"></i><span id="pathCount"></span></summary>
+      <p class="hint">Visits just after this prefix, including paths already explored.</p>
+      <div id="arrivals" class="visits" aria-label="Jump to a prefix step"></div>
+      <div id="pending" class="visits" aria-label="Restore a saved checkpoint"></div>
+    </details>
     <div class="row">
       <label><input type="checkbox" id="breakpoint">Pause here during playback</label>
       <button id="nextVisit">Next visit<i data-icon="next"></i></button>
     </div>
-    <pre tabindex="0" id="stateDetails" aria-live="polite"></pre>
+    <details id="contextItems" open>
+      <summary><i data-icon="down"></i>LR items and transitions</summary>
+      <pre tabindex="0" id="stateDetails"></pre>
+    </details>
   </dialog>
 
   <dialog id="guide" aria-labelledby="guideTitle">
@@ -402,7 +422,7 @@
     <p>The badge above the tree summarizes the entire syntax search. In <strong>Diagnostics → Multiple</strong>, choose each branch under <strong>After 2pbc</strong> to compare what it expects at <code>y</code>. Choose <strong>Next event</strong> to jump to the next split, backtrack, recovery, breakpoint or result.</p>
     <p>In <strong>Ambiguous arithmetic</strong>, each branch opens its final tree. Reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
     <p>Tab into the tree and use the arrow keys to visit parents, children and siblings. Press Home to return to the top of the stack. In large trees, use the − and + buttons on a node or press C to collapse or expand its subtree. <strong>Center</strong> returns to the current node. <strong>Fit</strong> shows the whole diagram.</p>
-    <p>Choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
+    <p>Open <strong>Edit precedence</strong> and choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
     <p><strong>Next step</strong>, <strong>Play</strong> and <strong>Feed</strong> continue from the displayed step. Feed stops at a shift, an absorbed token, a breakpoint, a backtrack or a branch result. Select the step counter to replay from the start, jump to a step or filter events. At the end of the trace, Play changes to Replay.</p>
     <p>With three or more ordinary branches, choose <strong>Compare</strong> to find the first different choice on two paths. Pin the pair to inspect the same token or compare final groupings. Choose <strong>Change pair</strong> to restore the full list.</p>
     <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
@@ -420,7 +440,7 @@
     <p>Dashed red nodes show discarded history outside the live tree. Violet marks a synthetic <code>error</code>. Its half-open range counts input tokens from zero. Select the range to jump to its latest change. Feed and token clicks include absorbed tokens.</p>
     <p>Recovery requires a real token and a syntax failure on every path reaching it. A surviving shift rules it out. The walker saves stacks that fail on the current token. It explores each recovery candidate in depth-first order, including choices on the synthetic symbol. Grammars with merge actions can remain unresolved. EOF can finish a parse but cannot start recovery. Returning <code>Err</code> from a Rust action rejects that branch and does not trigger recovery.</p>
     <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
-    <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. Select a step to visit another stack or a checkpoint to see it restored. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
+    <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. The panel follows playback. Select a step to visit another stack or a checkpoint to see it restored. Use <strong>Expand</strong> for a larger view. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
     <p>In Context, turn on <strong>Pause here during playback</strong> to stop on the next visit to this state. Select the step counter to manage breakpoints. They survive input changes and reset when you change the grammar or table.</p>
     <h3 id="syntax">Grammar and input</h3>
     <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using the selected table with precedence applied. Select the <code>none</code> table to follow panic recovery across syntax paths. Rust actions, token matchers and merges never run. Optimize and ordinary terminal replay skip recovery.</p>

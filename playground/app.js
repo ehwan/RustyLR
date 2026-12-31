@@ -384,7 +384,7 @@ function drawTree(before, follow = false) {
       btn.style.top = y + "px";
       btn.style.width = width + "px";
       btn.setAttribute("aria-label", (ghost ? "Discarded " : "") +
-        (node.binding ? "Synthetic " : node.children ? "Nonterminal " : "Token ") + label
+        (node.binding ? "Synthetic " : node.children ? "Nonterminal " : "Token ") + btn.textContent
         + ", positions [" + node.from + ", " + node.to + "), " + (!ghost && Inspector.canSelect(node) ? "inspect at step " : "jump to step ") + (node.step + 1));
       function preview(selected) {
         inspect(selected ? node : null, ghost);
@@ -990,7 +990,8 @@ function miniature(root) {
 function showGroupings(options) {
   if (!options.length) return;
   const group = $("groupings");
-  group.hidden = false;
+  $("precedence").hidden = false;
+  $("directive").textContent = options.find(option => option.trace === trace)?.declaration || "No directive";
   const split = options[0].trace.steps.find(step => step.type === "fork");
   for (const option of options) {
     const selected = option.trace === trace;
@@ -1042,7 +1043,8 @@ function makePaths() {
   // separate from comparisons of ordinary DFS paths.
   const side = trace.branches.length > 1 && !trace.multi && !trace.attempts.length && trace.blocked < 0;
   const panel = $("branchPanel");
-  if (side && panel.parentElement !== $("stage")) $("stage").append(panel);
+  if (side) $("stage").append(panel);
+  else if (trace.branches.length > 1) $("recoveryPanel").append(panel);
   $("paths").replaceChildren();
   $("pathTitle").removeAttribute("title");
   const pair = trace.pair;
@@ -1050,7 +1052,7 @@ function makePaths() {
   $("comparePaths").hidden = !side || trace.branches.length < 3;
   $("comparePaths").textContent = pair ? "Change pair" : "Compare";
   panel.classList.toggle("many", side && !pair && trace.branches.length > 2);
-  panel.hidden = trace.branches.length === 1 && !trace.attempts.length && !trace.decisions.length;
+  panel.hidden = trace.branches.length === 1;
   $("branchMeta").hidden = !side;
   const outcome = Playground.outcome(trace);
   statusLabel(outcome.label, outcome.kind);
@@ -1153,6 +1155,7 @@ function showBranch(n) {
     }
   }
   $("jump").replaceChildren();
+  if ($("branchPanel").hidden) return;
   function jump(label, target, symbol) {
     const btn = element("button", "");
     btn.append(icon(symbol), label);
@@ -1733,75 +1736,13 @@ function markTimeline() {
     $("marks").append(tick);
   }
 }
-function showContext(step) {
-  const prefix = trace.contexts[step.pos];
-  const labels = tokens => tokens.map(expectedLabel).join(", ") || "None";
-  $("stackSymbols").textContent = step.stack.map(node => visible(node.stackLabel ?? node.label) + "@" + node.state).join(" ") || "Empty";
-  $("expected").textContent = labels(step.expected);
-  $("prefixLabel").textContent = (trace.blocked >= 0 ? "Traced paths after " : "All paths after ") + step.pos + (step.pos === 1 ? " token" : " tokens");
-  $("prefixExpected").textContent = labels(prefix.expected);
-  function visit(at, label, detail) {
-    const button = element("button", "");
-    button.append(element("span", "", label), element("code", "", detail));
-    button.onclick = () => {
-      statePanel.close();
-      jumpTo(at);
-    };
-    if (at === index) button.setAttribute("aria-current", "step");
-    return button;
-  }
-  $("arrivals").replaceChildren(...prefix.steps.map(at => {
-    const row = trace.steps[at];
-    return visit(at, "Branch " + (row.branch + 1) + " · Step " + (at + 1) + " · State " + row.state, labels(row.expected));
-  }));
-  $("pending").replaceChildren(...step.restores.map(at => {
-    const { fork, choice, pos, branch, type, rank, source } = trace.steps[at];
-    if (type === "candidate") return visit(at, "Candidate " + (rank + 1) + " · Saved at step " + (source + 1),
-      "Token " + pos + " · " + token(pos));
-    return visit(at, "Branch " + (branch + 1) + " · Restore step " + (fork + 1) + " · Choice " + (choice + 1),
-      "Token " + pos + " · " + token(pos));
-  }));
-}
 function showStateButton(state) {
   const button = $("stateButton");
   button.hidden = false;
   button.replaceChildren("Context", element("span", "", "· State " + state));
   button.classList.toggle("pause", breakpoints.has(state));
-  button.setAttribute("aria-label", "Context and state " + state + (breakpoints.has(state) ? ", breakpoint set" : ""));
+  button.setAttribute("aria-label", "Context · State " + state + (breakpoints.has(state) ? ", breakpoint set" : ""));
 }
-$("stateButton").onclick = async () => {
-  stop();
-  const here = trace.steps[index];
-  const { state, checkpoints } = here;
-  const next = trace.steps.findIndex((step, i) => i > index && step.state === state);
-  $("stateTitle").textContent = "Context · State " + state + (trace.level ? " · " + trace.level : "");
-  $("stateStep").textContent = "Branch " + ((tokenRoute?.branch ?? here.branch) + 1) + " · Step " + (index + 1) + " · Lookahead " + token() + " · "
-    + checkpoints + (checkpoints === 1 ? " checkpoint" : " checkpoints");
-  showContext(here);
-  $("breakpoint").checked = breakpoints.has(state);
-  $("breakpoint").onchange = event => {
-    if (event.target.checked) breakpoints.add(state);
-    else breakpoints.delete(state);
-    markTimeline();
-    showStateButton(state);
-  };
-  $("nextVisit").disabled = next < 0;
-  $("nextVisit").onclick = () => {
-    statePanel.close();
-    jumpTo(next);
-  };
-  $("stateDetails").textContent = "Loading LR items…";
-  statePanel.showModal();
-  statePanel.scrollTop = 0;
-  let details;
-  try {
-    details = await engine().state(grammar.value, state, trace.level);
-  } catch (error) {
-    details = error.message;
-  }
-  if (statePanel.open && trace?.steps[index] === here) $("stateDetails").textContent = details;
-};
-
 // Keep the buttons mounted so a click, keyboard focus or tap survives
 // the intervening reductions and the user can change destinations mid-play.
 function makeTokens() {
@@ -1809,7 +1750,7 @@ function makeTokens() {
   [...trace.chars, "EOF"].forEach((char, i) => {
     const chip = element("button", "", visible(char));
     if (trace.attempts.length) chip.dataset.position = i;
-    const label = i === trace.chars.length ? "Play to branch result" : "Play to " + token(i) + " at position " + i;
+    const label = i === trace.chars.length ? "EOF · Play to branch result" : "Play to " + token(i) + " at position " + i;
     chip.title = label;
     chip.tabIndex = i === 0 ? 0 : -1;
     chip.setAttribute("aria-label", label);
@@ -1872,6 +1813,7 @@ function render(forward = false, undo) {
   tokens.scrollLeft = tokens.children[step.pos].offsetLeft - tokens.firstChild.offsetLeft - tokens.clientWidth / 2;
   showBranch(n);
   Inspector.follow(step, n);
+  Inspection.follow(step);
   highlightCase();
   drawTree(before, true);
 }
@@ -1987,6 +1929,7 @@ function showProblem(message) {
 function clearTrace(label, message) {
   clearCase();
   stop();
+  Inspection.reset();
   Inspector.reset();
   trace = tokenRoute = null;
   collapsed.clear();
@@ -2000,7 +1943,7 @@ function clearTrace(label, message) {
   $("focusErrors").hidden = $("ranges").hidden = $("cohort").hidden = $("recovery").hidden = $("coverage").hidden = true;
   $("pathTitle").textContent = "Branches";
   resolution = null;
-  $("groupings").hidden = true;
+  $("precedence").hidden = true;
   $("groupings").replaceChildren();
   zoom = null;
   statusLabel(label);
@@ -2094,6 +2037,7 @@ async function run(initialStart, recovery = active?.recovery !== false) {
   Recovery.setup();
   showGroupings(options);
   makePaths();
+  Inspection.load();
   makeTokens();
   seek((trace.branches.find(b => b.accepted) ?? trace.branches.find(b => trace.steps[b.end].type === "reject") ?? trace.branches[0]).end);
   const c = active?.caseData;
@@ -2121,7 +2065,8 @@ async function loadExample(reset = false) {
   }
   active = entries[examplePicker.selectedIndex];
   if (!active) return;
-  if (BindingExamples.includes(active)) $("bindingToggle").setAttribute("aria-expanded", "true");
+  $("bindingToggle").setAttribute("aria-expanded", BindingExamples.includes(active));
+  $("precedence").open = false;
   if (reset) {
     delete active.draft;
     delete active.diagramRule;
@@ -2199,7 +2144,7 @@ grammar.onscroll = scrollEditor;
 $("run").onclick = () => run();
 if (/Mac/.test(navigator.platform)) document.querySelector("kbd").textContent = "⌘ ↵";
 document.addEventListener("keydown", event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || document.querySelector("dialog[open]")) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || document.querySelector("dialog:modal")) return;
   const key = event.key.toLowerCase();
   if (!["enter", "s", "o"].includes(key)) return;
   event.preventDefault();
@@ -2248,6 +2193,7 @@ $("help").onclick = $("subset").onclick = event => {
   guide.scrollTop = event.currentTarget === $("subset") ? $("syntax").offsetTop : 0;
 };
 Inspector.setup();
+Inspection.setup();
 TraceNavigator.setup();
 clearTrace("Opening", "Loading examples…");
 Navigation.start().catch(error => clearTrace("Error", error.message));

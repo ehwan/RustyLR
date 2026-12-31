@@ -1,18 +1,9 @@
 // Optional browser coverage. Run node playground/check-trace.cjs.
 const assert = require("node:assert/strict");
-const { join } = require("node:path");
-const { pathToFileURL } = require("node:url");
-const { chromium } = require("playwright");
+const check = require("./browser-check.cjs");
 
-async function check(browser) {
-  const errors = [];
-  const p = await browser.newPage({offline:true, reducedMotion:"reduce", locale:"en-US",
-    viewport:{width:1366, height:768}});
-  p.on("pageerror", error => errors.push(error.message));
-  p.on("request", req => { if (/^https?:/.test(req.url())) errors.push(req.url()); });
-  p.setDefaultTimeout(5000);
-  await p.goto(pathToFileURL(join(__dirname, "index.html")).href);
-  const ready = () => p.waitForSelector("#bindingToggle");
+check(async open => {
+  const {p, ready} = await open();
   const click = name => p.locator("#" + name).click();
   const step = async expected => assert.equal(await p.textContent("#step"), "Step " + expected);
   const run = async text => {
@@ -20,7 +11,6 @@ async function check(browser) {
     await click("run");
     await ready();
   };
-  await ready();
   const rows = p.locator("#eventRows button"), paths = p.locator("#paths .path");
   await step("13 / 20");
   await click("feed");
@@ -127,11 +117,5 @@ async function check(browser) {
   assert.ok(await rows.count() > 1);
   await rows.first().click();
   assert.equal(await p.isVisible("#events"), false);
-  assert.deepEqual(errors, []);
   console.log("Passed trace navigation, breakpoints, branch pairs, recovery and playback width checks.");
-}
-
-(async () => {
-  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH});
-  try { await check(browser); } finally { await browser.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+});

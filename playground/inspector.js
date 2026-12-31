@@ -146,7 +146,9 @@ const Inspector = (() => {
     const title = row.label + " · " + row.span + " · " + (row.raw || "Empty match") +
       (count === undefined ? "" : " · " + count + (count === 1 ? " item" : " items"));
     btn.title = title;
-    btn.setAttribute("aria-label", title + (row.level ? " · list item" : "") + " · Toggle pin");
+    // Use the visible label, range and value as the accessible name.
+    btn.setAttribute("aria-description", (row.level ? "List item. " : "") +
+      (count == null ? "" : count + (count === 1 ? " item. " : " items. ")) + "Toggle pin");
     const show = () => {
       if (!pinned) {
         preview = row;
@@ -223,7 +225,7 @@ const Inspector = (() => {
         : kind === "Bypass" ? "Jump to the transition that bypasses this forced reduction"
         : kind === "Fold" ? "Jump to the shift that builds this list" : "Jump to this reduction";
       step.append(icon("next"));
-      step.setAttribute("aria-label", step.title + " at step " + (node.step + 1));
+      step.setAttribute("aria-label", step.textContent + " · " + step.title);
       step.onclick = () => {
         // A node in a shared prefix can have been created on an earlier
         // traversal segment. Preserve the selected path for token seeking.
@@ -266,6 +268,17 @@ const Inspector = (() => {
     $("bindingPanel").hidden = !open();
     positions = false;
   }
+  function setOpen(value) {
+    if (open() === value) return;
+    $("bindingToggle").setAttribute("aria-expanded", value);
+    $("bindingPanel").hidden = !value;
+    if (value) follow(trace.steps[index], tokenRoute?.branch ?? trace.steps[index].branch);
+    else {
+      selected = pinned = preview = null;
+      paint(null);
+    }
+    drawTree(undefined, true);
+  }
   function setup() {
     input.onscroll = syncInput;
     $("bindSource").onclick = () => {
@@ -273,18 +286,6 @@ const Inspector = (() => {
       grammar.scrollIntoView({block: "center"});
       grammar.focus({preventScroll: true});
       paint(pinned, true);
-    };
-    $("bindingToggle").onclick = () => {
-      stop();
-      $("bindingToggle").setAttribute("aria-expanded", !open());
-      $("bindingPanel").hidden = !open();
-      if (open()) follow(trace.steps[index], tokenRoute?.branch ?? trace.steps[index].branch);
-      else {
-        selected = pinned = preview = null;
-        paint(null);
-      }
-      zoom = null;
-      drawTree();
     };
     $("bindPositions").onclick = () => { positions = !positions; select(selected); };
     document.addEventListener("keydown", event => {
@@ -296,5 +297,5 @@ const Inspector = (() => {
     });
     $("bindingPanel").addEventListener("focusin", () => { if (timer) stop(); });
   }
-  return { setup, load, follow, reset, select, open, canSelect, children, label, paintTree };
+  return { setup, load, follow, reset, select, open, setOpen, canSelect, children, label, paintTree };
 })();
