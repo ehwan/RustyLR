@@ -1,0 +1,47 @@
+# Parser table certificates
+
+Each complete emission records one `encoding` entry. The [Lean checker](RustyLR/Encoding.lean)
+takes the optimized logical states and productions as its reference. It assigns
+terminal discriminants, combines shifts and reductions in key order, and checks
+the physical representations selected for this grammar.
+
+| Representation | Properties checked |
+| --- | --- |
+| Common metadata | Production names and lengths, dimensions, compressed chain targets, terminals and push bits |
+| DFS rows | Fixed stride, trimmed dense or sparse spans, occupied slots and holes, sorted keys, optional rank bytes including misses, fold references, reduction order and shift preference |
+| Deterministic interpreter | Every nonzero action and goto word, packed folds and field bounds. An omitted word represents zero. Conflicts must route back to DFS. |
+| Default reductions | A single forced rule and the exact terminal mask, including exclusions |
+| Batch continuations | Column offsets and source indices. Every reachable displaced slot must preserve its goto destination and push bit, including shared XOR slots. |
+
+The certificate
+records DFS cells before rendering them as Rust. Deterministic words come
+from the same [const functions](../rusty_lr_core/src/parser/table.rs) used by
+the generated parser. Separate DFS rows preserve goto membership. In that mode
+the direct interpreter reads a goto required by a reduction and decodes zero as
+state zero without a push. When the interpreter shares storage with DFS, zero
+must mean a miss, so the checker rejects a non-pushing goto to state zero.
+
+Lean proves the field extraction identities for targets, shifts, reductions and
+folds under their width bounds. It also proves that two logical conflicts
+accepted for one DFS cell agree on shift preference. The remaining checks run
+as executable Lean code.
+Their scope ends before quoting Rust, padding fixed-capacity rule lists, compiling
+the generated code and executing runtime lookups. They assume faithful snapshots
+and valid optimized input states. A successful check alone cannot establish that
+the optimization preserved the original grammar or that the generated parser
+implements the lookup semantics. Generated source and runtime tests still cover
+those boundaries.
+
+## Mutation tests
+
+After building the checker, run the [mutation tests](EncodingTests.lean) from
+this directory on one or more emitted certificates.
+
+```sh
+lake env lean --run EncodingTests.lean /tmp/parser.json /tmp/sparse.json
+```
+
+Each file must contain exactly one valid encoding. The tests then change one
+field at a time in memory, including conflict order, masks, keys and presence
+flags, and require rejection. Optional layouts contribute mutations only when
+present. Include sparse and conflicting grammars to exercise those paths.

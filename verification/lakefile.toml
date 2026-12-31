@@ -1,0 +1,10 @@
+name = "rustylrVerification"
+version = "0.1.0"
+defaultTargets = ["rustylr-check"]
+
+[[lean_lib]]
+name = "RustyLR"
+
+[[lean_exe]]
+name = "rustylr-check"
+root = "Main"
