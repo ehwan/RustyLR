@@ -36,11 +36,13 @@ mod inlay_hint;
 mod position;
 mod references;
 mod rename;
+mod rust_analyzer;
 mod semantic_tokens;
 mod worker;
 
 use documents::Documents;
 use position::Source;
+use rust_analyzer::Query;
 use worker::Worker;
 type ServerError = Box<dyn Error + Send + Sync>;
 
@@ -116,6 +118,10 @@ fn serve_with_documents(connection: &Connection, documents: Documents) -> Result
                 ..Default::default()
             },
         ))),
+        signature_help_provider: Some(lsp_types::SignatureHelpOptions {
+            trigger_characters: Some(vec!["(".into(), ",".into()]),
+            ..Default::default()
+        }),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(completion_trigger_characters()),
             ..Default::default()
@@ -165,13 +171,18 @@ fn serve_with_documents(connection: &Connection, documents: Documents) -> Result
         .pointer("/capabilities/textDocument/documentSymbol/hierarchicalDocumentSymbolSupport")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let mut worker = Worker::spawn(conflict_links)?;
+    match rust_analyzer::Bridge::start(&init) {
+        Ok(bridge) => worker.rust = bridge,
+        Err(e) => eprintln!("RustyLR: embedded Rust disabled. Could not start the worker: {e}"),
+    }
     drop(init);
 
     eprintln!("RustyLR LSP server initialized successfully.");
 
     event_loop(
         connection,
-        Worker::spawn(conflict_links)?,
+        worker,
         documents,
         versioned_edits,
         hierarchical_symbols,
@@ -229,6 +240,14 @@ fn event_loop(
                             }
                         }
                     }
+                    if worker.rust.query(
+                        documents.get(&uri),
+                        Query::Definition,
+                        position,
+                        &response,
+                    ) {
+                        continue;
+                    }
                     connection.sender.send(Message::Response(response))?;
                 } else if req.method == lsp_types::request::References::METHOD {
                     let (id, params) = match cast_request::<lsp_types::request::References>(req) {
@@ -259,6 +278,31 @@ fn event_loop(
                                 eprintln!("RustyLR references panicked: {message}");
                             }
                         }
+                    }
+                    if worker.rust.query(
+                        documents.get(&uri),
+                        Query::References(params.context.include_declaration),
+                        position,
+                        &response,
+                    ) {
+                        continue;
+                    }
+                    connection.sender.send(Message::Response(response))?;
+                } else if req.method == lsp_types::request::SignatureHelpRequest::METHOD {
+                    let (id, params) =
+                        match cast_request::<lsp_types::request::SignatureHelpRequest>(req) {
+                            Ok(res) => res,
+                            Err(_) => continue,
+                        };
+                    let params = params.text_document_position_params;
+                    let response = Response::new_ok(id, serde_json::Value::Null);
+                    if worker.rust.query(
+                        documents.get(&params.text_document.uri),
+                        Query::Signature,
+                        params.position,
+                        &response,
+                    ) {
+                        continue;
                     }
                     connection.sender.send(Message::Response(response))?;
                 } else if matches!(
@@ -295,6 +339,14 @@ fn event_loop(
                     } else {
                         Response::new_ok(id, lsp_types::CompletionResponse::Array(Vec::new()))
                     };
+                    if worker.rust.query(
+                        documents.get(&uri),
+                        Query::Completion,
+                        position,
+                        &response,
+                    ) {
+                        continue;
+                    }
                     connection.sender.send(Message::Response(response))?;
                 } else if req.method == HoverRequest::METHOD {
                     let (id, params) = match cast_request::<HoverRequest>(req) {
@@ -318,6 +370,12 @@ fn event_loop(
                     } else {
                         Response::new_ok(id, Option::<Hover>::None)
                     };
+                    if worker
+                        .rust
+                        .query(documents.get(&uri), Query::Hover, position, &response)
+                    {
+                        continue;
+                    }
                     connection.sender.send(Message::Response(response))?;
                 } else if req.method == InlayHintRequest::METHOD {
                     let (id, params) = match cast_request::<InlayHintRequest>(req) {
@@ -473,6 +531,7 @@ fn event_loop(
                             continue;
                         }
                     };
+                    worker.rust.close(&params.text_document.uri);
                     publish_diagnostics(connection, documents.close(params.text_document.uri))?;
                 } else if not.method == lsp_types::notification::DidChangeConfiguration::METHOD {
                     let params = match cast_notification::<
@@ -517,7 +576,7 @@ fn event_loop(
 }
 
 pub(super) fn completion_trigger_characters() -> Vec<String> {
-    "%@$_( abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    "%@$_(.: abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
         .chars()
         .map(|ch| ch.to_string())
         .collect()

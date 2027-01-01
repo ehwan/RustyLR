@@ -143,6 +143,25 @@ impl Documents {
         NextAnalysis::Start(doc.source.clone())
     }
 
+    pub fn running_uri(&self) -> Option<Uri> {
+        self.running.as_ref().map(|(uri, _)| uri.clone())
+    }
+
+    // The grammar check publishes first. Appending preserves the indices used
+    // to authenticate grammar quick fixes for this revision.
+    pub fn add_rust_diagnostics(
+        &mut self,
+        uri: Uri,
+        diagnostics: Vec<Diagnostic>,
+    ) -> Option<Notification> {
+        let doc = self.open.get_mut(&uri)?;
+        doc.published.extend(diagnostics);
+        Some(Notification::new(
+            PublishDiagnostics::METHOD.into(),
+            PublishDiagnosticsParams::new(uri, doc.published.clone(), Some(doc.version)),
+        ))
+    }
+
     pub fn finish(&mut self, result: Option<Vec<Diagnostic>>) -> Option<Notification> {
         let (uri, revision) = self.running.take()?;
         let mut diagnostics = result?;
