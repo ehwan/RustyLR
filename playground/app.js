@@ -1623,6 +1623,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
   $("modePaths").replaceChildren();
   $("replay").hidden = true;
   $("compareInput").setAttribute("aria-pressed", replay);
+  analysis.querySelector(".shareView").hidden = replay || certificate;
   $("compareTables").setAttribute("aria-pressed", !replay && !certificate);
   $("compareCertificate").setAttribute("aria-pressed", certificate);
   $("certificatePanel").hidden = !certificate;
@@ -1654,7 +1655,11 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
     const result = replay ? await engine().replay(grammar.value, input.value, level, startRule.value || undefined, $("replayMode").value)
       : compare ? await engine().optimization(grammar.value, level) : await engine().analyze(grammar.value, table, true);
     if (request !== analysisRequest || !analysis.open) return;
-    if (replay) return renderReplay(result);
+    if (replay) {
+      renderReplay(result);
+      analysis.querySelector(".shareView").hidden = false;
+      return;
+    }
     if (compare) return renderComparison(result);
     const { algorithm, states, diagnostics } = result;
     const count = diagnostics.length;
@@ -2118,7 +2123,7 @@ async function loadExample(reset = false) {
 
 function saveGrammar() {
   const text = Playground.downloadText(active?.grammar ?? "", grammar.value);
-  downloadGrammar(text, active?.file || active?.path?.split("/").at(-1) || "grammar.rustylr");
+  downloadGrammar(text, PlaygroundCommands.filename(active));
 }
 function downloadGrammar(text, filename) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -2132,6 +2137,8 @@ function downloadGrammar(text, filename) {
 $("source").open = !matchMedia("(max-width: 780px)").matches;
 async function addSamples() {
   const samples = await engine().samples();
+  // Only samples shipped with the native engine support --sample.
+  for (const sample of samples) sample.nativeSample = true;
   const afterGuided = samples.findIndex(entry => entry.group !== "Guided");
   recoveryCases.push(...recoveryExamples(samples.find(sample => sample.id === "json").grammar));
   samples.splice(afterGuided < 0 ? samples.length : afterGuided, 0, ...BindingExamples, ...recoveryCases);

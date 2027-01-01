@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="states.css">
   <link rel="stylesheet" href="replay-diff.css">
   <link rel="stylesheet" href="diagrams.css">
+  <link rel="stylesheet" href="share.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -24,6 +25,8 @@
   <script defer src="recovery-examples.js"></script>
   <script defer src="recovery.js"></script>
   <script defer src="links.js"></script>
+  <script defer src="commands.js"></script>
+  <script defer src="share.js"></script>
   <script defer src="navigation.js"></script>
   <script defer src="lookahead.js"></script>
   <script defer src="trace.js"></script>
@@ -76,15 +79,38 @@
     <span id="linkText"></span><button id="pickLinked">Choose file</button><button id="dismissLink">Dismiss</button>
   </div>
   <dialog id="share" aria-labelledby="shareTitle">
-    <form method="dialog"><button aria-label="Close">×</button></form>
+    <form method="dialog"><button aria-label="Close sharing"><i data-icon="close"></i></button></form>
     <h2 id="shareTitle">Save this view</h2>
-    <p>Drop the replay file into the Playground to reopen this position. It includes the grammar and any test input.</p>
-    <button id="saveReplay">Save replay .rustylr</button>
-    <h3>Link to this view</h3>
-    <p id="linkScope"></p>
-    <label><input id="includeSource" type="checkbox"> Include the full grammar in the URL</label>
-    <textarea id="viewUrl" rows="3" readonly aria-label="Playground URL"></textarea>
-    <button id="copyLink">Copy link</button> <span id="copyStatus" role="status"></span>
+    <p id="shareSummary"></p>
+    <div class="saveReplay">
+      <button id="saveReplay"><i data-icon="save"></i>Save replay .rustylr</button>
+      <span id="replayScope"></span>
+    </div>
+    <div id="shareModes" role="group" aria-label="Copy as">
+      <button id="linkMode" aria-controls="linkOptions" aria-pressed="true">Link</button>
+      <button id="commandMode" aria-controls="commandOptions" aria-pressed="false">CLI command</button>
+    </div>
+    <section id="linkOptions" aria-label="Link to this view">
+      <p id="linkScope"></p>
+      <label><input id="includeSource" type="checkbox"> Include the full grammar in the URL</label>
+      <textarea id="viewUrl" rows="3" readonly aria-label="Playground URL"></textarea>
+      <button id="copyLink">Copy link</button>
+    </section>
+    <section id="commandOptions" aria-label="CLI command" hidden>
+      <div class="commandHeading">
+        <strong>Bash</strong>
+        <label id="asJson" hidden><input id="commandJson" type="checkbox"> Full JSON</label>
+      </div>
+      <p id="commandScope" role="status"></p>
+      <textarea id="viewCommand" rows="4" readonly spellcheck="false" aria-label="Bash command"></textarea>
+      <button id="copyCommand">Copy command</button>
+    </section>
+    <p id="sharePrivacy"></p>
+    <div id="grammarCopy" hidden>
+      <button id="downloadSource"><i data-icon="save"></i>Save grammar</button>
+      <span id="grammarScope"></span>
+    </div>
+    <div id="copyStatus" role="status"></div>
   </dialog>
   <noscript>Enable JavaScript to run the playground. All parsing happens in this tab.</noscript>
 
@@ -543,6 +569,7 @@
       <summary>Files, sharing and shortcuts<i data-icon="down"></i></summary>
       <p>Choose <strong>Open .rustylr</strong> (under <strong>Files</strong> on phones) or drop a file into the editor. Switch between files and examples with the selector. Edits stay in this tab until you reload or close it. <strong>Save copy</strong> downloads the current grammar. The original file stays unchanged.</p>
       <p>The dot beside Reset marks a changed draft. <strong>Undo reset</strong> restores the last draft until the next edit. <strong>Share</strong> lets you inspect exactly what a link includes and save a replay with input and position.</p>
+      <p>Choose <strong>Share → CLI command</strong> to copy a command for Bash. Use <strong>Save grammar</strong> if the command needs a file. The CLI skips recovery and Rust actions. When the trees match, an optimized step opens in the corresponding replay frame.</p>
       <p>Use <kbd>Ctrl + Enter</kbd> to run, <kbd>Ctrl + G</kbd> in the grammar to jump, <kbd>Ctrl + O</kbd> to open a file and <kbd>Ctrl + S</kbd> to save a grammar copy. On macOS use Command instead of Ctrl.</p>
     </details>
   </dialog>

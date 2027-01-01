@@ -63,7 +63,7 @@ function showCase(c) {
 
 const Navigation = (() => {
   const links = PlaygroundLinks;
-  let cached, pending, generation = 0;
+  let cached, pending;
 
   function notice(message = "", choose = false) {
     $("linkText").textContent = message;
@@ -91,8 +91,8 @@ const Navigation = (() => {
       return {op:compare ? "optimization" : "analyze", level};
     }
     if (!trace) return input.value ? {op:"parse", input:input.value, start:startRule.value || undefined,
-      recovery:active?.recovery} : {op:"grammar"};
-    const target = {op:"parse", input:input.value, start:trace.start, ...links.position(trace, index),
+      level:treeLevel.value, recovery:active?.recovery} : {op:"grammar"};
+    const target = {op:"parse", input:input.value, start:trace.start, ...links.position(trace, index, tokenRoute?.branch),
       level:treeLevel.value, context:statePanel.open, recovery:trace.recovery};
     if (!$("evidence").hidden) {
       const {start, input, ...conflict} = active.caseData;
@@ -120,7 +120,18 @@ const Navigation = (() => {
       case "parse":
         if (!ready || !trace) return;
         if (target.step || target.result) {
-          try { seek(links.resolve(trace, target)); }
+          try {
+            const at = links.resolve(trace, target);
+            const following = target.follow && target.follow.branch - 1;
+            if (following != null && !Playground.tokenRoute(trace, following).indices.includes(at))
+              throw Error("The selected step is outside the recorded branch.");
+            if (target.pair) {
+              if ($("comparePaths").hidden) throw Error("This trace cannot compare the recorded branches.");
+              trace.pair = target.pair.map(b => b.branch - 1);
+              makePaths();
+            }
+            seek(at, false, following);
+          }
           catch (error) { clearTrace("Unavailable", error.message); throw error; }
         }
         if (target.context) $("stateButton").click();
@@ -202,6 +213,7 @@ const Navigation = (() => {
   }
 
   async function navigate() {
+    if ($("share").open) $("share").close();
     const fragment = location.hash.slice(1);
     const rev = document.body.dataset.revision;
     pending = null;
@@ -240,44 +252,13 @@ const Navigation = (() => {
     try { target = current(); }
     catch (error) { $("analysisSummary").textContent = error.message; return; }
     const source = grammar.value;
-    const file = active?.file?.endsWith(".rustylr") ? active.file : "grammar.rustylr";
     const original = text => text?.replace(/\r\n?/g, "\n") === source;
     const sample = original(active?.grammar) && (active?.sampleId || active?.id);
-    const local = cached && original(cached.grammar);
-    const status = $("copyStatus"), field = $("viewUrl"), include = $("includeSource");
-    include.checked = false;
-    async function refresh() {
-      const ticket = ++generation;
-      status.textContent = field.value = "";
-      $("copyLink").disabled = true;
-      const embedded = include.checked;
-      $("linkScope").textContent = (embedded ? "The URL contains all source text." :
-        sample ? "This link uses the bundled example." :
-        local ? "This link needs the same local cache and revision." :
-        "This link will ask for the matching " + file + ".") +
-        " Links include any input and may appear in browser history.";
-      try {
-        const origin = embedded ? {source} : sample ? {sample} : local ?
-          {document:document.body.dataset.revision} : {file, check:await links.checksum(source)};
-        if (ticket !== generation) return;
-        field.value = location.href.split("#")[0] + "#" + links.encode(target, origin);
-        $("copyLink").disabled = false;
-      } catch (error) { status.textContent = error.message; }
-    }
-    include.onchange = refresh;
-    $("saveReplay").onclick = () => {
-      try {
-        const replay = links.header + links.encode(target) + "\n" + source;
-        if (new Blob([replay]).size > 1024*1024) throw Error("The replay file exceeds 1 MiB.");
-        downloadGrammar(replay, file.replace(/\.rustylr$/i, ".replay.rustylr"));
-      } catch (error) { status.textContent = error.message; }
-    };
-    $("copyLink").onclick = async () => {
-      try { await navigator.clipboard.writeText(field.value); status.textContent = "Copied"; }
-      catch { field.select(); status.textContent = "Copy the selected link."; }
-    };
-    refresh();
-    $("share").showModal();
+    const bundled = sample && entries.some(e => e.id === sample && e.nativeSample);
+    ShareView.open({
+      source, target, trace, sample:bundled ? sample : undefined, file:PlaygroundCommands.filename(active),
+      linkSample:sample, local:!!cached && original(cached.grammar),
+    });
   }
 
   async function start() {

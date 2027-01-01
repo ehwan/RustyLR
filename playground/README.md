@@ -72,11 +72,19 @@ On optimized tables, **Fold** joins an item during a shift. **Bypass** identifie
 
 ## Save or link a view
 
-Choose **Share** in the main toolbar or **Share view** from Context, a diagram or an analysis window. **Save replay .rustylr** writes the current grammar with a `// rustylr-playground` comment on the first line. Drop this single file into a compatible Playground or use **Open .rustylr**. The viewer restores the operation, start symbol and input when applicable. For parse steps it restores the table setting and checks the branch choices and result order. A dependency graph remembers the rule, start symbol and graph mode. To share a file preview, open it in the editor first. **Save copy** continues to download the grammar alone. A certificate must be opened separately.
+Choose **Share** in the main toolbar or **Share view** from Context, a diagram or an analysis window. **Save replay .rustylr** writes the current grammar with a `// rustylr-playground` comment on the first line. Drop this single file into a compatible Playground or use **Open .rustylr**. The viewer restores the operation, start symbol and input when applicable. For parse steps it restores the table, pinned pair and followed branch. It checks the recorded state, production, branch choices and result order before moving to that step. A dependency graph remembers the rule, start symbol and graph mode. To share a file preview, open it in the editor first. **Save copy** downloads the grammar alone. A certificate must be opened separately.
 
 **Copy link** includes the destination and any input in the URL. A bundled example uses its sample ID. A [cached CLI document](../rusty_lr_executable/README.md#cache-and-privacy) uses the local path and document revision. For a separate grammar, open the link and select the same file when prompted. The page checks its name and contents, allowing changes in line endings. Use the replay file to take a view to another computer or preserve unsaved edits.
 
-Select **Include the full grammar in the URL** only when you want anyone with the link to be able to read that source. A URL can be recorded in history or copied into a message. The fragment limit is 32 KiB. No server receives a grammar from this feature. A local file URL works only where its page exists. The normal [syntax-only limits](#scope) still apply.
+Select **Include the full grammar in the URL** only when you want anyone with the link to be able to read that source. A URL can be recorded in history or copied into a message. The fragment limit is 32 KiB. Replay files have a separate 1 MiB limit including the header. No server receives a grammar from this feature. A local file URL reveals the local path and works only where its page exists. The normal [syntax-only limits](#scope) still apply.
+
+### Reproduce a view in the CLI
+
+Choose **Share → CLI command**. Review the command, then copy it into Bash with the same revision of [rustylr](../rusty_lr_executable/README.md#debug-a-grammar-interactively) on your path. Commands include any test input and may appear in shell history. The Playground never executes them. They use `--playground-links never` to avoid creating cached reports.
+
+- For an unmodified example shipped with the CLI, the command uses `--sample`. Otherwise choose **Save grammar**, work in the directory containing that file and adjust the filename if your browser changed it. Analysis states before compression use the compiler's `--analyze` mode and require a file.
+- For a matching step, the command prints that position and exits. A shared Context also asks for the current stack. A browser step on an optimized table maps to its own track in the paired replay. For example, the last step in **List folding** on `balanced` is step 18 at replay frame 21. **Full JSON** prints the complete result when available.
+- The CLI skips recovery and Rust actions. When recovery changes the walk, the command shows the unoptimized syntax trace without jumping to an unrelated step. Pinned pairs, followed paths and graph layouts are browser features. Use the replay file to retain them.
 
 ## Analyze a grammar
 
@@ -290,6 +298,8 @@ The [Pages workflow](../.github/workflows/playground.yml) builds and tests the C
 The parity test compares bundled sources, paired replays and optimization reports for all three target levels. It also checks all three planning modes on every bundled input at `balanced`. It checks analysis, diagrams and empty-input traces for every tracked grammar, plus complete sessions and generator state listings at all four levels on selected inputs. Set `RUSTYLR_CLI` to the binary path if you use a custom target directory.
 
 ## Verification
+
+Run `node playground/check-share.cjs` in Playwright for shared branch positions, local files and clipboard fallback. With Bash and the debug CLI available, run `node playground/check-commands.cjs` to exercise fixed command fixtures.
 
 Run `node playground/check-diagrams.cjs` with Playwright to check graph navigation, source links, independent previews and focus restoration. Pass a screenshot directory to regenerate the diagram images.
 

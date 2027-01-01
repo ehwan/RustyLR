@@ -1,0 +1,42 @@
+#share { width: min(540px,95vw); max-width: 95vw; overflow-wrap: anywhere; font-size: 14px }
+#share p { margin: 8px 0 13px }
+#share p:empty { display: none }
+#share #shareSummary { margin: 2px 0 16px; color: #435a7b }
+#share .saveReplay, #shareModes, #grammarCopy, .commandHeading { display: flex; align-items: center; gap: 12px }
+#share .saveReplay { border: 1px solid #bcdacd; background: #f4fbf8; padding: 12px; color: #265343; border-radius: 10px }
+#share .saveReplay span, #grammarCopy span, #share #sharePrivacy { font-size: 13px }
+#share #saveReplay, #grammarCopy button, #share section > button {
+  font-size: 14px; padding: 6px 10px; gap: 6px; border: 1px solid var(--line); flex: none;
+}
+#share #saveReplay { background: white; border-color: #b1d3c5; color: #13614a }
+#share #saveReplay:hover { background: #e3f4ec }
+#share button svg { width: 16px; height: 16px }
+#shareModes { padding: 3px; border-radius: 9px; background: #edf1f6; margin: 20px 0 12px; gap: 3px }
+#shareModes button { flex: 1; color: #445775 }
+#shareModes [aria-pressed=true] { color: var(--ink); background: white; box-shadow: 0 1px 4px #1b325728 }
+#share label { cursor: pointer; min-height: 32px; align-items: center }
+#share label input { margin: 0; width: 16px; height: 16px; flex: none; accent-color: #234d81 }
+#share section textarea {
+  display: block; width: 100%; resize: vertical; margin: 6px 0 10px;
+  padding: 9px; border-radius: 7px; border: 1px solid #bdcadd;
+  font: 13px/1.5 var(--mono); background: #f7f9fc; overflow-wrap: anywhere;
+}
+#share section > button { background: #284f89; color: white; padding-inline: 16px }
+#share section > button:hover:enabled { background: #1a3966 }
+.commandHeading { justify-content: space-between }
+#grammarCopy { color: #445775; margin-top: 14px }
+#grammarCopy button { color: #244e84; border-color: #bdcadd }
+#share #sharePrivacy { margin: 15px 0 0; color: #54637a }
+#copyStatus:not(:empty) { margin-top: 10px; font-weight: 600; color: #33496b }
+@media (max-width: 520px) {
+  #share { padding: 16px; max-height: 95dvh }
+  #share .saveReplay, #grammarCopy { align-items: flex-start; flex-direction: column; gap: 6px }
+  #shareModes { margin-top: 14px }
+  #share h2 { font-size: 19px }
+  #share #shareSummary { margin-bottom: 10px }
+  #share .saveReplay { padding: 9px }
+  #share section > button { width: 100% }
+}
+@media (forced-colors: active) {
+  #shareModes [aria-pressed=true] { outline: 2px solid Highlight }
+}
