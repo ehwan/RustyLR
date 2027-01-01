@@ -65,6 +65,8 @@ Use the same CLI build and options locally and in CI. RustyLR generates the comp
 
 **Unreleased.** Generation and `--check` use [`rustylr-check`](../verification/README.md#build-and-replay) when available. Extract both files from the matching [release bundle](https://github.com/ehwan/RustyLR/releases) together. The CLI looks beside its own executable before searching `PATH`. See [checker installation and overrides](../verification/README.md#install-the-checker). A missing checker produces a warning. Use `--require-verification` in CI to fail if it is missing. Use `--emit-certificate FILE` to record the checked translation or `--verify-certificate FILE` to check both the evidence and the generated module. Both certificate commands require the checker.
 
+Pass [`--require-unique`](../verification/Uniqueness.md) to require a proof that every start and complete input has at most one accepting LR path. For optimized builds this includes a comparison with `none`. An unknown result leaves both output files untouched.
+
 A match exits with code `0`. A difference, a missing or unreadable file, or a generation error exits with code `1`. Omitting the grammar or combining `--check` with `--analyze` exits with code `2`. You can still inspect a state or suppress conflict reports with `-c`. Compile and test the parser against your runtime separately.
 
 ## Locate a Rust error in the grammar

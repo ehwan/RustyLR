@@ -965,6 +965,8 @@ Word: 'a'+;
 
 Use `%optimize none;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
 
+The [static path check](verification/Uniqueness.md) compares an optimized build with `none` for the same grammar and conflict policy. It requires at most one accepting path per start and complete input.
+
 A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. The [location](#location-tracking) of a single child is preserved even when the reduction is eliminated. A forwarded nonterminal can disappear from the generated `NonTerminals` enum and tree snapshots. Removing unused stack fields can also change whether a context implements `Send` or `Sync`.
 
 Terminal merging keeps alternatives separate when choosing one representative could reverse the order of competing reductions.

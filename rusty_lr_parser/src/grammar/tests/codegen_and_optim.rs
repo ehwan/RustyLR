@@ -1707,6 +1707,45 @@ fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
 }
 
 #[test]
+fn productivity_pruning_retains_conflict_winners() {
+    use crate::error::Warning;
+
+    for (rules, keep) in [
+        (
+            quote! { S: A 't' | B 't' | X 't' Dead | 'z';
+            A: 'p'; B: 'p'; X: 'p' %dprec 2; },
+            true,
+        ),
+        (
+            quote! { %right 't'; S: A 't' | B 't' | 'p' 't' Dead | 'z';
+            A: 'p' %prec 't'; B: 'p' %prec 't'; },
+            true,
+        ),
+        (quote! { S: 'p' 't' Dead | 'z'; }, false),
+    ] {
+        // The extra unit forces another fixed-point iteration.
+        let grammar = build_full(quote! {
+            %tokentype char; %start S; %start Control;
+            #rules
+            Dead: 'z' Dead;
+            Control: Unit 'c';
+            Unit: 'u';
+        });
+        assert_eq!(grammar.nonterminals_index.contains_key("Dead"), keep);
+        assert_eq!(
+            grammar
+                .warnings
+                .iter()
+                .filter(|w| matches!(w,
+                    Warning::NonTermUnproductive { nonterm_name } if nonterm_name.value() == "Dead"
+                ))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
 fn unproductive_starts_are_invalid_before_optimization() {
     for opt in [quote! {}, quote! {%optimize none;}] {
         for body in [

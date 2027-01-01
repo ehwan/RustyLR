@@ -1,0 +1,8 @@
+%%
+%optimize none;
+%tokentype char;
+%start S;
+
+S: A 'x' | B 'y';
+A: 'a' A 'b' | 'p';
+B: 'a' B 'b' | 'p';

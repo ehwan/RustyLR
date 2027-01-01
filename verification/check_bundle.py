@@ -24,6 +24,8 @@ def check_bundle(generator, verifier):
         parser, certificate = project / "calculator.rs", project / "certificate.json"
         generate = (cli, grammar, parser)
         required = (*generate, "--require-verification")
+        unique = (cli, Path(__file__).resolve().parent / "examples/unique.rustylr",
+                  project / "unique.rs", "--require-unique", "--no-format")
         # Neither a malicious current directory nor an empty/relative PATH
         # entry should enable verification in an untrusted checkout.
         (project / checker.name).write_bytes(b"invalid executable")
@@ -42,6 +44,7 @@ def check_bundle(generator, verifier):
 
         # The companion wins over a broken executable on PATH.
         run(*required)
+        run(*unique)
         run(*generate, "--emit-certificate", certificate)
         run(*generate, "--verify-certificate", certificate)
         data = certificate.read_bytes()
@@ -83,6 +86,7 @@ def check_bundle(generator, verifier):
         if warning.count(b"RustyLR skipped verification") != 1 or b"together" not in warning:
             raise RuntimeError(f"Expected one actionable installation warning, got {warning!r}")
         run(*required, status=1, contains=url)
+        run(*unique, status=1, contains=url)
     print("Checked companion lookup, PATH, overrides, certificate replay, corruption and large naturals")
 
 

@@ -10,6 +10,7 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 | --- | --- |
 | CLI generation, `--check` and `--locate` | Automatically when available. Pass `--require-verification` to fail on absence. |
 | `--emit-certificate FILE` and `--verify-certificate FILE` | Always required. |
+| [`--require-unique` or `Builder::require_unique(true)`](Uniqueness.md) | Requires a proof of at most one accepting path per start and complete input. Optimized builds also require transfer from `none`. |
 | `build.rs` | Automatically during generation. Use `Builder::new().require_verification(true)` for a required check. |
 | `lr1!` and `lr1_with_diagnostics!` | Off by default even with all features. The [test suite](#development-checks) opts in explicitly. |
 | `lr1_with_verification!` | Explicit opt-in for one macro. A missing checker produces a warning. |
@@ -59,7 +60,7 @@ target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 
 * **Standalone replay** consumes one JSON document from a file or standard input. Success exits with code 0. A rejected witness exits with code 1. The file contains grammar facts, action text, type names, tables, row maps and encoding data. Treat it like source code. It is local build evidence and may change across revisions.
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
-* **Generation** sends one complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
+* **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique` send their `none` reference in the same invocation. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
 
 ### Optional logical stack bound
 
@@ -107,7 +108,7 @@ unproductive gotos. It can still include paths through an error shift or
 incompatible contexts. The bound can therefore be conservative. See the
 [measurements and counterexamples](../research/stack-depth/README.md#cost-and-reachability).
 
-In [Main.lean](Main.lean), `validateDepth_erase` proves that requesting the
+In [Generator.lean](RustyLR/Generator.lean), `validateDepth_erase` proves that requesting the
 report preserves the ordinary verification result and rejection message.
 All checks, including [ambiguity replay](#ambiguity-replay), counted layout
 and [checkpoint queries](#checkpoint-queries), must succeed before the
@@ -184,7 +185,7 @@ table. It does not assign ranks to semantic results across translations.
 
 ## What is checked
 
-[Main.lean](Main.lean) accepts version 4 certificates. The generator records
+[Generator.lean](RustyLR/Generator.lean) accepts version 4 certificates. The generator records
 the emitted grammar, the production usage mask and the declarations needed
 to reconstruct LR tables. The checker compares precedence, associativity,
 error precedence and the fallback terminal across the original grammar,
@@ -214,6 +215,7 @@ must use the checked rows and production metadata.
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 | [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
 | [Syntax recognition](Grammar.md#syntax-recognition) | Check equality of the unfiltered grammar languages and preservation of success and failure under the declared conflict policy for every start and finite input. |
+| [Optional uniqueness](Uniqueness.md) | Exclude simultaneous successes at each first split and transfer this bound through a checked stack relation across grammar rewrites. |
 | [Ordered syntax paths](#ordered-syntax-paths) | Check virtual starts, EOF, decoded choices, stack safety and termination on all finite inputs. |
 | [Checkpoint queries](#checkpoint-queries) | Check classification, one-token shifts, goto reports, buffered alternatives, EOF and diagnostic scope. |
 
@@ -223,7 +225,7 @@ must use the checked rows and production metadata.
 
 During verified generation the [builder](../rusty_lr_core/src/builder/counterexample.rs) records each ambiguity it reports after precedence resolution and suppression, before display sampling. An optional `ambiguities` record after `early` pairs those sites with [completed runs](../rusty_lr_core/src/builder/lookahead/replay.rs). The checker validates them in the same invocation as the rest of the certificate.
 
-[Conflict.check_sound](RustyLR/Conflict.lean) and [validate_sound](Main.lean) establish that each recorded site has two distinct accepting [DFS executions](RustyLR/Postorder.lean) on `early.raw` before compression. They share the virtual start, input and history, including reductions on the held lookahead. Both take the specified actions from the same stack and consume the entire word through EOF. A missing completion, including an exhausted search budget, fails verification and leaves the diagnosis unchanged.
+[Conflict.check_sound](RustyLR/Conflict.lean) and [validate_sound](RustyLR/Generator.lean) establish that each recorded site has two distinct accepting [DFS executions](RustyLR/Postorder.lean) on `early.raw` before compression. They share the virtual start, input and history, including reductions on the held lookahead. Both take the specified actions from the same stack and consume the entire word through EOF. A missing completion, including an exhausted search budget, fails verification and leaves the diagnosis unchanged.
 
 Standalone replay checks the claims in the file. Use `--verify-certificate` against the original grammar to detect removal of the whole record. An absent record gives no guarantee of unambiguity. The proof covers syntax paths and leaves search completeness, individual source items behind a shift, Rust actions and recovery outside its scope.
 
@@ -424,7 +426,7 @@ counterexamples and fixture-specific assumptions.
 
 ## Checkpoint queries
 
-For a complete certificate, [`validate_sound`](Main.lean) supplies
+For a complete certificate, [`validate_sound`](RustyLR/Generator.lean) supplies
 [`Classifier.Valid`](RustyLR/Classifier.lean) and
 [`Queries.Valid`](RustyLR/QueryTables.lean) for the same grammar, start
 symbols, conflict policy and physical table. No example inputs or user

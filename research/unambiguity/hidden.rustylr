@@ -1,0 +1,10 @@
+%%
+%optimize none;
+%tokentype char;
+%start S;
+%allow reduce_reduce_conflict($);
+
+// Two successful EOF reductions return the same value.
+S(u8): A {{ 7 }} | B {{ 7 }};
+A: 'p';
+B: 'p';

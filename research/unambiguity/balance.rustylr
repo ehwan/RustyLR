@@ -1,0 +1,12 @@
+%%
+%optimize none;
+%tokentype char;
+%start S;
+
+// After p, equal counts and strictly more b tokens are disjoint.
+// No finite automaton separates these two families of suffixes.
+S: A Match | B Match Extra;
+A: 'p';
+B: 'p';
+Match: 'a' Match 'b' | 'a' 'b';
+Extra: 'b' Extra | 'b';

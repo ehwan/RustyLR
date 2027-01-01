@@ -1,0 +1,23 @@
+%%
+%tokentype char;
+%start S;
+%start Choice;
+%start Series;
+
+// After p the next k tokens can agree for every k.
+S: A 'x' | B 'y';
+A: 'a' A 'b' | 'p';
+B: 'a' B 'b' | 'p';
+
+// The digit classes merge. Some reductions on x and y share a row.
+Choice: L U Digits 'x' | M V Digits 'y';
+L: 'p' 'k';
+M: 'p' 'k';
+U: 'u' 'v' 'w';
+V: 'u' 'v' 'w';
+Digits: '0' Digits | '1' Digits | '0' | '1';
+
+// Rotate both recursive lists, fold separated tokens and inline a unit.
+Series: 's' $sep(Item, ',', +) ';' | 'f' $sep('e', ',', +) ';' | 't' Unit 'q';
+Item: '(' $sep(Item, '|', +) ')' | 'p';
+Unit: 'w';

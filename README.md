@@ -37,6 +37,8 @@ For Linux x86-64 and Windows x64, look for a matching pair of `rustylr` and `rus
 
 The CLI and Cargo build scripts automatically run `rustylr-check` during generation, including [ambiguity replay](verification/README.md#ambiguity-replay) for the input grammar. Use `--require-verification` in CI to fail if the checker is missing. The generated parser needs no checker and `parse()` does no extra work.
 
+To require **at most one accepting LR path** per start and complete input, use [`--require-unique`](verification/Uniqueness.md). Optimized builds must also prove preservation from `%optimize none;`. An incomplete proof fails the build.
+
 ## Diagnostics
 
 The [RGB parser](rusty_lr/examples/rgb.rs) rejects channel values above `255`. Its Rust action selects the digits to underline with the [`source` feature](SYNTAX.md#showing-the-source-of-an-error).

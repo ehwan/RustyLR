@@ -162,6 +162,11 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub require_verification: bool,
 
+    /// Require a static proof of at most one accepting LR path per input and start.
+    /// Optimized builds must also prove preservation from the unoptimized table.
+    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub require_unique: bool,
+
     /// Verify and write a versioned Lean certificate alongside the generated Rust.
     #[arg(long, value_name = "FILE", requires = "input_file",
           conflicts_with_all = ["check", "verify_certificate", "locate", "analyze", "conflict_baseline"])]
