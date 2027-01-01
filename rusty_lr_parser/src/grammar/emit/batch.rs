@@ -42,6 +42,9 @@ impl Grammar {
         }
         let mut rule = None;
         for key in keys {
+            if self.lookahead_guards.contains(&(state, *key)) {
+                return None;
+            }
             let (_, rules) = row
                 .reduce_map
                 .iter()
@@ -246,6 +249,22 @@ impl Grammar {
                 if !suffix.contains(&id) {
                     continue;
                 }
+                // The scanner keeps the first shift pending. It can omit
+                // more ignored shifts even on a widened stop when the last
+                // row makes exactly the same decision, including the guard.
+                // The forced N -> t N steps in empty_suffix are action-free.
+                // The normal dispatcher still checks N -> empty on the
+                // remaining stack, with the same caller below the suffix.
+                let same_stop = |dest: usize| {
+                    if !stops.iter().all(|&k| {
+                        self.lookahead_guards.contains(&(id, k))
+                            == self.lookahead_guards.contains(&(dest, k))
+                    }) {
+                        return false;
+                    }
+                    self.states[dest].reduce_map == row.reduce_map
+                        || self.reduction_on_keys(dest, &stops) == Some(rule)
+                };
                 let mut keys = Vec::new();
                 for &(term, shift) in &row.shift_goto_map_term {
                     let Terminal(key) = term else { continue };
@@ -253,7 +272,7 @@ impl Grammar {
                         && shift.fold == FoldAction::None
                         && suffix.contains(&shift.state)
                         && self.states[shift.state].shift_goto_map_term == row.shift_goto_map_term
-                        && self.reduction_on_keys(shift.state, &stops) == Some(rule)
+                        && same_stop(shift.state)
                     {
                         keys.push(key);
                     }
@@ -485,6 +504,7 @@ impl Grammar {
         // A proven shift/reduction cycle or chain can also pay off in a
         // medium-sized scanner. Only keep the larger balanced driver when
         // such a path was actually emitted. Count each compressed step.
+        let validate = self.error_used;
         let scan = (self.is_char || self.is_u8)
             && !self.error_used
             && !super::super::input::is_integer_range(&self.location_typename);
@@ -521,7 +541,8 @@ impl Grammar {
         let mut rows = TokenStream::new();
         // Share source templates on larger machines. Expanding them at
         // compile time keeps rule IDs and goto targets constant for LLVM.
-        let compact = scan && cells > 256;
+        // The compact reduction template has no continuation guards.
+        let compact = scan && !validate && cells > 256;
         let mut prefixes = BTreeMap::new();
         let ignored = self.ignored_predecessors();
         let lut = if scan {
@@ -529,7 +550,7 @@ impl Grammar {
         } else {
             Vec::new()
         };
-        let right = if scan {
+        let right = if scan && !validate {
             self.right_prefixes(&lut, &ignored)
         } else {
             BTreeMap::new()
@@ -540,7 +561,7 @@ impl Grammar {
         // run. Skip its first transition before entering the full state
         // dispatch. Batch continuations still use the unrolled loop below.
         let mut ignored_runs = BTreeMap::<usize, Vec<usize>>::new();
-        if !scan && !self.error_used {
+        if !scan && !validate {
             for (id, row) in self.states.iter().enumerate() {
                 if row.chain.is_some() {
                     continue;
@@ -648,12 +669,12 @@ impl Grammar {
             }
             quote!(tables.gotos[base*tables.goto_width+#lhs]as usize)
         };
-        // Recovery must be able to unwind the original stack. Start
+        // Recovery and lookahead merging need the original stack. Start
         // from cells with an action and remove reductions whose goto
         // might lose this lookahead. Use every possible origin, even
         // ones unreachable below the current RHS.
         let mut proven = Vec::new();
-        if self.error_used {
+        if validate || !self.lookahead_guards.is_empty() {
             use std::collections::BTreeSet;
             let mut destinations = vec![BTreeSet::new(); self.nonterminals.len()];
             for row in &self.states {
@@ -1050,7 +1071,12 @@ impl Grammar {
                 let keys = keys
                     .into_iter()
                     .filter(|&key| {
-                        if !self.error_used || proven[id].contains(&key) {
+                        // This dispatcher visits each reduction. Guard
+                        // only the first newly enabled one. Recovery must
+                        // keep the stack from before the first reduction.
+                        if (!validate && !self.lookahead_guards.contains(&(id, key)))
+                            || proven[id].contains(&key)
+                        {
                             return true;
                         }
                         if let Some(test) = self.continuation_guard(
@@ -1077,6 +1103,9 @@ impl Grammar {
                 if len == 0 && self.nonterminals[nt].rules[r].reduce_action.is_none() {
                     let suffix = self.empty_suffix(nt, &keys, &ignored);
                     if suffix.contains(&id) {
+                        // Compute the caller after all silent suffix
+                        // reductions. Before touching either stack, prove
+                        // the continuation from this effective depth.
                         cases.extend(quote! {
                             #(#keys)|* => {
                                 let mut depth = states.len() - 1;
@@ -1084,6 +1113,7 @@ impl Grammar {
                                     depth -= 1;
                                 }
                                 let base=states[depth-1].into_usize();
+                                #guards
                                 let dest=tables.gotos[base*tables.goto_width+#nt]as usize & 0x7fff;
                                 states[depth]=I::from_usize_unchecked(dest);
                                 states.truncate(depth+1);
@@ -1099,7 +1129,8 @@ impl Grammar {
                 // An untyped epsilon without an action has no RHS to
                 // inspect and always pushes an empty value. Its predecessor
                 // is this very state, even for a context-dependent goto.
-                if compact
+                let compact_rule = compact && guards.is_empty();
+                if compact_rule
                     && len == 0
                     && self.nonterminals[nt].ruletype.is_none()
                     && self.nonterminals[nt].rules[r].reduce_action.is_none()
@@ -1147,7 +1178,7 @@ impl Grammar {
                 // For an empty production the predecessor is this very
                 // state. Keep compact rows uniform so the compiler can
                 // share a common reduction across many incoming states.
-                let target = if !compact && len == 0 {
+                let target = if !compact_rule && len == 0 {
                     s.shift_goto_map_nonterm
                         .iter()
                         .find(|(lhs, _)| *lhs == nt)
@@ -1165,7 +1196,7 @@ impl Grammar {
                 let mut len = len;
                 let mut target = target;
                 let mut goto = goto;
-                if !self.error_used {
+                if !validate && guards.is_empty() {
                     if let Some(next) =
                         target.and_then(|to| self.reduction_on_keys(to & 0x7fff, &keys))
                     {
@@ -1186,7 +1217,7 @@ impl Grammar {
                         }
                     }
                 }
-                if compact {
+                if compact_rule {
                     cases.extend(quote! {
                         #(#keys)|* => {
                             #prefix
@@ -1349,10 +1380,17 @@ impl Grammar {
         } else {
             quote!(Iterator)
         };
+        // Without stack-slot reuse a guarded dispatcher can need hundreds
+        // of KiB at each inlined call site in a debug build.
+        let inline = if self.lookahead_guards.is_empty() {
+            quote!(#[inline(always)])
+        } else {
+            quote!(#[cfg_attr(not(debug_assertions), inline(always))])
+        };
         quote! {
             #flag
             const COMPILED_BATCH:bool=true;
-            #[inline(always)]
+            #inline
             #[allow(unreachable_code,unused_assignments)]
             fn compiled_batch<I:#m::parser::table::Index,T:#input_trait<Item=(Self::Term,Self::Location,usize)>>(
                 cursor:#m::parser::semantic_value::BinaryRun<'_,Self,I,T>,

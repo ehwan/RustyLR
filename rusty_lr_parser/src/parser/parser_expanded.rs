@@ -6642,7 +6642,17 @@ impl<
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.pop();
+        }
+        let mut __rustylr_location_lalr = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <std::ops::Range<
+                usize,
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 3);
         let mut acc = Self::__take__variant17::<true>(__data_stack);
@@ -6652,7 +6662,11 @@ impl<
             ::rusty_lr_core::DefaultReduceActionError,
         > {
             Ok({
-                acc.lalr = true;
+                acc.warnings
+                    .push(crate::error::Warning::DeprecatedDirective {
+                        location: Location::from(__rustylr_location_lalr),
+                        message: "`%lalr;` is no longer supported and is ignored. The optimizer automatically applies verified state merges where possible.",
+                    });
                 acc
             })
         })()
@@ -6721,7 +6735,7 @@ impl<
                 acc.error_recovered
                     .push(RecoveredError {
                         message: "Expected semicolon".to_string(),
-                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#lalr-parser-generation"
+                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels"
                             .to_string(),
                         location: Location::from(__rustylr_location_error),
                     });

@@ -31,7 +31,6 @@ pub struct Conflict {
     kind: &'static str,
     tokens: Vec<String>,
     incomplete: bool,
-    lalr_merge: bool,
     ambiguous: Vec<Ambiguity>,
 }
 
@@ -52,7 +51,6 @@ struct Cell {
 pub struct Pair {
     pub number: usize,
     pub incomplete: bool,
-    pub lalr_merge: bool,
     pub selection: Selection,
     pub token: String,
     pub actions: [Action; 2],
@@ -267,7 +265,6 @@ pub fn conflict(g: &Grammar, info: &Info) -> Option<Conflict> {
         kind,
         tokens: terms.iter().map(token).collect(),
         incomplete: coverage.incomplete,
-        lalr_merge: coverage.lalr_merge,
         ambiguous,
     })
 }
@@ -347,7 +344,6 @@ pub fn pairs(g: &Grammar, info: &Info, interactive: bool) -> Vec<Pair> {
             Some(Pair {
                 number: i + 1,
                 incomplete: coverage.incomplete,
-                lalr_merge: coverage.lalr_merge,
                 selection,
                 token: term(lookahead),
                 actions,

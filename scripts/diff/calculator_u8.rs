@@ -6,7 +6,7 @@
 ====================================Grammar=====================================
 
 # of terminal classes: 9
-# of states: 25
+# of states: 23
 
 0: Digit -> '0'
 1: Digit -> ['1', '2', ..., '6'-'9']
@@ -757,7 +757,7 @@ impl<
         }
     }
     const COMPILED_BATCH: bool = true;
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     #[allow(unreachable_code, unused_assignments)]
     fn compiled_batch<
         I: ::rusty_lr::parser::table::Index,
@@ -889,8 +889,8 @@ impl<
                                     unreachable!()
                                 };
                                 values.push_value(Self::new_empty())?;
-                                states.push_value(I::from_usize_unchecked(22usize))?;
-                                state = 22usize;
+                                states.push_value(I::from_usize_unchecked(12usize))?;
+                                state = 12usize;
                                 break;
                             }
                             _ => {
@@ -1265,6 +1265,27 @@ impl<
                             3usize | 8usize => {
                                 let depth = states.len() - 3usize;
                                 let base = states[depth - 1].into_usize();
+                                if class == 3usize
+                                    && !(match base {
+                                        8usize => true,
+                                        4usize | 12usize | 14usize => {
+                                            match states[depth - 3usize].into_usize() {
+                                                8usize => true,
+                                                4usize | 12usize | 14usize => {
+                                                    match states[depth - 5usize].into_usize() {
+                                                        8usize => true,
+                                                        _ => false,
+                                                    }
+                                                }
+                                                _ => false,
+                                            }
+                                        }
+                                        _ => false,
+                                    })
+                                {
+                                    *look = Some((term, l, class));
+                                    return Ok(());
+                                }
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1625,84 +1646,6 @@ impl<
                             }
                         }
                     }
-                    22usize => {
-                        match class {
-                            0usize => {
-                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
-                                    unreachable!()
-                                };
-                                values.push_value(Self::new_empty())?;
-                                states.push_value(I::from_usize_unchecked(6usize))?;
-                                state = 6usize;
-                                break;
-                            }
-                            2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
-                                let base = states[depth - 1].into_usize();
-                                let cell = 32775usize;
-                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
-                                    ::core::option::Option::None,
-                                );
-                                if let Err(e) = Self::reduce_action(
-                                    values,
-                                    loc,
-                                    cell & 0x8000 != 0,
-                                    12usize,
-                                    &reduced,
-                                ) {
-                                    *look = Some((term, l, class));
-                                    return Err(e.at(base));
-                                }
-                                let dest = cell & 0x7fff;
-                                states.push_value(I::from_usize_unchecked(dest))?;
-                                dest
-                            }
-                            _ => {
-                                *look = Some((term, l, class));
-                                return Ok(());
-                            }
-                        }
-                    }
-                    23usize => {
-                        match class {
-                            7usize => {
-                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
-                                    unreachable!()
-                                };
-                                values.push_value(Self::new_empty())?;
-                                states.push_value(I::from_usize_unchecked(4usize))?;
-                                state = 4usize;
-                                break;
-                            }
-                            8usize => {
-                                let depth = states.len() - 3usize;
-                                let base = states[depth - 1].into_usize();
-                                let cell = tables.gotos[base * tables.goto_width + 3usize]
-                                    as usize;
-                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
-                                    ::core::option::Option::None,
-                                );
-                                if let Err(e) = Self::reduce_action(
-                                    values,
-                                    loc,
-                                    cell & 0x8000 != 0,
-                                    5usize,
-                                    &reduced,
-                                ) {
-                                    *look = Some((term, l, class));
-                                    return Err(e.at(base));
-                                }
-                                let dest = cell & 0x7fff;
-                                states[depth] = I::from_usize_unchecked(dest);
-                                states.truncate(depth + 1);
-                                dest
-                            }
-                            _ => {
-                                *look = Some((term, l, class));
-                                return Ok(());
-                            }
-                        }
-                    }
                     _ => {
                         *look = Some((term, l, class));
                         return Ok(());
@@ -1873,17 +1816,17 @@ impl Parser {
         rule_names: &[0, 0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8],
         rule_lengths: &[1, 1, 3, 1, 5, 3, 3, 3, 1, 1, 2, 1, 0, 1, 2, 1, 3],
         shift_term_data: &[
-            2147516427, 196608, 131079, 720904, 2148270090, 196608, 196608, 262146,
+            2147516427, 196608, 131079, 393224, 2148204554, 196608, 196608, 262146,
             458756, 524293, 2148040710, 196608, 327683, 131079, 393224, 196608, 196608,
-            131079, 196608, 524293, 2148106246, 196608, 196608, 131079,
+            131079, 196608, 524293, 2148106246, 196608,
         ],
         shift_term_offsets: &[
             0, 1, 2, 2, 5, 6, 6, 7, 11, 12, 15, 16, 16, 17, 18, 19, 19, 19, 19, 21, 21,
-            22, 22, 23, 24, 24,
+            22, 22, 22,
         ],
         shift_term_folds: &[
             1, 67108873, 5, 67108873, 6, 50331658, 11, 67108873, 15, 67108873, 16,
-            67108873, 18, 67108873, 21, 67108873, 22, 67108873,
+            67108873, 18, 67108873, 21, 67108873,
         ],
         shift_nonterm_data: &[
             2147549185, 2147581954, 2147581955, 2147680260, 2147713029, 2147549185,
@@ -1891,12 +1834,11 @@ impl Parser {
             2148139015, 2147549185, 2147778562, 2147778563, 2147680260, 2147713029,
             2147680260, 2147844101, 2147549185, 2147909634, 2147909635, 2147680260,
             2147713029, 2147549185, 2147975170, 2147975171, 2147680260, 2147713029,
-            2148106240, 2147680260, 2148171781, 2147549185, 2148237314, 2148237315,
-            2147680260, 2147713029,
+            2148106240, 2147680260, 2148171781,
         ],
         shift_nonterm_offsets: &[
             0, 0, 5, 5, 5, 10, 10, 10, 13, 18, 18, 20, 20, 25, 25, 30, 30, 30, 30, 31,
-            31, 33, 33, 38, 38, 38,
+            31, 33, 33, 33,
         ],
         reduce_data: &[
             2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 3, 7, 1, 3, 8, 1, 3, 10, 1, 3,
@@ -1904,17 +1846,16 @@ impl Parser {
             2, 1, 11, 3, 1, 11, 4, 1, 11, 5, 1, 11, 6, 1, 11, 7, 1, 11, 8, 1, 11, 10, 1,
             11, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 12, 7, 1, 12, 8, 1, 12, 10,
             1, 12, 3, 1, 4, 7, 1, 4, 8, 1, 4, 10, 1, 4, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6,
-            1, 12, 3, 1, 5, 8, 1, 5, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 7, 7,
-            1, 7, 8, 1, 7, 10, 1, 7, 0, 1, 0, 3, 1, 0, 5, 1, 0, 6, 1, 0, 7, 1, 0, 8, 1,
-            0, 10, 1, 0, 0, 1, 13, 3, 1, 13, 5, 1, 13, 6, 1, 13, 7, 1, 13, 8, 1, 13, 10,
-            1, 13, 0, 1, 15, 3, 1, 15, 7, 1, 15, 8, 1, 15, 10, 1, 15, 0, 1, 14, 3, 1, 14,
-            5, 1, 14, 6, 1, 14, 7, 1, 14, 8, 1, 14, 10, 1, 14, 3, 1, 12, 7, 1, 12, 8, 1,
-            12, 10, 1, 12, 3, 1, 2, 7, 1, 2, 8, 1, 2, 10, 1, 2, 2, 1, 12, 4, 1, 12, 5, 1,
-            12, 6, 1, 12, 8, 1, 5, 10, 1, 5,
+            1, 12, 3, 1, 5, 8, 1, 5, 10, 1, 5, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3,
+            1, 7, 7, 1, 7, 8, 1, 7, 10, 1, 7, 0, 1, 0, 3, 1, 0, 5, 1, 0, 6, 1, 0, 7, 1,
+            0, 8, 1, 0, 10, 1, 0, 0, 1, 13, 3, 1, 13, 5, 1, 13, 6, 1, 13, 7, 1, 13, 8, 1,
+            13, 10, 1, 13, 0, 1, 15, 3, 1, 15, 7, 1, 15, 8, 1, 15, 10, 1, 15, 0, 1, 14,
+            3, 1, 14, 5, 1, 14, 6, 1, 14, 7, 1, 14, 8, 1, 14, 10, 1, 14, 3, 1, 12, 7, 1,
+            12, 8, 1, 12, 10, 1, 12, 3, 1, 2, 7, 1, 2, 8, 1, 2, 10, 1, 2,
         ],
         reduce_offsets: &[
-            0, 0, 12, 24, 24, 36, 48, 72, 72, 84, 84, 96, 108, 120, 126, 138, 150, 171,
-            192, 207, 228, 240, 252, 264, 270, 270,
+            0, 0, 12, 24, 24, 36, 48, 72, 72, 84, 84, 96, 108, 120, 129, 141, 153, 174,
+            195, 210, 231, 243, 255, 255,
         ],
     };
 }
@@ -1930,16 +1871,24 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CONFLICTS: bool = false;
     const HAS_CHAINS: bool = false;
     const HAS_TERMINAL_FOLDS: bool = true;
+    const PLAN_REDUCTIONS: bool = true;
+    #[inline(always)]
+    fn plan_reduction(state: usize, class: usize) -> bool {
+        match state {
+            13usize => matches!(class, 3usize),
+            _ => false,
+        }
+    }
     #[inline(always)]
     fn default_reduction(state: usize, class: Self::TermClass) -> Option<usize> {
-        static MASKS: [u64; 25usize] = [
+        static MASKS: [u64; 23usize] = [
             0u64, 0u64, 1416u64, 0u64, 0u64, 1416u64, 0u64, 0u64, 0u64, 0u64, 0u64,
             1416u64, 0u64, 0u64, 0u64, 1416u64, 1513u64, 1513u64, 0u64, 1513u64, 0u64,
-            1416u64, 0u64, 0u64, 0u64,
+            1416u64, 0u64,
         ];
-        static RULES: [u16; 25usize] = [
+        static RULES: [u16; 23usize] = [
             0u16, 0u16, 4u16, 0u16, 0u16, 7u16, 0u16, 0u16, 0u16, 0u16, 0u16, 5u16, 0u16,
-            0u16, 0u16, 8u16, 1u16, 14u16, 0u16, 15u16, 0u16, 3u16, 0u16, 0u16, 0u16,
+            0u16, 0u16, 8u16, 1u16, 14u16, 0u16, 15u16, 0u16, 3u16, 0u16,
         ];
         let rule = RULES[state];
         if rule == 0 {
@@ -1953,8 +1902,8 @@ impl ::rusty_lr::parser::Parser for Parser {
         }
     }
     const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
-        static ACTIONS: [u32; 300usize] = Parser::__ROWS.actions::<300usize>(12usize);
-        static GOTOS: [u16; 225usize] = Parser::__ROWS.gotos::<225usize>(9usize);
+        static ACTIONS: [u32; 276usize] = Parser::__ROWS.actions::<276usize>(12usize);
+        static GOTOS: [u16; 207usize] = Parser::__ROWS.gotos::<207usize>(9usize);
         Some(::rusty_lr::parser::table::DirectTables {
             width: 12usize,
             goto_width: 9usize,
@@ -1981,8 +1930,8 @@ impl ::rusty_lr::parser::Parser for Parser {
                 };
                 i += 1;
             }
-            let mut states = [StaticState::Ordinary; 25usize];
-            states[24usize] = StaticState::Accept;
+            let mut states = [StaticState::Ordinary; 23usize];
+            states[22usize] = StaticState::Accept;
             const CHAINS: &[u16] = &[];
             const STEPS: &[u16] = &[];
             let mut steps = [ChainStep {

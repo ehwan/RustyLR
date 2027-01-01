@@ -113,6 +113,15 @@ pub trait Parser {
     /// Set this to false only when every cell has at most one action. DFS
     /// can then omit checkpoint handling even when a reduction can fail.
     const HAS_CONFLICTS: bool = true;
+    /// Some reductions cover more lookaheads than the original LR row.
+    /// Validate the path to a shift before committing semantic actions.
+    #[doc(hidden)]
+    const PLAN_REDUCTIONS: bool = false;
+    /// Mark newly enabled reduction cells in the final table.
+    #[doc(hidden)]
+    fn plan_reduction(_state: usize, _class: usize) -> bool {
+        Self::PLAN_REDUCTIONS
+    }
     /// Whether any state in this parser's table is a compressed linear terminal-shift chain.
     const HAS_CHAINS: bool = true;
     /// Whether terminal shifts carry verified pattern reductions.
@@ -137,7 +146,8 @@ pub trait Parser {
         > + 'static;
 
     /// Batch-only reduction cells encode the packed column offset in
-    /// place of the LHS. Older generated parsers retain ordinary lookups.
+    /// place of the LHS. A guarded reduction in a wide table is zero here
+    /// and remains available in DIRECT for validation.
     #[doc(hidden)]
     const BATCH_ACTIONS: &'static [u32] = &[];
     #[doc(hidden)]

@@ -1127,7 +1127,6 @@ mod pattern_reduce_folding {
                     use rusty_lr::lr1;
                     lr1! {
                         $($extra)*
-                        %lalr;
                         %tokentype box char;
                         %location std::ops::Range<usize>;
                         %start Root;
@@ -1237,7 +1236,7 @@ mod pattern_reduce_folding {
                 }
             }
 
-            // Nested $sep & boxed LALR
+            // Nested $sep and boxed tokens
             for input in [
                 "1a;",
                 "1a,,,b,c;",

@@ -2,7 +2,7 @@
 
 **2026-12-31.** Review of `8aa56c5b` and the action and location experiment at `42943968`. Updated with the agreed result order, action and location contracts. Published behavior lives in the [grammar reference](../SYNTAX.md) and Rustdoc.
 
-Compare the same grammar, start symbol, LR construction, inputs, explicit locations, and API calls. Use `%optimize none;` as the reference after mandatory checks and normalization. Shared normalization or runtime defects still require an independent oracle. Switching between LR and LALR can change conflict resolution. For the same generated parser also compare [successful results across input boundaries](../RUNTIME.md#result-order).
+Compare the same grammar, start symbol, LR construction, inputs, explicit locations, and API calls. Use `%optimize none;` as the reference after mandatory checks and normalization. Shared normalization or runtime defects still require an independent oracle. Preserve conflict resolution when comparing state optimizations. For the same generated parser also compare [successful results across input boundaries](../RUNTIME.md#result-order).
 
 ## Target contract for synthesized values
 

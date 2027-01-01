@@ -144,11 +144,10 @@ mod precedence {
     }
 }
 
-mod lalr {
+mod caller_priorities {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %lalr;
         S: 'p' A 'a' | 'p' A 'b' | 'p' B 'c' | 'q' A 'a' | 'q' B 'b';
         A: 'x' %dprec 1;
         B: 'x' %dprec 2;
@@ -157,11 +156,17 @@ mod lalr {
     #[test]
     fn a_reduction_must_lead_to_a_shift_on_its_own_lookahead() {
         use rusty_lr::parser::terminalclass::TerminalClass;
-        for (prefix, allowed) in [("px", ['a', 'c']), ("qx", ['a', 'b'])] {
+        for (prefix, allowed) in [("px", "abc"), ("qx", "ab")] {
             let mut ctx = SContext::new();
             ctx.feed_many(prefix).unwrap();
             let (terms, _) = ctx.expected_token();
-            assert_eq!(terms, allowed.map(|t| TerminalClasses::from_term(&t)));
+            assert_eq!(
+                terms,
+                allowed
+                    .chars()
+                    .map(|t| TerminalClasses::from_term(&t))
+                    .collect::<Vec<_>>()
+            );
             for token in ['a', 'b', 'c'] {
                 let viable = ctx.try_clone().unwrap().parse([token]).is_ok();
                 assert_eq!(ctx.can_feed(&token), viable);

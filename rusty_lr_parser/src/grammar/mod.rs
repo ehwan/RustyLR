@@ -58,6 +58,7 @@ pub struct TerminalClassDefinition {
 /// type alias just for readability
 pub type TerminalClass = usize;
 pub type Terminal = usize;
+type StateRow = IntermediateState<TerminalSymbol<TerminalClass>, usize>;
 
 pub struct CustomSingleReduceAction {
     pub body: CustomReduceAction,
@@ -189,9 +190,6 @@ pub struct Grammar {
     /// ident - index map for non-terminals
     pub nonterminals_index: HashMap<String, usize>,
 
-    /// whether to generate LALR parser
-    pub lalr: bool,
-
     pub deny_conflicts: bool,
     pub deny_ambiguity: bool,
 
@@ -206,6 +204,12 @@ pub struct Grammar {
     pub builder: rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
     /// Final states used by the generated parser.
     pub states: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
+    // Relative to the ordinary minimized table, after chain compression.
+    // Nonzero means reductions need validation before semantic execution.
+    lookahead_savings: usize,
+    // Physical (state, class) cells after chain compression. Error
+    // recovery and EOF already check a whole plan.
+    lookahead_guards: BTreeSet<(usize, usize)>,
     /// Feature unification can compile verification into unrelated generators.
     /// Only the caller building this grammar may request evidence.
     #[cfg(feature = "verification")]
@@ -505,7 +509,7 @@ impl Grammar {
     }
 
     /// Build the runtime table and optionally retain one state from the table
-    /// used by conflict diagnostics, after LR or LALR construction.
+    /// used by conflict diagnostics, after LR construction.
     pub fn build_grammar_with_analysis_state(&mut self, index: Option<usize>) {
         self.build_table(index, None);
     }
@@ -541,11 +545,7 @@ impl Grammar {
         if track_reductions {
             self.builder.reduce_ambiguities = Some(BTreeMap::new());
         }
-        let states = if self.lalr {
-            self.builder.build_lalr(augmented_idx, &mut collector)
-        } else {
-            self.builder.build(augmented_idx, &mut collector)
-        };
+        let states = self.builder.build(augmented_idx, &mut collector);
         let states = match states {
             Ok(states) => states.states,
             Err(err) => {

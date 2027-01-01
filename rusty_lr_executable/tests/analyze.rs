@@ -151,6 +151,24 @@ fn conflict_policy_is_independent_of_note_visibility() {
         ("%deny ambiguity;", bounded, true, ""),
         ("%deny ambiguity;", ambiguous, false, "grammar is ambiguous"),
         (
+            "%lalr; %deny ambiguity;",
+            ambiguous,
+            false,
+            "grammar is ambiguous",
+        ),
+        (
+            "%lalr; %deny conflicts;",
+            bounded,
+            false,
+            "because of `%deny conflicts;`",
+        ),
+        (
+            "%lalr; %deny conflicts; %allow shift_reduce_conflict('+');",
+            ambiguous,
+            true,
+            "no longer supported",
+        ),
+        (
             "%deny conflicts; %allow shift_reduce_conflict('+');",
             ambiguous,
             true,
@@ -183,29 +201,45 @@ fn conflict_policy_is_independent_of_note_visibility() {
 }
 
 #[test]
-fn deny_distinguishes_lalr_merging_from_ambiguity() {
-    let input =
-        std::env::temp_dir().join(format!("rustylr-lalr-deny-{}.rustylr", std::process::id()));
-    let grammar = include_str!("../../example/diagnostics/lalr.rustylr");
-    for (policy, success) in [("conflicts", false), ("ambiguity", true)] {
+fn retired_directive_warns_without_creating_conflicts() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("legacy.rustylr");
+    let grammar = include_str!("../../example/diagnostics/context-priority.rustylr");
+    for policy in ["conflicts", "ambiguity"] {
         fs::write(
             &input,
-            grammar.replace("%%", &format!("%% %deny {policy};")),
+            grammar.replace("%deny conflicts;", &format!("%lalr; %deny {policy};")),
         )
         .unwrap();
-        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
-            .args(["--analyze", "--no-conflict"])
+        let output = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .args(["--analyze", "--no-conflict", "--playground-links", "never"])
             .arg(&input)
             .output()
             .unwrap();
-        let text = String::from_utf8_lossy(&result.stdout).to_string()
-            + &String::from_utf8_lossy(&result.stderr);
-        assert_eq!(result.status.success(), success, "{policy} {text}");
-        if !success {
-            assert!(text.contains("LALR state merging"), "{text}");
-        }
+        let text = String::from_utf8_lossy(&output.stdout).to_string()
+            + &String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{policy} {text}");
+        assert_eq!(text.matches("no longer supported").count(), 1, "{text}");
+        assert!(
+            text.contains("automatically applies verified state merges"),
+            "{text}"
+        );
     }
-    fs::remove_file(input).unwrap();
+    fs::write(
+        &input,
+        "%%\n%lalr; %tokentype char; %start S; %deny conflicts; S: A | B; A: 'c'; B: 'c';",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+        .args(["--analyze", "--no-conflict", "--playground-links", "never"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).to_string()
+        + &String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains("because of `%deny conflicts;`"), "{text}");
+    assert_eq!(text.matches("no longer supported").count(), 1, "{text}");
 }
 
 #[test]

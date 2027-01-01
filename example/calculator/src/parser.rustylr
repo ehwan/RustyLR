@@ -14,9 +14,6 @@ pub enum Token {
 // this defines `Parser` and `EContext`
 // where 'E' is the start symbol
 
-// lalr parser
-%lalr;
-
 // type of token ( as Terminal symbol )
 %tokentype Token;
 

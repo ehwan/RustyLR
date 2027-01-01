@@ -165,7 +165,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         self.optional_takes.insert(id);
     }
 
-    // Apply %dprec only to real reductions, in both LR and LALR tables.
+    // Apply %dprec only to real reductions.
     // Diagnostics name the winners and losers of that comparison only.
     fn apply_priority(
         &self,
@@ -660,7 +660,6 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         &mut self,
         augmented_name: NonTerm,
         states: &[State<TerminalSymbol<Term>, NonTerm>],
-        conflicts_before_merge: &BTreeMap<usize, BTreeSet<TerminalSymbol<Term>>>,
         diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
     ) where
         Term: Ord + Copy + Hash,
@@ -687,12 +686,6 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         for (state_id, state) in states.iter().enumerate() {
             for (&term, reduce_rules) in state.reduce_map.iter() {
-                // The map unions conflicts from every source state. Even one
-                // original conflict on this token rules out a merge-only diagnosis.
-                // A missing map entry means this state was never merged.
-                let introduced = conflicts_before_merge
-                    .get(&state_id)
-                    .is_some_and(|original| !original.contains(&term));
                 if let Some(&next_shift_state) = state.shift_goto_map_term.get(&term) {
                     // check if this can be resolved by operator precedence
                     if self.precedence_levels.contains_key(&term)
@@ -735,28 +728,23 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                             evidence.shift_order = Some(order);
                         }
                         let coverage = &mut evidence.coverage;
-                        if introduced {
-                            coverage.lalr_merge = true;
-                        } else {
-                            let pfx =
-                                prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
-                            let shift_rule_ids: Vec<usize> =
-                                shift_rules.iter().map(|r| r.production_idx).collect();
-                            let ces = analyze_unresolved(
-                                &mut analysis,
-                                self,
-                                states,
-                                pfx,
-                                augmented_name,
-                                state_id,
-                                term,
-                                Some((&shift_rule_ids, order)),
-                                &reduce_rule_ids,
-                                coverage,
-                            );
-                            evidence.record(term, ces.clone());
-                            diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
-                        }
+                        let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
+                        let shift_rule_ids: Vec<usize> =
+                            shift_rules.iter().map(|r| r.production_idx).collect();
+                        let ces = analyze_unresolved(
+                            &mut analysis,
+                            self,
+                            states,
+                            pfx,
+                            augmented_name,
+                            state_id,
+                            term,
+                            Some((&shift_rule_ids, order)),
+                            &reduce_rule_ids,
+                            coverage,
+                        );
+                        evidence.record(term, ces.clone());
+                        diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
                     }
 
                     diags.add_shift_reduce_conflict(
@@ -783,30 +771,25 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                             .entry(reduce_rules.clone())
                             .or_default();
                         let coverage = &mut evidence.coverage;
-                        if introduced {
-                            coverage.lalr_merge = true;
-                        } else {
-                            let pfx =
-                                prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
-                            let ces = analyze_unresolved(
-                                &mut analysis,
-                                self,
-                                states,
-                                pfx,
-                                augmented_name,
-                                state_id,
-                                term,
-                                None,
-                                &reduce_rule_ids,
-                                coverage,
-                            );
-                            if evidence.record(term, ces.clone())
-                                && let Some(groups) = &mut ambiguities
-                            {
-                                groups.entry(reduce_rules.clone()).or_default().insert(term);
-                            }
-                            diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
+                        let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
+                        let ces = analyze_unresolved(
+                            &mut analysis,
+                            self,
+                            states,
+                            pfx,
+                            augmented_name,
+                            state_id,
+                            term,
+                            None,
+                            &reduce_rule_ids,
+                            coverage,
+                        );
+                        if evidence.record(term, ces.clone())
+                            && let Some(groups) = &mut ambiguities
+                        {
+                            groups.entry(reduce_rules.clone()).or_default().insert(term);
                         }
+                        diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
                     }
 
                     diags.update_reduce_reduce_conflict(reduce_rules, term);
@@ -891,7 +874,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         let mut states = self.build_full(augmented_name, diags)?.states;
 
         // building minimal LR(1)
-        // now merge some states into LALR form, but without conflicts
+        // Share compatible LR cores without introducing conflicts.
         let mut core_map: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for (state_id, state) in states.iter().enumerate() {
             core_map
@@ -1057,260 +1040,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         states = new_states;
         self.populate_shift_reduce_orders(&mut states);
-        self.check_conflicts(augmented_name, &states, &BTreeMap::new(), diags);
-
-        Ok(States { states })
-    }
-
-    /// build LALR(1) parser table from given grammar
-    pub fn build_lalr(
-        &mut self,
-        augmented_name: NonTerm,
-        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
-    ) -> Result<States<TerminalSymbol<Term>, NonTerm>, BuildError<TerminalSymbol<Term>, NonTerm>>
-    where
-        Term: Copy + Ord + Hash,
-        NonTerm: Copy + Hash + Ord,
-    {
-        // build full LR(1) parser table first
-        let mut states = self.build_full(augmented_name, diags)?.states;
-
-        // building LALR(1)
-        // merge every states with same core;
-        // but we do have to check for resolving conflicts
-        let mut core_map: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for (state_id, state) in states.iter().enumerate() {
-            core_map
-                .entry(state.ruleset.clone())
-                .or_default()
-                .push(state_id);
-        }
-
-        let mut merge_into = BTreeMap::new();
-        let mut conflicts_before_merge = BTreeMap::new();
-        for merge_states in core_map.into_values() {
-            // Reuse the full LR(1) states before their action sets are unioned.
-            // A single pre-existing conflict on this token rules out attributing
-            // the whole cell to LALR merging, even if it gains more actions.
-            if diags.enabled && diags.collect_counterexamples && merge_states.len() > 1 {
-                let mut original = BTreeSet::new();
-                for &id in &merge_states {
-                    let state = &states[id];
-                    for (&term, rules) in &state.reduce_map {
-                        if rules.len() > 1
-                            || (!rules.is_empty() && state.shift_goto_map_term.contains_key(&term))
-                        {
-                            original.insert(term);
-                        }
-                    }
-                }
-                conflicts_before_merge.insert(merge_states[0], original);
-            }
-            let mut merge_states = merge_states.into_iter();
-            let state_a = merge_states.next().unwrap();
-            for state_b in merge_states {
-                merge_into.insert(state_b, state_a);
-
-                let mut state_b = std::mem::take(&mut states[state_b]);
-                states[state_a]
-                    .shift_goto_map_term
-                    .append(&mut state_b.shift_goto_map_term);
-                states[state_a]
-                    .shift_goto_map_nonterm
-                    .append(&mut state_b.shift_goto_map_nonterm);
-                for (term, mut reduce_rules) in state_b.reduce_map {
-                    states[state_a]
-                        .reduce_map
-                        .entry(term)
-                        .or_default()
-                        .append(&mut reduce_rules);
-                }
-            }
-        }
-        let mut new_states = Vec::with_capacity(states.len() - merge_into.len());
-        let mut old_to_new = vec![0; states.len()];
-        for (state_id, state) in states.into_iter().enumerate() {
-            if merge_into.contains_key(&state_id) {
-                continue;
-            }
-            let new_state_id = new_states.len();
-            new_states.push(state);
-            old_to_new[state_id] = new_state_id;
-        }
-
-        for state in &mut new_states {
-            for next_state in state.shift_goto_map_term.values_mut() {
-                if let Some(&new_state) = merge_into.get(next_state) {
-                    *next_state = new_state;
-                }
-                *next_state = old_to_new[*next_state];
-            }
-            for next_state in state.shift_goto_map_nonterm.values_mut() {
-                if let Some(&new_state) = merge_into.get(next_state) {
-                    *next_state = new_state;
-                }
-                *next_state = old_to_new[*next_state];
-            }
-        }
-        states = new_states;
-
-        let mut lalr_resolved_sites = Vec::new();
-        for (state_id, state) in states.iter_mut().enumerate() {
-            // check reduce/reduce conflicts resolving by its priority
-            for (&term, reduce_rules) in state.reduce_map.iter_mut() {
-                let Some((max_priority, kept_rules, deleted_rules)) =
-                    self.apply_priority(reduce_rules)
-                else {
-                    continue;
-                };
-                if diags.enabled {
-                    lalr_resolved_sites.push(ResolvedSite::ReduceReduce {
-                        state_id,
-                        term,
-                        kept_rules: kept_rules.clone(),
-                        deleted_rules: deleted_rules.clone(),
-                    });
-                }
-                diags.add_reduce_reduce_resolved(term, max_priority, kept_rules, deleted_rules);
-            }
-
-            // check shift/reduce conflicts resolving
-            for (&term, reduce_rules) in state.reduce_map.iter_mut() {
-                if !state.shift_goto_map_term.contains_key(&term) {
-                    continue;
-                };
-                let Some(&shift_prec) = self.precedence_levels.get(&term) else {
-                    // no precedence for this shift rule
-                    continue;
-                };
-
-                let mut reduces = BTreeMap::new();
-                let mut remove_reduces = BTreeMap::new();
-                let mut remove_shift = true;
-
-                for &reduce_rule in reduce_rules.iter() {
-                    let reduce_op = self.rules[reduce_rule].rule.precedence;
-                    let Precedence::Fixed(reduce_prec) = reduce_op else {
-                        // no fixed operator precedence known at this time
-                        remove_shift = false;
-                        continue;
-                    };
-
-                    // compare precedence
-                    match reduce_prec.cmp(&shift_prec) {
-                        Ordering::Less => {
-                            // reduce < shift => remove reduce
-                            remove_reduces.insert(reduce_rule, reduce_prec);
-                            remove_shift = false;
-                        }
-                        Ordering::Greater => {
-                            // reduce > shift => remove shift, but check other reduce rules
-                            reduces.insert(reduce_rule, reduce_prec);
-                        }
-                        Ordering::Equal => {
-                            // reduce == shift => check reduce type
-                            match self.precedence_types[reduce_prec] {
-                                Some(Associativity::Left) => {
-                                    // reduce first => remove shift
-                                    reduces.insert(reduce_rule, reduce_prec);
-                                }
-                                Some(Associativity::Right) => {
-                                    // shift first => remove reduce
-                                    remove_reduces.insert(reduce_rule, reduce_prec);
-                                    remove_shift = false;
-                                }
-                                None => {
-                                    // no reduce type => conflict
-                                    reduces.insert(reduce_rule, reduce_prec);
-                                    remove_shift = false;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                let shift_rules: Vec<LR0ItemRef> = state
-                    .ruleset
-                    .iter()
-                    .filter_map(|rule_ref| {
-                        if self.rules[rule_ref.production_idx]
-                            .rule
-                            .rhs
-                            .get(rule_ref.dot)
-                            == Some(&Symbol::Terminal(term))
-                        {
-                            Some(*rule_ref)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-
-                if remove_shift {
-                    // remove rules that start with `term`
-                    state.shift_goto_map_term.remove(&term);
-                    state.ruleset.retain(|rule_ref| {
-                        self.rules[rule_ref.production_idx]
-                            .rule
-                            .rhs
-                            .get(rule_ref.dot)
-                            != Some(&Symbol::Terminal(term))
-                    });
-                }
-
-                // remove reduce rules
-                for (&remove_reduce, _) in remove_reduces.iter() {
-                    reduce_rules.remove(&remove_reduce);
-                }
-
-                if !remove_shift && remove_reduces.is_empty() {
-                    continue;
-                }
-
-                if remove_shift {
-                    if diags.enabled {
-                        lalr_resolved_sites.push(ResolvedSite::ShiftReduceReduce {
-                            state_id,
-                            term,
-                            shift_rules: shift_rules.clone(),
-                            kept_reduces: reduces.keys().copied().collect(),
-                        });
-                    }
-                    diags.add_shift_reduce_resolved_reduce(term, shift_rules, shift_prec, reduces);
-                } else {
-                    if diags.enabled {
-                        lalr_resolved_sites.push(ResolvedSite::ShiftReduceShift {
-                            state_id,
-                            term,
-                            shift_rules: shift_rules.clone(),
-                            removed_reduces: remove_reduces.keys().copied().collect(),
-                        });
-                    }
-                    diags.add_shift_reduce_resolved_shift(
-                        term,
-                        shift_rules,
-                        shift_prec,
-                        remove_reduces,
-                    );
-                }
-            }
-            state
-                .reduce_map
-                .retain(|_, reduce_rules| !reduce_rules.is_empty());
-        }
-
-        self.populate_shift_reduce_orders(&mut states);
-        self.populate_resolved_counterexamples(
-            augmented_name,
-            &states,
-            &lalr_resolved_sites,
-            diags,
-        );
-        let conflicts_before_merge = conflicts_before_merge
-            .into_iter()
-            .map(|(id, terms)| (old_to_new[id], terms))
-            .collect();
-        self.check_conflicts(augmented_name, &states, &conflicts_before_merge, diags);
+        self.check_conflicts(augmented_name, &states, diags);
 
         Ok(States { states })
     }
@@ -1668,7 +1398,7 @@ mod tests {
                 states[2].ruleset.insert(item(a, 1));
             }
             let mut diagnostics = DiagnosticCollector::new(true);
-            grammar.check_conflicts('S', &states, &Default::default(), &mut diagnostics);
+            grammar.check_conflicts('S', &states, &mut diagnostics);
             if has_shift {
                 assert_eq!(diagnostics.shift_reduce_conflicts.len(), 1);
                 assert_eq!(
@@ -1717,7 +1447,7 @@ mod tests {
     }
 
     #[test]
-    fn shift_first_terms_populated_for_lr1_and_lalr() {
+    fn shift_first_terms_populated_for_lr1() {
         use crate::parser::nonterminal::NonTerminal;
         use crate::parser::table::{
             ArrayVec, DenseFlatTables, IntermediateTables, ParserTables, RuleInfo,
@@ -1864,110 +1594,104 @@ mod tests {
         ];
 
         for (rep_order, alt_order, expected_order) in cases {
-            for use_lalr in [false, true] {
-                let mut g = build_grammar(rep_order, alt_order);
-                let mut diags = DiagnosticCollector::new(true);
-                let states = if use_lalr {
-                    g.build_lalr(TestNonTerm::Aug, &mut diags).unwrap().states
-                } else {
-                    g.build(TestNonTerm::Aug, &mut diags).unwrap().states
-                };
+            let mut g = build_grammar(rep_order, alt_order);
+            let mut diags = DiagnosticCollector::new(true);
+            let states = g.build(TestNonTerm::Aug, &mut diags).unwrap().states;
 
-                let conflict_state = states
-                    .iter()
-                    .position(|s| {
-                        s.shift_goto_map_term
-                            .contains_key(&TerminalSymbol::Terminal('a'))
-                            && s.reduce_map.contains_key(&TerminalSymbol::Terminal('a'))
-                    })
-                    .expect("expected a shift/reduce conflict state on 'a'");
+            let conflict_state = states
+                .iter()
+                .position(|s| {
+                    s.shift_goto_map_term
+                        .contains_key(&TerminalSymbol::Terminal('a'))
+                        && s.reduce_map.contains_key(&TerminalSymbol::Terminal('a'))
+                })
+                .expect("expected a shift/reduce conflict state on 'a'");
 
-                assert_eq!(
-                    states[conflict_state]
-                        .shift_reduce_orders
-                        .get(&TerminalSymbol::Terminal('a'))
-                        .copied(),
-                    Some(expected_order)
-                );
+            assert_eq!(
+                states[conflict_state]
+                    .shift_reduce_orders
+                    .get(&TerminalSymbol::Terminal('a'))
+                    .copied(),
+                Some(expected_order)
+            );
 
-                let map_term = |t: TerminalSymbol<char>| match t {
-                    TerminalSymbol::Terminal('a') => TestTerm::A,
-                    TerminalSymbol::Terminal('b') => TestTerm::B,
-                    TerminalSymbol::Terminal(_) | TerminalSymbol::Error => TestTerm::Error,
-                    TerminalSymbol::Eof => TestTerm::Eof,
-                    TerminalSymbol::VirtualStart(_) => TestTerm::Start,
-                };
-                let intermediate_rows: Vec<_> = states
-                    .iter()
-                    .cloned()
-                    .map(|s| {
-                        let raw: crate::parser::state::IntermediateState<_, _> = s.into();
-                        crate::parser::state::IntermediateState {
-                            shift_goto_map_term: raw
-                                .shift_goto_map_term
-                                .into_iter()
-                                .map(|(t, target)| (map_term(t), target))
-                                .collect(),
-                            shift_goto_map_nonterm: raw.shift_goto_map_nonterm,
-                            reduce_map: raw
-                                .reduce_map
-                                .into_iter()
-                                .map(|(t, rules)| (map_term(t), rules))
-                                .collect(),
-                            shift_first_terms: raw
-                                .shift_first_terms
-                                .into_iter()
-                                .map(map_term)
-                                .collect(),
-                            chain: None,
-                            ruleset: raw.ruleset,
-                        }
-                    })
-                    .collect();
-                let rules: Vec<_> = g
-                    .rules
-                    .iter()
-                    .map(|r| RuleInfo {
-                        lhs: r.rule.lhs,
-                        len: r.rule.rhs.len(),
-                    })
-                    .collect();
-
-                let sparse: SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8> =
-                    IntermediateTables {
-                        state_rows: intermediate_rows
-                            .iter()
-                            .map(|row| crate::parser::state::IntermediateState {
-                                shift_goto_map_term: row.shift_goto_map_term.clone(),
-                                shift_goto_map_nonterm: row.shift_goto_map_nonterm.clone(),
-                                reduce_map: row.reduce_map.clone(),
-                                shift_first_terms: row.shift_first_terms.clone(),
-                                chain: row.chain.clone(),
-                                ruleset: row.ruleset.clone(),
-                            })
+            let map_term = |t: TerminalSymbol<char>| match t {
+                TerminalSymbol::Terminal('a') => TestTerm::A,
+                TerminalSymbol::Terminal('b') => TestTerm::B,
+                TerminalSymbol::Terminal(_) | TerminalSymbol::Error => TestTerm::Error,
+                TerminalSymbol::Eof => TestTerm::Eof,
+                TerminalSymbol::VirtualStart(_) => TestTerm::Start,
+            };
+            let intermediate_rows: Vec<_> = states
+                .iter()
+                .cloned()
+                .map(|s| {
+                    let raw: crate::parser::state::IntermediateState<_, _> = s.into();
+                    crate::parser::state::IntermediateState {
+                        shift_goto_map_term: raw
+                            .shift_goto_map_term
+                            .into_iter()
+                            .map(|(t, target)| (map_term(t), target))
                             .collect(),
-                        rules: rules.clone(),
+                        shift_goto_map_nonterm: raw.shift_goto_map_nonterm,
+                        reduce_map: raw
+                            .reduce_map
+                            .into_iter()
+                            .map(|(t, rules)| (map_term(t), rules))
+                            .collect(),
+                        shift_first_terms: raw
+                            .shift_first_terms
+                            .into_iter()
+                            .map(map_term)
+                            .collect(),
+                        chain: None,
+                        ruleset: raw.ruleset,
                     }
-                    .into();
-                let dense: DenseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8> =
-                    IntermediateTables {
-                        state_rows: intermediate_rows,
-                        rules,
-                    }
-                    .into();
+                })
+                .collect();
+            let rules: Vec<_> = g
+                .rules
+                .iter()
+                .map(|r| RuleInfo {
+                    lhs: r.rule.lhs,
+                    len: r.rule.rhs.len(),
+                })
+                .collect();
 
-                for action in [
-                    sparse.term_action(conflict_state, TestTerm::A).unwrap(),
-                    dense.term_action(conflict_state, TestTerm::A).unwrap(),
-                ] {
-                    assert_eq!(action.shift_reduce_order(), expected_order);
-                    match expected_order {
-                        ShiftReduceOrder::ShiftFirst => {
-                            assert!(matches!(action, TermActionRef::ShiftThenReduce(_, _)));
-                        }
-                        ShiftReduceOrder::ReduceFirst => {
-                            assert!(matches!(action, TermActionRef::ReduceThenShift(_, _)));
-                        }
+            let sparse: SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8> =
+                IntermediateTables {
+                    state_rows: intermediate_rows
+                        .iter()
+                        .map(|row| crate::parser::state::IntermediateState {
+                            shift_goto_map_term: row.shift_goto_map_term.clone(),
+                            shift_goto_map_nonterm: row.shift_goto_map_nonterm.clone(),
+                            reduce_map: row.reduce_map.clone(),
+                            shift_first_terms: row.shift_first_terms.clone(),
+                            chain: row.chain.clone(),
+                            ruleset: row.ruleset.clone(),
+                        })
+                        .collect(),
+                    rules: rules.clone(),
+                }
+                .into();
+            let dense: DenseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8> =
+                IntermediateTables {
+                    state_rows: intermediate_rows,
+                    rules,
+                }
+                .into();
+
+            for action in [
+                sparse.term_action(conflict_state, TestTerm::A).unwrap(),
+                dense.term_action(conflict_state, TestTerm::A).unwrap(),
+            ] {
+                assert_eq!(action.shift_reduce_order(), expected_order);
+                match expected_order {
+                    ShiftReduceOrder::ShiftFirst => {
+                        assert!(matches!(action, TermActionRef::ShiftThenReduce(_, _)));
+                    }
+                    ShiftReduceOrder::ReduceFirst => {
+                        assert!(matches!(action, TermActionRef::ReduceThenShift(_, _)));
                     }
                 }
             }

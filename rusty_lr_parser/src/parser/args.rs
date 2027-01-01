@@ -1011,7 +1011,7 @@ pub struct GrammarArgs {
         Vec<IdentOrLiteral>,                              // items
     )>,
     pub rules: Vec<RuleDefArgs>,
-    pub lalr: bool,
+    pub warnings: Vec<crate::error::Warning>,
     pub deny_conflicts: bool,
     pub deny_ambiguity: bool,
     pub optimization: Optimization,
@@ -1035,7 +1035,7 @@ impl Default for GrammarArgs {
             terminals: Vec::new(),
             precedences: Vec::new(),
             rules: Vec::new(),
-            lalr: false,
+            warnings: Vec::new(),
             deny_conflicts: false,
             deny_ambiguity: false,
             optimization: Optimization::default(),

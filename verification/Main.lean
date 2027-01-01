@@ -1,3 +1,4 @@
+import RustyLR.Lookahead
 import RustyLR.Early
 import RustyLR.Tables
 import RustyLR.Values
@@ -38,8 +39,22 @@ structure Header where
   used : Array Bool
   deriving FromJson, ToJson
 
-def passes (optimized : Bool) :=
-  if optimized then #["Prune","Minimize","Compress"] else #["Prune"]
+def productionShapes (final : Values.Snapshot) : Array (Nat × Nat) := Id.run do
+  let mut rules := #[]
+  for n in [:final.ir.nts.size] do
+    for prod in final.ir.nts[n]!.rules do rules := rules.push (n,prod.rhs.size)
+  return rules
+
+def passes (optimized merged : Bool) :=
+  if !optimized then #["Prune"]
+  else if merged then #["Prune","Minimize","Merge","Compress"]
+  else #["Prune","Minimize","Compress"]
+
+structure Guards where
+  planned : Bool
+  seeds : Array (Nat × Nat)
+  cells : Array (Nat × Nat)
+  deriving FromJson, ToJson
 
 def checkTables (header : Header) (stages records : Records)
     (before : Option Values.Snapshot := none) : Except String (Array Encoding.State) := do
@@ -49,9 +64,12 @@ def checkTables (header : Header) (stages records : Records)
   if let some source := before then
     unless t.source == source do throw "disconnected normalization"
   let early : Early.Evidence ← decode e
-  let required := passes optimized
-  unless records.size == required.size do throw "wrong number of table passes"
+  let combined := optimized && records.size == 5
+  let required := passes optimized combined
+  unless records.size == required.size + (if combined then 1 else 0) do
+    throw "wrong number of table passes"
   let mut last := none
+  let mut merged := none
   for pass in required, record in records do
     let ("table",v) := record | throw "missing table"
     let w : Tables.Witness ← decode v
@@ -61,7 +79,16 @@ def checkTables (header : Header) (stages records : Records)
     else
       Early.check optimized t early w.input
       Early.finish t.target final optimized used w.output
-    Tables.check w
+    if pass == "Merge" then
+      if final.ir.nts.any (·.merge.isSome) then throw "lookahead merge with semantic merges"
+      Lookahead.check (productionShapes final) w
+      merged := some w
+    else
+      Tables.check w
+      if let some proposal := merged then
+        let some ("guards",data) := records.back? | throw "missing lookahead guards"
+        let guards : Guards ← decode data
+        Lookahead.checkGuards proposal w guards.planned guards.seeds guards.cells
     last := some w.output
   let some rows := last | throw "missing tables"
   return rows
@@ -75,10 +102,7 @@ def emission (header : Header) (before : Option Values.Snapshot) (records : Reco
   let some ("encoding", payload) := records.back? | throw "missing encoding"
   let p : Encoding.Payload ← decode payload
   let source := p.source
-  let mut rules := #[]
-  for n in [:final.ir.nts.size] do
-    for prod in final.ir.nts[n]!.rules do rules := rules.push (n,prod.rhs.size)
-  unless source.rules == rules && source.starts == final.starts.size &&
+  unless source.rules == productionShapes final && source.starts == final.starts.size &&
       source.terminals == final.ir.classes.size && source.nonterms == final.ir.nts.size do
     throw "grammar and production metadata disagree"
   let rows ← checkTables header (records.extract 0 2) (records.extract 2 (records.size-1)) before
@@ -96,6 +120,9 @@ def fragment (records : Records) : Except String Unit := do
       | throw "missing optimization evidence"
     let _ ← checkGrammarPasses i g o
   | #[("table",v)] => Tables.check (← decode v)
+  | #[("merge",v)] =>
+    let (rules,w) ← decode v
+    Lookahead.check rules w
   | #[("tables",v)] =>
     let (header, stages, rows) ← decode v
     let _ ← checkTables header stages rows

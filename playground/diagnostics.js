@@ -114,7 +114,6 @@ const Diagnostics = (() => {
     item.append(caption, body);
     const notes = [];
     if (conflict.incomplete) notes.push("Some action pairs could not be checked.");
-    if (conflict.lalr_merge) notes.push("This group includes conflicts from LALR merging.");
     if (!options.length) notes.push("No pair example is available. See the original report.");
     if (notes.length) item.append(element("p", "caseNote", notes.join(" ")));
     item.append(reportText(message, false));

@@ -443,6 +443,7 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unproductive",
     "unused_nonterm_data",
     "ambiguous_repetition",
+    "deprecated_directive",
     "binding_shadow",
     "list_allocator",
     "substitution_typo",
@@ -462,6 +463,11 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
 /// and parser generation (e.g., unused symbols, cycles, etc.).
 #[derive(Debug, Clone)]
 pub enum Warning {
+    /// An obsolete directive recognized only to diagnose existing grammars.
+    DeprecatedDirective {
+        location: Location,
+        message: &'static str,
+    },
     /// An alternative explicitly binds the same name more than once.
     BindingShadow {
         nonterm_name: Located<String>,
@@ -500,6 +506,7 @@ pub enum Warning {
 impl Warning {
     pub fn name(&self) -> &'static str {
         match self {
+            Warning::DeprecatedDirective { .. } => "deprecated_directive",
             Warning::BindingShadow { .. } => "binding_shadow",
             Warning::SubstitutionTypo { .. } => "substitution_typo",
             Warning::ListAllocator { .. } => "list_allocator",
@@ -513,6 +520,7 @@ impl Warning {
 
     pub fn suggestion(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
+            Warning::DeprecatedDirective { .. } => format!("%allow {};", self.name()),
             Warning::SubstitutionTypo { name, .. } => format!("%allow substitution_typo({name});"),
             Warning::ListAllocator { nonterm_name, .. }
             | Warning::AmbiguousRepetition { nonterm_name, .. }
@@ -608,7 +616,8 @@ impl Warning {
                 binding, previous, ..
             } => vec![binding.location(), *previous],
             Warning::SubstitutionTypo { name, .. } => vec![name.location()],
-            Warning::ListAllocator { location, .. }
+            Warning::DeprecatedDirective { location, .. }
+            | Warning::ListAllocator { location, .. }
             | Warning::AmbiguousRepetition { location, .. } => vec![*location],
             Warning::NonTermUnreachable { nonterm_name } => vec![nonterm_name.location()],
             Warning::UnusedNonTermData { nonterm_name } => vec![nonterm_name.location()],
@@ -620,6 +629,7 @@ impl Warning {
     /// Formats a short diagnostic message describing the warning.
     pub fn short_message(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
+            Warning::DeprecatedDirective { message, .. } => (*message).into(),
             Warning::SubstitutionTypo { name, candidate } => {
                 format!("Unknown substitution `${name}`. Did you mean `${candidate}`?")
             }

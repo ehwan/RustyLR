@@ -1108,20 +1108,19 @@ mod compact_linear_plan {
     }
 }
 
-mod forced_lalr_reductions {
+mod forced_caller_reductions {
     use super::*;
     use rusty_lr::parser::Parser as ParserTrait;
     use rusty_lr::parser::table::ParserTables;
     use rusty_lr::parser::terminalclass::TerminalClass;
 
     lr1! {
-        %lalr;
         %optimize balanced;
         %tokentype char;
         %start S;
 
         S(char): 'a' Group 'x' { 'x' } | 'b' Group 'y' { 'y' };
-        Group(()): Item Empty {};
+        Group(()): Empty Item {};
         Item(()): 'c' {};
         Empty(()): "" {};
     }
@@ -1185,14 +1184,14 @@ mod forced_lalr_reductions {
     }
 
     #[test]
-    fn can_feed_checks_the_full_lalr_chain_without_running_actions() {
+    fn can_feed_checks_the_full_chain_without_running_actions() {
         for (prefix, valid, invalid) in [('a', 'x', 'y'), ('b', 'y', 'x')] {
             let mut dfs = SDfsContext::new();
             dfs.feed(prefix).unwrap();
             dfs.feed('c').unwrap();
             let stack = dfs.state_stack().collect::<Vec<_>>();
 
-            // The merged LALR state permits either lookahead on Item. Only
+            // The shared state permits either lookahead on Item. Only
             // the goto after Group reveals which terminal can actually shift.
             let class = <Parser as ParserTrait>::TermClass::from_term(&invalid);
             assert!(Parser::get_tables().reduce(dfs.state(), class).is_some());

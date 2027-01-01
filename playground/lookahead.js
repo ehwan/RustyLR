@@ -58,7 +58,6 @@ function compareLookahead(report, initial, select, inspect, close) {
       result.reason + " For this pair the bound and ambiguity remain undecided.");
     const rules = element("div", "pairRules");
     if (pair.incomplete) note.append(" Some other pairs could not be checked.");
-    if (pair.lalr_merge) note.append(" This group also includes conflicts caused by LALR state merging.");
     for (const a of actions) {
       const row = element("div");
       Diagrams.action(row, a);

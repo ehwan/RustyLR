@@ -83,6 +83,8 @@ separate obligation.
 grammar and the production usage mask. All builds include normalization,
 early LR states, pruning and encoding. Optimized builds also include the
 grammar trace between two value passes, minimization and chain compression.
+When [lookahead merging](#lookahead-merging) saves states, an extra table
+and a record of guarded reductions describe the transformation.
 Each stage checks its input against the preceding output. The final encoding
 must use the checked rows and production metadata.
 
@@ -92,17 +94,32 @@ must use the checked rows and production metadata.
 | [Grammar rewrites](Grammar.md) | Replay terminal partitions, reachability, productivity, unit substitution and compaction. The unit proofs cover nested helper execution order for any interpreter. |
 | [Normalization](Grammar.md#normalization) | Replay optional expansions, marker trials, reduction cycle checks and repetition rotations. Match the ordered productions and priorities supplied to the LR builder. |
 | [Early LR states](Grammar.md#early-lr-states) | Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
-| [LR and LALR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Only minimization may identify rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
+| [LR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Minimization can identify equivalent rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
+| [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the guarded cells of the compressed table. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 
 `Tables.check_sound` states that successful replay gives logical tables that agree from the root along **every finite path**, including paths looping through a cycle. A path selects successor positions. At the endpoint both walks fail or both expose the same ordered row after renaming destinations. Observations include reductions, preferences, shift and goto labels, push flags, folds and multiplicities. The physical interpretation of a chain is part of the model.
+
+## Lookahead merging
+
+The optional `Merge` pass follows ordinary minimization and precedes chain compression. It starts from the LR table after conflict resolution. It preserves the existing alternatives, preferences, shifts, gotos and folds. A candidate may add a previously absent reduction only in a row with a single forced production. The generator splits incompatible groups and retries the remaining proposal as a whole. It compares final state counts and estimated action and goto storage with chain compression applied to both candidates.
+
+[Lookahead.lean](RustyLR/Lookahead.lean) projects the proposed reduction masks onto the original predecessor graph. For every new cell it follows the forced reductions on the same terminal or EOF. It remembers the exposed caller after a pop, includes all possible earlier frames and checks closure under further reductions in the entire proposal. A reachable shift, missing goto, possible underflow, subsequent empty production or non-consuming unit cycle invalidates the proposal. The initial reduction may be empty. A long chain can depend on arbitrarily many **past** stack frames while requiring only the current lookahead.
+
+`Lookahead.same_language` proves that a checked extension accepts exactly the same finite words for every start symbol in this syntax model. Each run starts in state zero and shifts a virtual start, the input and EOF. `same_runs` keeps the sequence of rule IDs before each shift and the final stack, including the effect of folded appends. `same_choices` preserves the ordered reduction list, including duplicates, at every cell that can reach a shift. The model uses original state IDs throughout.
+
+`Lookahead.check_sound` also covers expected symbols. `same_plans` preserves whether a terminal can shift from the current stack. A failed reduction prefix can still expose a nonterminal goto. For each such report in the extended table, `same_reports` gives a prefix with the same reductions from the original stack on some original lookahead, and conversely. A different lookahead may witness a report only from the initial row of the query.
+
+The ordinary table checker verifies the exact quotient of the extended model. Separate executable checks protect conflict previews and exclude semantic merges. The `guards` record lists changed cells in the original rows and their physical coordinates after both merge and chain compression. The generator runs its own checks even when the optional Lean checker is absent.
+
+The runtime must check a newly enabled reduction before running its action. A branch that lacks a shift on the current token cannot use that reduction for recovery. [Generated parser tests](../rusty_lr/tests/lookahead_merge.rs) cover rejection, result order, repeated answers, EOF, expected tokens and recovery. These tests exercise Rust execution outside the theorem. As elsewhere, actions on impossible paths may be skipped.
 
 ## Trust boundary
 
 [Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
-The trusted steps include parsing and typing the original grammar, LR and
-LALR construction (including the supplied item sets and conflict resolution),
+The trusted steps include parsing and typing the original grammar, LR
+construction (including the supplied item sets and conflict resolution),
 Rust emission, compilation and the runtime. The checker replays the recorded
 rewrites and validates their guards. The [local theorems](Grammar.md#proof-boundary)
 do not yet give language equivalence for the whole pipeline.

@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 use super::Grammar;
 use super::ResolvedTableLayout;
+use super::StateRow;
 use super::TerminalClass;
 use crate::parser::args::TableLayout;
 
@@ -85,9 +86,17 @@ impl Grammar {
     // Explain the same comparisons used for generation. Forced sparse layouts
     // skip the size calculation entirely unless the user asks for estimates.
     pub(super) fn select_table_layout(&self, report: Option<&mut String>) -> ResolvedTableLayout {
+        self.select_layout_for(&self.states, report)
+    }
+
+    fn select_layout_for(
+        &self,
+        states: &[StateRow],
+        report: Option<&mut String>,
+    ) -> ResolvedTableLayout {
         use ResolvedTableLayout::{DenseFlat, DirectDense, SparseFlat};
 
-        let sizes = LazyCell::new(|| self.table_sizes());
+        let sizes = LazyCell::new(|| self.table_sizes(states));
         let select = |layout, reason: std::fmt::Arguments| {
             if let Some(out) = report {
                 let TableSizes {
@@ -165,14 +174,14 @@ impl Grammar {
 
     // Compare the hot lookup arrays with host-independent estimates.
     // All layouts share state, chain, rule and folded-shift metadata.
-    fn table_sizes(&self) -> TableSizes {
+    fn table_sizes(&self, states: &[StateRow]) -> TableSizes {
         let mut dense_action_slots = 0usize;
         let mut dense_goto_slots = 0usize;
         let mut sparse_action_entries = 0usize;
         let mut sparse_goto_entries = 0usize;
         let mut max_reduce_rules = 1usize;
 
-        for state in &self.states {
+        for state in states {
             for (_, rules) in &state.reduce_map {
                 max_reduce_rules = max_reduce_rules.max(rules.len());
             }
@@ -272,7 +281,7 @@ impl Grammar {
                 8
             }
         };
-        let state_count = self.states.len();
+        let state_count = states.len();
         let term_stride = self.terminal_classes.len() + 2 + self.start_rule_names.len();
         let nonterm_stride = self.nonterminals.len();
 
@@ -326,5 +335,16 @@ impl Grammar {
             dense: dense_flat_hot_bytes,
             sparse,
         }
+    }
+
+    pub(super) fn lookup_bytes(&self, states: &[StateRow]) -> usize {
+        let layout = self.select_layout_for(states, None);
+        let sizes = self.table_sizes(states);
+        let flat = match layout {
+            ResolvedTableLayout::DirectDense => sizes.direct,
+            ResolvedTableLayout::DenseFlat => sizes.dense,
+            ResolvedTableLayout::SparseFlat => sizes.sparse,
+        };
+        self.packed_lookup_bytes(states, layout, flat)
     }
 }
