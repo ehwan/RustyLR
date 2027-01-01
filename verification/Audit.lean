@@ -23,7 +23,13 @@ run_cmd do
     ``RustyLR.Encoding.target_fields, ``RustyLR.Encoding.fold_fields,
     ``RustyLR.Encoding.shift_fields, ``RustyLR.Encoding.reduction_fields,
     ``RustyLR.Encoding.class_fields, ``RustyLR.Encoding.continuation_fields,
-    ``RustyLR.Encoding.conflict_preference]
+    ``RustyLR.Encoding.conflict_preference,
+    ``RustyLR.Counted.probe_sound, ``RustyLR.Counted.miss_sound,
+    ``RustyLR.Counted.advance_sound, ``RustyLR.Counted.resume_sound,
+    ``RustyLR.Counted.walk_sound, ``RustyLR.Counted.check_sound,
+    ``RustyLR.Counted.projection_sound, ``RustyLR.Counted.verify_sound,
+    ``RustyLR.Counted.skip_counter, ``RustyLR.Counted.skip_sound,
+    ``RustyLR.Counted.handoff_value, ``RustyLR.Counted.stored_step, ``RustyLR.Counted.stored_exit, ``validate_sound]
   for name in proofs do
     for ax in ← collectAxioms name do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do

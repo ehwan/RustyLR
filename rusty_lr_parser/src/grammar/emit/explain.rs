@@ -86,7 +86,18 @@ impl Grammar {
                 .as_ref()
                 .map_or(self.states.len(), |p| p.goto_rows);
             let bytes = self.states.len() * 4 * plan.width + stored * 2 * plan.nt_width;
+            let row_bytes = 4 * plan.width + 2 * plan.nt_width;
             writeln!(out, "Packed lookup bytes       {bytes} (actions and gotos)").unwrap();
+            if let Some(counted) = self.counted_plan() {
+                writeln!(
+                    out,
+                    "Counted repetition        {} -> {} rows, {} lookup bytes without tree",
+                    self.states.len(),
+                    counted.count,
+                    counted.count * row_bytes
+                )
+                .unwrap();
+            }
         }
 
         if self.lookahead_savings != 0 {

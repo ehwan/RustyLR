@@ -1881,6 +1881,13 @@ where
     }
 }
 
+impl DirectTables {
+    // Only the deterministic batch path can execute a counted shift.
+    // Tree construction uses the original table and individual shifts.
+    #[doc(hidden)]
+    pub const COUNTED_BATCH: bool = !cfg!(feature = "tree");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

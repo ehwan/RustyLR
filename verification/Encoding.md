@@ -13,6 +13,7 @@ the physical representations selected for this grammar.
 | Default reductions | A single forced rule and the exact terminal mask, including exclusions |
 | Batch continuations | Column offsets and source indices. Every displaced slot in use preserves its goto destination and push bit. Class-specific slots also preserve the lookahead. |
 | Repeated scanner shifts | Every state and class in the reported block shifts to the computed destination with no payload, fold or chain. |
+| [Counted repetitions](#counted-repetitions) | Ordinary packed words, compact actions and gotos, transitions on each input class and the synthesized value at each exit |
 
 The [exporter](../rusty_lr_parser/src/grammar/emit/tables/certificate.rs)
 captures DFS cells before rendering them as Rust. It obtains deterministic words
@@ -57,6 +58,80 @@ and valid optimized input states. A successful check alone cannot establish that
 the optimization preserved the original grammar or that the generated parser
 implements the lookup semantics. Generated source and runtime tests still cover
 those boundaries.
+
+## Counted repetitions
+
+Consider a byte field `[b'0'-b'9']{2,128}` followed by `b';'`.
+After one digit only another digit is possible. After two digits a semicolon
+can also end the field. After 128 digits the next digit is an error at its
+own input index. A check in the final action would be too late to enforce
+these lookahead decisions.
+
+The [generator](../rusty_lr_parser/src/grammar/emit/counted.rs) starts with
+the same normalized grammar, resolved conflicts and optimized LR table as
+ordinary emission. For each candidate entry it symbolically executes the
+first shift and every subsequent prefix up to the upper bound. Reductions
+must stay above the entry and may only discard data or construct an ordered
+list from the tokens. Each lookahead must shift one more item, fail, or
+return the field to its caller with the same lookahead still pending. All
+allowed lengths must have the same continuation. A failed check or exhausted
+analysis budget keeps the ordinary implementation.
+
+The generated driver stores a single frame and uses the existing 16-bit
+cursor as a count. Its open row loops on the item class. A separate row
+exposes the smaller expected set below the minimum when necessary. At the
+upper bound the driver installs the caller's exit row and clears the count.
+An earlier delimiter uses the same actions as that exit. The zero-length
+path, if present, keeps its original reductions. No per-length stack is
+emitted.
+
+An initial shift chain can be part of the field if every step matches the
+same class and value policy. The generator checks each step of the chain.
+For a discarded run, the parser can advance the counter in a local variable
+and publish it at a delimiter, the upper bound or the end of a chunk.
+For retained tokens the parser can keep one to three items inline while
+the count is below the minimum. Every permitted return sees the completed
+vector in the context allocator.
+
+Two callers can share a reduction on a delimiter that only one caller
+accepts. In that case a real token may complete the field and then fail in
+the caller. The driver preserves the caller's expected set on this miss.
+EOF uses the existing noncommitting lookahead planner. The
+[integration tests](../rusty_lr/tests/counted_loop.rs) exercise both paths,
+chunk boundaries, cloning, action rejection and repeated use of a field.
+
+Selection currently targets small deterministic tables with automatic
+layout, a single `u8` or `char` class per field, default locations and
+short gaps between fields. A field can be inside a nested or separated
+list. Its outer productions still run normally. Competing actions, recovery,
+semantic merges, surviving shift chains, custom locations, explicit layouts
+and insufficient savings keep the ordinary parser. The target runtime selects
+the ordinary table when building trees or when it predates counter support.
+The generated driver and table selection are absent from unselected grammars.
+
+In a complete version 2 certificate, `packing = "counted"` requires one
+`counted` record immediately before `encoding`. The latter still describes
+the ordinary table and passes the usual packing checks. The
+[counter checker](RustyLR/Counted.lean) independently replays the original
+actions with distinct token occurrence numbers,
+checks the list at each return and reconstructs every compact cell.
+Each exterior shift maps to the same logical target or a checked field. A deleted
+goto must be private and unused by every surviving reduction. The checker
+also compares expected terminal classes after a failed lookahead has
+triggered partial reductions.
+
+`Counted.check_sound` proves by induction that, after the shared first shift,
+every finite suffix of legal classes gives the same pending count or the
+same stopping position, lookahead and return value. A miss returns no
+value. A successful handoff includes the ordered token occurrences or the
+empty semantic value. `stored_step` and `stored_exit` justify the delayed
+list construction for every inline capacity. `skip_sound` covers a batch
+of matching classes within the upper bound. `validate_sound` connects
+the field theorem to the grammar and table in an accepted file. These results
+use the checked model of the private region. Quoting Rust, executing user
+actions, allocation behavior and runtime dispatch remain outside that proof.
+The generator's checks always run when selecting a loop. Independent Lean
+replay follows the [verification settings](README.md#build-and-replay).
 
 ## Mutation tests
 

@@ -97,6 +97,7 @@ must use the checked rows and production metadata.
 | [LR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Minimization can identify equivalent rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
 | [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the affected cells of the compressed table. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
+| [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
 
 `Tables.check_sound` states that successful replay gives logical tables that agree from the root along **every finite path**, including paths looping through a cycle. A path selects successor positions. At the endpoint both walks fail or both expose the same ordered row after renaming destinations. Observations include reductions, preferences, shift and goto labels, push flags, folds and multiplicities. The physical interpretation of a chain is part of the model.
 

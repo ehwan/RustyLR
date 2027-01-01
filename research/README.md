@@ -7,6 +7,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Opening CLI diagnostics in the Playground](#opening-cli-diagnostics-in-the-playground) | Select a pair by its cell and ordered actions. A replay needs both aligned operations. |
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
 | [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
+| [Runtime bounds on repetition](#runtime-bounds-on-repetition) | A checked loop reduces table rows for bounded fields. Some short failures and incremental inputs take longer. |
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
 | [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
@@ -46,6 +47,12 @@ A representative production alone mislabeled `(A|B)+` on `abba` after terminal m
 The [browser timeline](../playground/README.md#follow-error-recovery) keeps the failed stacks for the current token until all ordinary alternatives have been exhausted. Recovering immediately would add a result for `aby`. Deduplicating stacks would lose one of the two results for `ab?y`. An earlier replay failure on a buffered token is ineligible. Explore choices on the synthetic symbol before resuming the next saved stack.
 
 The last `@error` alone hides earlier ranges. [Nested JSON recovery](optimization-contracts.md#recovery-and-diagnostic-lifetime) can discard a completed subtree and its diagnostic. Track the synthetic nodes on the selected path and retain the unwind that removed each one. The [tests](../playground/recovery.test.js) cover both surviving and discarded errors. Revisit semantic rejection and merges if the generated parser can supply trusted events.
+
+## Runtime bounds on repetition
+
+**2027-01-01 · [Study and per-grammar results](repetition/merge/README.md).** After the table optimizations in `90114ba0`, a digit field with bounds `{2,128}` and a delimiter still used 48 rows. A counter brought it down to eight. Replaying the original table for each lookahead detects cases where a field can finish before the caller rejects the token. A check in the final action would miss that distinction.
+
+For the 267 selected grammars, successful `parse()` calls sped up by 3.69× on average (geometric mean). Some short failures got slower, especially when the enclosing action returns a large value. The benefit also depends on how input is delivered. Revisit the selection criteria if incremental parsing becomes the primary workload. Ambiguous choices and rollback still use the original driver.
 
 ## Parameterized grammar patterns
 

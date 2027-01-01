@@ -162,7 +162,9 @@ impl Grammar {
     }
 
     pub(super) fn clear_encoding(&self) {
-        self.evidence.borrow_mut().retain(|r| r[0] != "encoding");
+        self.evidence
+            .borrow_mut()
+            .retain(|r| r[0] != "encoding" && r[0] != "counted");
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
@@ -227,9 +229,10 @@ impl Grammar {
             json!(["generator", self.certificate_header()]),
         ];
         let evidence = self.evidence.borrow();
-        records.extend(evidence.iter().filter(|r| r[0] != "encoding").cloned());
+        let emitted = |r: &&serde_json::Value| r[0] == "encoding" || r[0] == "counted";
+        records.extend(evidence.iter().filter(|r| !emitted(r)).cloned());
         records.extend(self.tables());
-        records.extend(evidence.iter().filter(|r| r[0] == "encoding").cloned());
+        records.extend(evidence.iter().filter(emitted).cloned());
         let text = serde_json::to_string(&records).map_err(|e| e.to_string())?;
         run_checker(path, false, &text)?;
         Ok(text)

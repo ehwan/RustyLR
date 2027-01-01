@@ -511,6 +511,39 @@ fn certificate_inspection_rejects_old_versions_and_malformed_input() {
 
 #[test]
 #[ignore = "requires the Lean checker from the same revision"]
+fn counted_certificate_inspection_checks_the_compact_dimensions() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = "%% %tokentype u8; %start S; S: [b'0'-b'9']{2,128}! b';'!;";
+    fs::write(dir.path().join("input.rustylr"), source).unwrap();
+    let cert = dir.path().join("evidence.json");
+    let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+        .current_dir(dir.path())
+        .args([
+            "--emit-certificate",
+            "evidence.json",
+            "input.rustylr",
+            "parser.rs",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let args = ["--inspect-certificate", cert.to_str().unwrap()];
+    let inspection = session(source, &args, "", 0);
+    assert!(inspection.contains("Counted repetition"), "{inspection}");
+    let mut records: Vec<serde_json::Value> =
+        serde_json::from_slice(&fs::read(&cert).unwrap()).unwrap();
+    let i = records.len() - 2;
+    assert_eq!(records[i][0], "counted");
+    records[i][1]["actions"].as_array_mut().unwrap().pop();
+    fs::write(&cert, serde_json::to_vec(&records).unwrap()).unwrap();
+    assert!(session(source, &args, "", 1).contains("Malformed counted repetition"));
+    records.remove(i);
+    fs::write(&cert, serde_json::to_vec(&records).unwrap()).unwrap();
+    assert!(session(source, &args, "", 1).contains("Expected the counted record"));
+}
+
+#[test]
+#[ignore = "requires the Lean checker from the same revision"]
 fn generator_files_match_their_build_and_report_disconnected_snapshots() {
     let dir = tempfile::tempdir().unwrap();
     let source = include_str!("../../example/calculator/src/parser.rustylr");
