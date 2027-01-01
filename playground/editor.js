@@ -255,6 +255,7 @@ const GrammarEditor = (() => {
     } catch { /* Keep line navigation available if declarations cannot be read. */ }
     if (request !== id || entry !== active || source !== text || !dialog.open || !current()) return;
     dialog.close();
+    if (dialog === railroad && analysis.open) analysis.close();
     if (match) target(match.range);
     else search(false, name);
   }

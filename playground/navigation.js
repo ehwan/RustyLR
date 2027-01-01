@@ -126,7 +126,7 @@ const Navigation = (() => {
         if (target.context) $("stateButton").click();
         return;
       case "diagram":
-        await openDiagram();
+        await openDiagram(undefined, undefined, target.rule);
         if (railroad.open && target.rule) {
           if (![...$("railRule").options].some(o => o.value === target.rule)) {
             railroad.close();

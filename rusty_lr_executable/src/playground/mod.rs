@@ -18,6 +18,19 @@ use rusty_lr_parser::{GrammarArgs, Location, Optimization, SpanManager};
 use serde::Deserialize;
 use serde::Serialize;
 
+// Diagram links always name a written nonterminal. Neither a generated
+// helper nor the virtual entry production has a declaration to visit.
+fn source_rule(g: &Grammar, id: usize) -> Option<&str> {
+    use rusty_lr_core::{Symbol, TerminalSymbol};
+    let rule = &g.builder.rules[id].rule;
+    let nt = &g.nonterminals[rule.lhs];
+    let augmented = matches!(
+        rule.rhs.first(),
+        Some(Symbol::Terminal(TerminalSymbol::VirtualStart(_)))
+    );
+    (!nt.is_auto_generated() && !augmented).then(|| nt.name.value().as_str())
+}
+
 pub use diagram::Diagram;
 #[cfg(not(target_arch = "wasm32"))]
 pub use optimization::Comparison;
@@ -217,7 +230,9 @@ impl Project {
                         .line
                 }),
             message: d.format_plain(false),
-            lookahead: info.map(|i| lookahead::pairs(g, i)).unwrap_or_default(),
+            lookahead: info
+                .map(|i| lookahead::pairs(g, i, interactive))
+                .unwrap_or_default(),
             conflict: info
                 .filter(|_| interactive)
                 .and_then(|i| lookahead::conflict(g, i)),

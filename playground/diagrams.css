@@ -1,0 +1,66 @@
+/* Use the same destination for a written production throughout the viewer. */
+#bindDiagram { min-height: 26px; color: var(--bind); font-size: 12px; gap: 4px; padding: 2px 5px }
+#bindDiagram svg { width: 16px; height: 16px }
+.diagramAction { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; min-width: 0 }
+#analysis .diagramAction .diagramLink, #analysis .diagramOptions summary {
+  color: #285189; font-size: 13px; text-decoration: underline; padding: 0 3px;
+  min-height: 26px; overflow-wrap: anywhere; max-width: 100%;
+}
+#analysis .diagramOptions { border: 0; margin: 0 }
+.diagramOptions button { display: inline-flex; margin-right: 6px }
+.diagramHeading { display: flex; align-items: center; gap: 8px }
+#railroad .dialogShare { margin: 0 0 0 auto; flex-shrink: 0 }
+#railroad #ruleBack { border: 1px solid var(--line); color: #315180; min-width: 30px }
+#railroad #ruleBack svg { width: 14px }
+#graphTools { justify-content: space-between; gap: 6px }
+#railroad #graphPicker { display: none }
+#graphModes button { padding-inline: 7px }
+#railroad #graphKey .link { color: #526883 }
+#graphView g:focus-visible rect { stroke: #bc3d14; stroke-width: 4 }
+#ruleInfo summary { height: auto; min-height: 32px; padding-block: 5px; margin-left: 14px }
+#ruleInfo .compactStats { display: none }
+#ruleInfo .ruleList button { min-height: 28px; min-width: 26px }
+#ruleInfo .ruleLine button { min-height: 24px; padding: 0 2px }
+#ruleInfo details { margin-top: 9px }
+#ruleInfo summary:hover { color: #244c81 }
+#ruleInfo h3 { scroll-margin-block-start: 16px }
+@media (max-width: 1010px) {
+  #railroad #graphPicker { display: block }
+  #railroad #graphModes { display: none }
+  #graphMode { height: 33px; background: #edf3ff; color: #22487e; text-overflow: ellipsis; font-size: 14px }
+  #graphBoard { min-height: 348px; height: clamp(348px,50dvh,530px) }
+  #ruleInfo { max-height: none; overflow: visible; padding: 12px }
+  #ruleInfo .ruleTags, #ruleInfo h3 { display: inline-flex; flex-wrap: wrap; align-items: center; margin: 0 10px 0 0 }
+  #ruleInfo h3 { font-size: 16px; display: inline }
+  #ruleInfo h4 { margin: 8px 0 3px }
+  #ruleInfo .ruleList button { padding: 5px 8px; min-height: 32px }
+  #ruleInfo .ruleLine button, #ruleInfo summary { min-height: 32px }
+  #railroad #diagramControls { gap: 7px }
+  #graphStats { display: none }
+  #ruleInfo .compactStats { display: block; margin: 8px 0 0 }
+}
+@media (max-width: 720px) {
+  #railroad .diagramHeading { gap: 4px }
+  #railroad .dialogShare { padding: 4px 7px; font-size: 13px }
+  #railroad #railTitle { font-size: 17px; gap: 6px }
+  #railIntro { margin: 7px 0; font-size: 13px }
+  #railroad .fileRow { margin: 7px 0; gap: 4px 8px }
+  #railroad .fileRow button { font-size: 13px; padding: 3px 6px }
+  #graphPanel { margin-top: 8px }
+  #railroad #ruleSource { padding-inline: 3px }
+  #railroad #railRule { height: 35px; padding-inline: 7px 24px; font-size: 14px }
+  #railroad #diagramControls .picker { flex-basis: 94px; min-width: 94px }
+  #railroad .fileRow #railFile { flex-basis: 110px }
+  #graphView { scrollbar-width: thin }
+}
+@media (max-width: 370px) {
+  #railTitle > svg, #diagramMode svg { display: none }
+  #railroad #diagramMode button { font-size: 13px }
+  #railroad #railTitle { font-size: 16px }
+  #railroad #railFile { font-size: 12px }
+  #graphMode { font-size: 13px; padding-inline: 6px 20px }
+  #railroad #graphPicker i { right: 4px }
+}
+@media (forced-colors: active) {
+  #graphView g:focus-visible rect { stroke: Highlight }
+}

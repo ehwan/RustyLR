@@ -631,6 +631,35 @@ test("Context keeps duplicate paths and links to the next choice of each live fo
   }
 });
 
+test("diagram targets include every written shift source and stay out of plain reports", async () => {
+  const source = "%start S; S: A | B | C 'x'; A: 'a' 'x'; B: 'a' 'x' 'b'; C: 'a';";
+  const {diagnostics} = await RustyLR.analyze(source, "none", true);
+  const actions = diagnostics.flatMap(d => [...d.lookahead ?? [], ...d.conflict?.ambiguous ?? []])
+    .flatMap(pair => pair.actions);
+  assert.deepEqual(actions.find(a => a.label === "Shift").sources, ["A","B"]);
+  assert.deepEqual(actions.find(a => a.label === "Reduce C").sources, ["C"]);
+  assert.doesNotMatch(JSON.stringify(await RustyLR.analyze(source, "none")), /"sources":/);
+});
+
+test("diagram links follow written declarations for aliases, Unicode and helpers", async () => {
+  const source = "// 😀\n%start 단어; 단어: alias=Letter+; Letter: 'x';";
+  for (const level of ["none","balanced"]) {
+    const trace = await parse(source, "xx", "단어", level);
+    const model = Bindings.model(trace, source, "xx");
+    const names = new Set();
+    function check(node) {
+      const rule = model.declaration(node);
+      if (!node.children || Bindings.origin(trace,node)?.generated) assert.equal(rule, undefined);
+      if (rule) names.add(rule);
+      node.children?.forEach(check);
+    }
+    check(trace.steps.at(-1).stack[0]);
+    assert.ok(names.has("단어"));
+    assert.ok(!names.has("alias"));
+    assert.ok([...names].every(n => n === "단어" || n === "Letter"));
+  }
+});
+
 test("Optimization groups competing actions with their own table's state numbers", async () => {
   const { grammar } = examples[0];
   const report = await RustyLR.optimization(grammar);

@@ -152,7 +152,7 @@ const Diagnostics = (() => {
       const columns = element("div", "actionPair");
       for (const [i, action] of actions.entries()) {
         const column = element("div");
-        column.append(element("strong", "", action.label), element("code", "", action.production));
+        Diagrams.action(column, action);
         if (visit) {
           const {id, accept} = visit.paths[i], end = result.branches[id].end;
           const go = element("button", accept ? "acceptedPath" : "rejectedPath", "Branch " + (id+1) +
