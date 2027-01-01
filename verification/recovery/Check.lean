@@ -369,8 +369,8 @@ def check (fixtures : Array Fixture) : Except String Counts := do
         (f.name != "fold" || f.payload.flat.any (·.sparse)) &&
         f.source.states.any (·.chain.isSome) == (f.name == "chain") do
       throw s!"unexpected starts, layout, compression or merge evidence for {f.name}"
-    let table ← Recovery.Table.load f.payload
-    let g := Recovery.Table.graph f.source table
+    let (table,ranking) ← Recovery.Table.load f.payload
+    let g := Recovery.Table.graph f.source ranking
     let allow : Permit := fun _ r => !r.1.any (fun i => (f.source.rules[i]?).map Prod.fst == f.bad)
     let e := Checkpoint.environment f.source table 31 allow
     gates f e.probe e.act

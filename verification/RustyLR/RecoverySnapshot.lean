@@ -444,10 +444,10 @@ private theorem emitted {e : Env} {enabled k sym ss i candidates} :
 /-- Tie the runtime hook's observable record to #288's DFS.Exec on the
     *decoded* program. The logical bottom is removed from every occurrence.
     The input index is absolute. Error, EOF and start never open the gate. -/
-theorem checked_gate {p t depth allow enabled word s}
-    (load : Table.load p = .ok t)
+theorem checked_gate {p t r depth allow enabled word s}
+    (load : Table.load p = .ok (t,r))
     (ok : checkBoundary p.source (environment p.source t depth allow)
-      (Table.graph p.source t) enabled word s = .ok ()) (a i candidates) :
+      (Table.graph p.source r) enabled word s = .ok ()) (a i candidates) :
     ∃ m, Encoding.logical p = .ok m ∧ DFS.decodeProgram p m = .ok (DFS.reference m) ∧
     t = DFS.table p.source (DFS.reference m) ∧
     let e := environment p.source t depth allow
@@ -470,10 +470,10 @@ theorem checked_gate {p t depth allow enabled word s}
 /-- For each observed stack and any lookahead, including error and EOF,
     the extra graph check guarantees existence of a sufficient depth and
     the same order as the DFS iterator. No fixed fuel is claimed sufficient. -/
-theorem checked_search {p t depth allow enabled word s}
-    (load : Table.load p = .ok t)
+theorem checked_search {p t r depth allow enabled word s}
+    (load : Table.load p = .ok (t,r))
     (ok : checkBoundary p.source (environment p.source t depth allow)
-      (Table.graph p.source t) enabled word s = .ok ()) :
+      (Table.graph p.source r) enabled word s = .ok ()) :
     DFS.Ordered p ∧ ∀ stack ∈ s.observed (environment p.source t depth allow), ∀ a,
     let c := Table.request a stack
     ∃ n traces, Table.query t.machine n c = some (traces.map (Table.project t.machine c)) ∧
@@ -485,10 +485,10 @@ theorem checked_search {p t depth allow enabled word s}
 
 /-- In particular the actual u16 saturating subtraction used for a
     retained node is exact at the chosen row, even after a long pop. -/
-theorem checked_unwind {p t depth allow enabled word s c}
-    (load : Table.load p = .ok t)
+theorem checked_unwind {p t ranking depth allow enabled word s c}
+    (load : Table.load p = .ok (t,ranking))
     (ok : checkBoundary p.source (environment p.source t depth allow)
-      (Table.graph p.source t) enabled word s = .ok ()) (found : s.cut = some c) :
+      (Table.graph p.source ranking) enabled word s = .ok ()) (found : s.cut = some c) :
     let e := environment p.source t depth allow
     offset s.active - min c.popped 65535 = 0 ∧
     e.stack c.after = (e.stack s.active).drop c.popped ∧
@@ -517,7 +517,7 @@ theorem checked_unwind {p t depth allow enabled word s c}
     have rawDrop := (retain_drop (by
       simp only [retained,Bool.and_eq_true,beq_iff_eq] at kept
       exact kept.1.1 : retain c.node c.keep s.active = some (c.popped,raw c.after))).2
-    have post : DFS.Ranking.Valid (Table.graph p.source t) (decode e.width (raw c.after)) := by
+    have post : DFS.Ranking.Valid (Table.graph p.source ranking) (decode e.width (raw c.after)) := by
       rw [rawDrop,decode_drop _ _ (Nat.le_of_lt lt)]
       exact valid_drop valid (by simp; omega)
     unfold Table.request Env.stack at query

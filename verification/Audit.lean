@@ -68,10 +68,15 @@ run_cmd do
     ``RustyLR.DFS.flat_reductions, ``RustyLR.DFS.flat_conflict, ``RustyLR.DFS.flat_shift,
     ``RustyLR.DFS.direct_reduction, ``RustyLR.DFS.direct_shift,
     ``RustyLR.DFS.window_order, ``RustyLR.DFS.check_sound, ``RustyLR.DFS.verify_sound,
+    ``RustyLR.DFS.verifyWith_sound, ``RustyLR.DFS.verifyWith_erase,
+    ``RustyLR.DFS.Ranking.stackDepth_no_empty, ``RustyLR.DFS.Ranking.initial_bound,
+    ``RustyLR.DFS.verified_depth, ``RustyLR.DFS.StackDepth.fits_sound,
+    ``RustyLR.DFS.Runs.job_prefix, ``RustyLR.DFS.Bounded.jobs, ``RustyLR.DFS.Bounded.suspended,
     ``RustyLR.DFS.eof_target, ``RustyLR.DFS.Ranking.pop_sound, ``RustyLR.DFS.Ranking.step,
     ``RustyLR.DFS.Ranking.complete, ``RustyLR.DFS.progress, ``RustyLR.DFS.paths_stable,
     ``RustyLR.DFS.Chunks.dead_suffix, ``RustyLR.DFS.Chunks.transfer,
-    ``RustyLR.DFS.Chunks.ordered, ``RustyLR.DFS.Chunks.resume, ``RustyLR.DFS.Chunks.online,
+    ``RustyLR.DFS.Chunks.ordered, ``RustyLR.DFS.Chunks.resume, ``RustyLR.DFS.Chunks.suspend_runs,
+    ``RustyLR.DFS.Chunks.online,
     ``RustyLR.DFS.verified_prefix,
     ``RustyLR.Counted.probe_sound, ``RustyLR.Counted.miss_sound,
     ``RustyLR.Counted.advance_sound, ``RustyLR.Counted.resume_sound,
@@ -121,7 +126,7 @@ run_cmd do
     ``RustyLR.Marked.Pairing.accepts_sound,
     ``RustyLR.Marked.Pairing.sound, ``RustyLR.Marked.compare_sound, ``RustyLR.Marked.verify_sound,
     ``RustyLR.Marked.preserved, ``RustyLR.Marked.Preserved.iff_reference, ``RustyLR.Marked.same_acceptance,
-    ``Emission.linked_sound, ``validate_sound]
+    ``Emission.linked_sound, ``validate_sound, ``validateDepth_erase, ``validateDepth_sound]
   for name in proofs do
     for ax in ← collectAxioms name do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do

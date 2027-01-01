@@ -25,6 +25,18 @@ def Table.lookup (t : Table) (q : Position) (a : Nat) : Cell :=
 
 def Table.machine (t : Table) : Machine := ⟨t.lookup, t.rule, t.goto⟩
 
+/-- A missing table entry has no enabled move. -/
+theorem Table.entry_of_move {t : Table} {q a m} (enabled : m ∈ order (t.lookup q a).plan) :
+    ⟨q,a,t.lookup q a⟩ ∈ t.entries := by
+  unfold Table.lookup at enabled ⊢
+  split at enabled
+  · rename_i e h
+    have matched := Array.find?_some h
+    simp only [Bool.and_eq_true, beq_iff_eq] at matched
+    obtain ⟨rfl,rfl⟩ := matched
+    exact Array.mem_of_find?_eq_some h
+  · simp [order] at enabled
+
 /-- Neither construction of the graph nor synthesis of a rank is trusted.
     Every push must belong to the graph, even after a reduction. -/
 structure Ranking where
@@ -150,7 +162,7 @@ def permits (r : Ranking) (t : Table) (q : Position) (a : Nat) (cell : Cell) : M
 def active (r : Ranking) (q : Position) : Bool :=
   q == (0,0) || !(r.pred q).isEmpty
 
-private theorem valid_active {q tail} (stack : Valid r (q :: tail)) : r.active q = true := by
+theorem valid_active {q tail} (stack : Valid r (q :: tail)) : r.active q = true := by
   cases stack with
   | root => simp [active]
   | push _ edge => simp [active, List.ne_nil_of_mem edge]
@@ -163,17 +175,9 @@ private theorem at_cell (ok : r.checks t = true) {q : Position} {a : Nat} {m : M
     {tail : List Position} (stack : Valid r (q :: tail))
     (enabled : m ∈ order (t.lookup q a).plan) :
     r.permits t q a (t.lookup q a) m = true := by
-  unfold Table.lookup at enabled ⊢
-  split at enabled
-  · rename_i e h
-    have matched := Array.find?_some h
-    simp only [Bool.and_eq_true, beq_iff_eq] at matched
-    obtain ⟨rfl,rfl⟩ := matched
-    have live := valid_active stack
-    have valid := Array.all_eq_true_iff_forall_mem.mp ok e (Array.mem_of_find?_eq_some h)
-    simp only [live, Bool.not_true, Bool.false_or, List.all_eq_true] at valid
-    exact valid m enabled
-  · simp [order] at enabled
+  have valid := Array.all_eq_true_iff_forall_mem.mp ok _ (Table.entry_of_move enabled)
+  simp only [valid_active stack, Bool.not_true, Bool.false_or, List.all_eq_true] at valid
+  exact valid m enabled
 
 abbrev Smaller := Prod.Lex (· < · : Nat → Nat → Prop) (· < · : Nat → Nat → Prop)
 

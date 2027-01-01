@@ -116,34 +116,33 @@ theorem error_row {count w t q qs n routes}
     simpa using checked
   · simp [DFS.order] at enabled
 
-def graph (s : Encoding.Source) (t : DFS.Table) :=
-  restrict (width s) (DFS.Ranking.synthesize t (s.states.foldl (fun n row => n + row.gotos.size) 0))
+def graph (s : Encoding.Source) (r : DFS.Ranking) :=
+  restrict (width s) r
 
 /-- The extra check is local to this refinement. The production
     certificate format and the set of accepted grammars stay unchanged. -/
-def load (p : Encoding.Payload) : Except String DFS.Table := do
-  DFS.verify p
-  let m ← Encoding.logical p
-  let rows ← DFS.decodeProgram p m
-  let t := DFS.table p.source rows
-  unless (graph p.source t).checks t && errorRows p.source.terminals (width p.source) t do
+def load (p : Encoding.Payload) : Except String (DFS.Table × DFS.Ranking) := do
+  let (t,r) ← DFS.verifyWith p Prod.mk
+  unless (graph p.source r).checks t && errorRows p.source.terminals (width p.source) t do
     throw "unverified compressed recovery stack"
-  return t
+  return (t,r)
 
-theorem load_sound {p t} (ok : load p = .ok t) :
+theorem load_sound {p t r} (ok : load p = .ok (t,r)) :
     DFS.Ordered p ∧ (∃ m, Encoding.logical p = .ok m ∧
       DFS.decodeProgram p m = .ok (DFS.reference m) ∧ t = DFS.table p.source (DFS.reference m)) ∧
-    (graph p.source t).checks t = true ∧ errorRows p.source.terminals (width p.source) t = true := by
-  cases checked : DFS.verify p with
+    (graph p.source r).checks t = true ∧ errorRows p.source.terminals (width p.source) t = true := by
+  cases checked : DFS.verifyWith p Prod.mk with
   | error e => simp [load,checked,bind,Except.bind] at ok
   | ok u =>
-    obtain ⟨m,logical,_,rows,_⟩ := DFS.verify_sound checked
+    obtain ⟨m,logical,_,rows,_,_,_,rfl⟩ := DFS.verifyWith_sound checked
+    have verified := DFS.verifyWith_erase p Prod.mk
+    rw [checked] at verified
     have decoded := (DFS.check_sound rows).2.2.2
-    simp only [load,checked,logical,decoded,bind,Except.bind] at ok
+    simp only [load,checked,bind,Except.bind] at ok
     split at ok
     · rename_i good
       cases ok
-      exact ⟨DFS.verified_prefix checked,⟨m,logical,decoded,rfl⟩,Bool.and_eq_true_iff.mp good⟩
+      exact ⟨DFS.verified_prefix verified.symm,⟨m,logical,decoded,rfl⟩,Bool.and_eq_true_iff.mp good⟩
     · contradiction
 
 private theorem recorded {t : DFS.Machine} {m c} (ok : (DFS.transition t c m).isSome = true) :
