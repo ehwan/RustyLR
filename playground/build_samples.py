@@ -42,6 +42,7 @@ inputs = {
     "benchmark/repetition_stress": "tag_vtp item item item",
     "benchmark/token_lang": "drop_kw if_kw exists view ident semi",
     "parser": "percent start ident semicolon ident colon char_literal semicolon",
+    "research/semantic-stack/pair": "932",
     "scripts/compatibility/grammar": "a",
     "scripts/grammar-diff/tests/token_order": "number plus",
 }
