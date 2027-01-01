@@ -425,3 +425,32 @@ The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `ver
 [Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 
 CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.
+
+### Tagged stack plans
+
+With `verification-tests`, the generator unit tests also check a separate
+`stack` fragment during emission. The [emitter](../rusty_lr_parser/src/grammar/emit/stack.rs)
+uses one plan to generate Rust and report the reads, locations and result
+store for each eligible reduction. The [checker](RustyLR/Stack.lean) derives
+the required production IDs from the final grammar, action summaries and LR
+rows. Each ID must appear exactly once in production order, with every RHS
+occurrence in pop order. Generated list patterns retain this requirement
+even when a private accumulator changes their storage type.
+
+The check covers eager, typed custom actions that move the payload out of
+the first RHS slot and reuse that slot in the tagged stack. Actions with
+aliases or inlined helpers are excluded.
+The generator supplies the location type and private accumulator types.
+Lean checks the repetition and wrapper relationships, the physical type
+keys including boxing, the source of each binding and the goto guard.
+It assumes the Rust list rewrite is valid. Column storage, other reduction
+shapes and the driver's computation of the parent span remain outside this check.
+
+`SemanticStack.verify_sound` relates accepted entries to the required
+sequence. Given incoming frames that supply the expected slots and an
+allowed goto, `matchesPlan_valid` establishes the premises of
+`reduction_sound`. The latter preserves the named inputs, caller stacks,
+result or rejection for a fixed action and parent span. The ordinary
+generator certificate and CLI replay omit this development fragment. The
+[executable study](../research/semantic-stack/README.md) compares actual
+generated methods and checks unit paths, mutations and corpus coverage.

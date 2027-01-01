@@ -240,6 +240,19 @@ impl Grammar {
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
+    pub(super) fn verify_stack_plans(&self, plans: &Value) -> Result<(), String> {
+        // The same final header and encoder input are checked in the
+        // complete certificate. Stack evidence stays a separate fragment.
+        check_fragments(&[json!([
+            "stack",
+            [
+                self.certificate_header(),
+                [self.certificate_table_source()["states"], plans]
+            ]
+        ])])
+    }
+
+    #[cfg(all(test, feature = "verification-tests"))]
     pub(super) fn verify_fixture(&self) {
         let evidence = self.evidence.borrow();
         let encoding = evidence.last().expect("missing encoding");

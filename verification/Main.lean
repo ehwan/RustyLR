@@ -6,6 +6,7 @@ import RustyLR.GrammarPath
 import RustyLR.LR
 import RustyLR.MergeOrder
 import RustyLR.Policy
+import RustyLR.Stack
 import RustyLR.StackDepth
 import RustyLR.Values
 
@@ -195,6 +196,9 @@ def fragment (records : Records) : Except String Unit := do
     checkSharing route.sharing (productionShapes header.final) output
     LR.checkBuilder builder
     Conflict.check builder (← ambiguityRecord records[1]?)
+  | #[("stack",v)] =>
+    let (h,rows,plans) ← decode (α := Header × Array Encoding.State × SemanticStack.Report) v
+    SemanticStack.verify h.final h.optimized h.used rows plans
   | #[("encoding",v)] =>
     let p : Encoding.Payload ← decode v
     -- A counted layout also needs the private productions and the row map.
