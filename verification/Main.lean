@@ -1,5 +1,5 @@
 import RustyLR.Uniqueness
-import RustyLR.Path
+import RustyLR.Enumeration
 
 open Lean RustyLR RustyLR.Generator
 
@@ -25,6 +25,45 @@ private def pathCheck (files : List String) : IO UInt32 := do
     return 0
   catch e =>
     IO.eprintln s!"Cannot certify syntax path: {e}"
+    return 1
+
+private def orderUsage := "  --enumerate-paths CERT INPUT [--steps N]\n" ++
+  "  --check-first | --check-single CERT INPUT WITNESS [--steps N]\n" ++
+  "  --check-prefix K | --check-all | --check-ambiguity CERT INPUT LIST [--steps N]"
+
+private inductive OrderMode where
+  | emit
+  | pair
+  | compare (req : Enumeration.Request) (one : Bool)
+
+private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := do
+  let cert :: input :: rest := files | do IO.eprintln orderUsage; return 2
+  let (file,flags) := match mode with
+    | .emit => ("",rest)
+    | _ => (rest.headD "",rest.drop 1)
+  if file.isEmpty && !(match mode with | .emit => true | _ => false) then
+    IO.eprintln orderUsage
+    return 2
+  let some fuel := stepLimit flags | do IO.eprintln orderUsage; return 2
+  try
+    let i ← document input
+    let s ← IO.ofExcept (Path.load (← document cert) i)
+    let syntaxEval := Enumeration.syntaxAnswer i
+    match mode with
+    | .emit =>
+      let xs ← IO.ofExcept (Enumeration.enumerate s i fuel none syntaxEval)
+      IO.println (toJson xs).compress
+      return 0
+    | .pair =>
+      IO.ofExcept (Enumeration.two s i fuel (← document file))
+      IO.println "Certified two distinct syntax paths"
+    | .compare req one =>
+      let xs ← if one then pure [← document file] else document file
+      IO.ofExcept (Enumeration.check s i fuel req syntaxEval xs)
+      IO.println "Certified ordered syntax results"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify syntax results: {e}"
     return 1
 
 private inductive Mode
@@ -85,6 +124,14 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--enumerate-paths" :: files => return ← orderCheck .emit files
+  | "--check-ambiguity" :: files => return ← orderCheck .pair files
+  | "--check-first" :: files => return ← orderCheck (.compare (.first 1) true) files
+  | "--check-single" :: files => return ← orderCheck (.compare .single true) files
+  | "--check-all" :: files => return ← orderCheck (.compare .all false) files
+  | "--check-prefix" :: count :: files =>
+    let some k := count.toNat? | do IO.eprintln orderUsage; return 2
+    return ← orderCheck (.compare (.first k) false) files
   | ["--require-unique"] => return ← unique [] .requireUnique
   | "--prove-unique" :: files => return ← unique files .prove
   | "--check-unique" :: proof :: files => return ← unique files (.replay proof)
@@ -94,6 +141,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println usage
     IO.println "Verify a complete certificate from FILE or standard input."
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
+    IO.println orderUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."

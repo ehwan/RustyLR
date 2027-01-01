@@ -39,6 +39,48 @@ against the source and generated file. Select the exact build whose choices
 you want to check. A witness can work on multiple inputs or builds when its
 choices are legal on each. It does not authenticate a file or an execution.
 
+## Order, ambiguity and exhaustion
+
+Use the same certificate and independent input throughout. The consumer
+chooses the claim and the length of the requested prefix. A list is a JSON
+array of version 1 witnesses. In the example above, run
+
+```sh
+"$RUSTYLR_CHECKER" --enumerate-paths "$out/choice.json" "$out/input.json" > "$out/list.json"
+"$RUSTYLR_CHECKER" --check-ambiguity "$out/choice.json" "$out/input.json" "$out/list.json"
+"$RUSTYLR_CHECKER" --check-all "$out/choice.json" "$out/input.json" "$out/list.json"
+```
+
+| Mode before `CERT INPUT` | Last argument | Claim on this input |
+|---|---|---|
+| `--enumerate-paths` | Omit | Print the entire ordered syntax list as JSON |
+| `--check-ambiguity` | List of two | Both addresses are valid and distinct, in either order |
+| `--check-first` | One witness | The first syntactic success |
+| `--check-prefix K` | List of K | Exactly the first K syntax paths in order |
+| `--check-all` | List | All syntax paths, including duplicates of an erased trace |
+| `--check-single` | One witness | Exactly one syntax path, at this address |
+
+The [ordered checker](RustyLR/Enumeration.lean) expands the full cell in
+DFS order and keeps pending siblings on its own work list. A prefix needs
+no information about branches after its last answer. Following
+[`DFS.requested`](RustyLR/DFS.lean), a zero-length prefix still requires a
+first success. An exhaustive empty list proves that the decoded parser
+has no syntax path on this input. A grammar can permit derivations vetoed
+by policy. These are per-input claims, separate from
+[grammar-wide uniqueness](Uniqueness.md).
+
+The checker charges one step per visited configuration across the search,
+including dead ends and accepting configurations. For two-path ambiguity
+the step limit applies to each independent replay. Exhaustive enumeration
+can require exponential time and output. A cutoff produces no certified list.
+
+`Enumeration.erase` gives exactly the existing `DFS.paths` after dropping
+the slots. `member` characterizes these addresses by `Path.Occurrence`
+in both directions, and `addresses` proves no address is repeated.
+`syntax_sound` and `two_sound` connect the CLI claims to the loaded table.
+Two syntax paths need not produce different values. If a Rust action rejects
+the first path, the first Rust success can fail `--check-first`.
+
 ## Recording in Rust
 
 Enable [runtime recording](../RUNTIME.md#recording-syntax-witnesses) to produce

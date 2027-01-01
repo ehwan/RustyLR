@@ -359,6 +359,12 @@ theorem Emission.checkedTable_sound {out : Emission} {t : DFS.Table}
   obtain ⟨m,hm,_,checked,_,_,_,rfl⟩ := DFS.verifyWith_sound (checkWith_ok ok).2.1
   exact ⟨erase.symm,_,_,hm,(DFS.check_sound checked).2.2.2,rfl⟩
 
+theorem Emission.checkedTable_ranked {out : Emission} {t : DFS.Table}
+    (ok : out.checkedTable = .ok t) : ∃ r : DFS.Ranking, r.checks t = true := by
+  unfold checkedTable at ok
+  obtain ⟨_,_,_,_,_,r,checks,rfl⟩ := DFS.verifyWith_sound (checkWith_ok ok).2.1
+  exact ⟨r,checks⟩
+
 theorem validateDepth_sound {records : Records} {d : DFS.StackDepth}
     (ok : validateDepth records = .ok d) :
     validate records = .ok () ∧ ∃ out, validatedPayload records = .ok out ∧
