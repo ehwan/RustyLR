@@ -148,7 +148,7 @@ impl Grammar {
 
     // Lookup tables and fast scans must agree on overlapping ranges and
     // the implicit class for terminals left out of every explicit range.
-    fn terminal_lut(&self) -> Vec<usize> {
+    pub(super) fn terminal_lut(&self) -> Vec<usize> {
         let limit = if self.is_char { 127 } else { 255 };
         let mut lut = vec![self.other_terminal_class_id; limit + 1];
         for (class, def) in self.terminal_classes.iter().enumerate().rev() {
@@ -161,6 +161,28 @@ impl Grammar {
             }
         }
         lut
+    }
+
+    // Keep the certificate and the emitted match arms on the same inputs.
+    pub(super) fn non_ascii_ranges(&self, class: usize) -> impl Iterator<Item = (u32, u32)> {
+        self.terminal_classes[class]
+            .ranges
+            .iter()
+            .filter_map(move |&(lo, hi)| {
+                (class != self.other_terminal_class_id && hi >= 128).then_some((lo.max(128), hi))
+            })
+    }
+
+    pub(super) fn pattern_classes(&self) -> impl Iterator<Item = (usize, usize)> {
+        (0..self.terminals.len())
+            .filter(|&i| i != self.other_terminal_index)
+            .map(|i| (i, self.terminal_class_id[i]))
+    }
+
+    pub(super) fn empty_fallback(&self) -> Option<usize> {
+        let other = self.other_terminal_class_id;
+        (self.terminal_classes[other].terminals.len() == 1 && self.covers_literal_domain())
+            .then_some(other)
     }
 
     fn emit_termclass_enum(&self, stream: &mut TokenStream) {
@@ -204,10 +226,8 @@ impl Grammar {
         }
 
         let other_class_id = self.other_terminal_class_id;
-        let empty_fallback = (self.terminal_classes[other_class_id].terminals.len() == 1
-            && self.covers_literal_domain())
-        .then(|| {
-            let other = &class_variants[other_class_id];
+        let empty_fallback = self.empty_fallback().map(|id| {
+            let other = &class_variants[id];
             quote! {
                 const EMPTY_FALLBACK: ::core::option::Option<Self> = ::core::option::Option::Some(Self::#other);
             }
@@ -249,17 +269,11 @@ impl Grammar {
             };
 
             let mut non_ascii_arms = TokenStream::new();
-            for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-                if class_id == other_class_id {
-                    continue;
-                }
+            for (class_id, class_variant) in class_variants.iter().enumerate() {
                 let mut match_case_stream = TokenStream::new();
                 let mut arm_count = 0usize;
-                for &(s, e) in &class_def.ranges {
-                    if e < 128 {
-                        continue;
-                    }
-                    let s = unsafe { char::from_u32_unchecked(s.max(128)) };
+                for (s, e) in self.non_ascii_ranges(class_id) {
+                    let s = unsafe { char::from_u32_unchecked(s) };
                     let e = unsafe { char::from_u32_unchecked(e) };
                     let stream = if s == e {
                         quote! { #s }
@@ -273,7 +287,6 @@ impl Grammar {
                     arm_count += 1;
                 }
                 if arm_count > 0 {
-                    let class_variant = &class_variants[class_id];
                     non_ascii_arms.extend(quote! {
                         #match_case_stream => #termclass_typename::#class_variant,
                     });
@@ -304,12 +317,9 @@ impl Grammar {
             // Rust patterns can overlap. Keep one arm per declaration, even
             // when its class merged with the fallback and could shadow a later arm.
             let mut arms = TokenStream::new();
-            for (index, terminal) in self.terminals.iter().enumerate() {
-                if index == self.other_terminal_index {
-                    continue;
-                }
-                let pattern = &terminal.body;
-                let variant = &class_variants[self.terminal_class_id[index]];
+            for (index, class) in self.pattern_classes() {
+                let pattern = &self.terminals[index].body;
+                let variant = &class_variants[class];
                 arms.extend(quote! {
                     #pattern => #termclass_typename::#variant,
                 });

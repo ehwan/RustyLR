@@ -508,6 +508,7 @@ fn certificate_inspection_rejects_old_versions_and_malformed_input() {
         "[]",
         r#"[["version",2]]"#,
         r#"[["version",3]]"#,
+        r#"[["version",4]]"#,
     ] {
         fs::write(&cert, contents).unwrap();
         session("%start S; S: 'a';", &args, "", 1);
@@ -585,6 +586,10 @@ fn generator_files_match_their_build_and_report_disconnected_snapshots() {
         let mut records: serde_json::Value =
             serde_json::from_slice(&fs::read(&cert).unwrap()).unwrap();
         let records = records.as_array_mut().unwrap();
+        let classifier = records[1][1]["classifier"].take();
+        fs::write(&cert, serde_json::to_vec(&records).unwrap()).unwrap();
+        assert!(session(source, &args, "", 1).contains("grammar snapshot differs"));
+        records[1][1]["classifier"] = classifier;
         let last = records.len() - 1;
         let packing = records[last][1]["packing"].take();
         records[last][1]["packing"] = serde_json::json!("changed");

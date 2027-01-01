@@ -183,28 +183,34 @@ private def failure (t : Table) (r : Ranking) : String := Id.run do
         return s!"cannot certify stack safety or progress at state {e.src.1}/{e.src.2}, terminal {e.term}, {repr move}"
   return "cannot certify DFS progress"
 
+def rankingFor (s : Source) (t : Table) :=
+  Ranking.synthesize t (s.states.foldl (fun n row => n + row.gotos.size) 0)
+
 /-- Inspect the checked witness while it is available. A report cannot
     change which tables pass the independent check. -/
 def checkProgressWith {α : Type} (s : Source) (rows : Program)
     (report : Table → Ranking → α) : Check α :=
   let t := table s rows
-  let r := Ranking.synthesize t (s.states.foldl (fun n row => n + row.gotos.size) 0)
+  let r := rankingFor s t
   if r.checks t then .ok (report t r) else .error (failure t r)
 
 def checkProgress (s : Source) (rows : Program) : Check Unit :=
   checkProgressWith s rows (fun _ _ => ())
 
-def verifyWith {α : Type} (p : Payload) (report : Table → Ranking → α) : Check α := do
-  let m ← logical p
+def verifyRowsWith {α : Type} (p : Payload) (m : Logical)
+    (report : Table → Ranking → α) : Check α := do
   verifyLayout p m
   let decoded ← check p m
   checkProgressWith p.source decoded report
+
+def verifyWith {α : Type} (p : Payload) (report : Table → Ranking → α) : Check α := do
+  verifyRowsWith p (← logical p) report
 
 def verify (p : Payload) : Check Unit := verifyWith p (fun _ _ => ())
 
 theorem verifyWith_erase {α : Type} (p : Payload) (report : Table → Ranking → α) :
     (verifyWith p report).map (fun _ => ()) = verify p := by
-  unfold verify verifyWith
+  unfold verify verifyWith verifyRowsWith
   cases hm : logical p with
   | error => rfl
   | ok m =>
@@ -240,7 +246,7 @@ theorem verifyWith_sound {p : Payload} {α : Type} {report : Table → Ranking �
       checkProgress p.source (reference m) = .ok () ∧
       ∃ r : Ranking, r.checks (table p.source (reference m)) = true ∧
         x = report (table p.source (reference m)) r := by
-  unfold verifyWith at ok
+  unfold verifyWith verifyRowsWith at ok
   cases hm : logical p with
   | error e => simp [hm,bind,Except.bind] at ok
   | ok m =>

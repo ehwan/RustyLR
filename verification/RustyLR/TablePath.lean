@@ -80,17 +80,35 @@ structure Route where
 def align (s : Encoding.Source) (rows : Array Encoding.State) (src dst : Machine)
     (maps : Maps) : Alignment := ⟨domain s rows src,src,dst,follow maps⟩
 
+-- Reuse the predecessor graph of each DFS alignment. An expected
+-- nonterminal can be visible even when no reduction uses its goto.
+def Alignment.observes (r : Alignment) (terms nts : Nat) :=
+  terms+2 ≤ r.d.letters &&
+  {r.d with letters := nts}.all fun q k =>
+    (r.src.goto q.1 k).isSome == (r.dst.goto (r.rename q).1 k).isSome
+
+def queryIndex (terms : Nat) (t : Encoding.Symbol) :=
+  if t.1 == 0 then t.2 else terms + (t.1 - 1)
+
+-- A nonempty report must start on a query column. Lookahead sharing
+-- may change the witnessing column while retaining the reported goto.
+def queryColumns (terms : Nat) (key : Nat → Encoding.Symbol) (m : Lookahead.Model) (b : Bool) :=
+  (Lookahead.entries (if b then m.rows else m.before)).all fun (_,t,i) =>
+    queryIndex terms t < terms+2 && key (queryIndex terms t) == t && i < m.rules.size
+
 def Route.check (r : Route) (s : Encoding.Source) (out : Table) : Bool :=
   let before := control s r.folded
+  let verify := fun (a : Alignment) => a.check && a.observes s.terminals s.nonterms
   match r.sharing with
-  | none => (align s r.folded before out.indexed r.ordinary).check
+  | none => verify (align s r.folded before out.indexed r.ordinary)
   | some u =>
     match Lookahead.prepare s.rules u.proposal with
     | .error _ => false
     | .ok mid =>
-      (align s r.folded before (Lookahead.machine mid (symbol s) false) r.ordinary).check &&
-      (align s mid.rows (Lookahead.machine mid (symbol s) true) out.indexed
-        [u.proposal.image,u.compression.image]).check
+      verify (align s r.folded before (Lookahead.machine mid (symbol s) false) r.ordinary) &&
+      verify (align s mid.rows (Lookahead.machine mid (symbol s) true) out.indexed
+        [u.proposal.image,u.compression.image]) &&
+      (queryColumns s.terminals (symbol s) mid false && queryColumns s.terminals (symbol s) mid true)
 
 theorem Route.sound {r : Route} {s : Encoding.Source} {out : Table}
     (sharing : ∀ u ∈ r.sharing, u.Valid s)
@@ -101,20 +119,21 @@ theorem Route.sound {r : Route} {s : Encoding.Source} {out : Table}
   cases h : r.sharing with
   | none =>
     simp only [h] at ok
-    exact Alignment.sound ok
+    exact Alignment.sound (Bool.and_eq_true_iff.mp ok).1
   | some u =>
     obtain ⟨mid,built,_,_,ordered,_⟩ := sharing u h
     simp only [h,built,Bool.and_eq_true] at ok
     have across : Correspond (Lookahead.machine mid (symbol s) false)
         (Lookahead.machine mid (symbol s) true) (letters s) :=
       fun input _ => ordered _ input
-    exact Correspond.trans (Alignment.sound ok.1) (across.trans (Alignment.sound ok.2))
+    exact Correspond.trans (Alignment.sound ok.1.1.1) (across.trans (Alignment.sound ok.1.2.1))
 
-def Route.checkLayout (r : Route) (p : Encoding.Payload) : Except String Unit :=
-  match Encoding.logical p with
-  | .error e => .error e
-  | .ok m => if r.check p.source (table p.source (reference m)) then .ok ()
-             else .error "unproven LR stack correspondence"
+def Route.checkRows (r : Route) (s : Encoding.Source) (m : Encoding.Logical) : Except String Unit :=
+  if r.check s (table s (reference m)) then .ok ()
+  else .error "unproven LR stack correspondence"
+
+def Route.checkLayout (r : Route) (p : Encoding.Payload) : Except String Unit := do
+  r.checkRows p.source (← Encoding.logical p)
 
 /-- Includes failed searches, explicit rule IDs, duplicate successes,
     ordered conflicts and all legal starts. The depth is arbitrary. -/
@@ -127,7 +146,7 @@ theorem Route.realized {r : Route} {p : Encoding.Payload}
     (dfs : verify p = .ok ()) (ok : r.checkLayout p = .ok ()) : r.Realized p := by
   obtain ⟨m,hm,_,decoded,_⟩ := verify_sound dfs
   refine ⟨m,hm,(check_sound decoded).2.2.2,?_⟩
-  simp only [checkLayout,hm] at ok
+  simp only [checkLayout,hm,bind,Except.bind,checkRows] at ok
   split at ok
   · exact Route.sound sharing (by assumption)
   · contradiction
