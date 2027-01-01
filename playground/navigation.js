@@ -107,7 +107,7 @@ const Navigation = (() => {
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
     const entry = {file:name, grammar:source, sampleId};
     if (target.op === "parse") {
-      treeLevel.value = target.level ?? "none";
+      entry.initialLevel = target.level ?? "none";
       entry.parse = true;
       entry.recovery = target.recovery;
       entry.input = target.input;

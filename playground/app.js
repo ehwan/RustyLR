@@ -1936,6 +1936,7 @@ function showProblem(message) {
 }
 
 function clearTrace(label, message) {
+  InputCases.reset();
   // Hash navigation or a dropped file can replace the document underneath
   // the modal. Discard its report, source links and pending state request.
   if (analysis.open) {
@@ -2084,8 +2085,18 @@ function addExample(name, example) {
 async function loadExample(reset = false) {
   selection++;
   const request = ++revision;
-  if (active && !reset && active !== entries[examplePicker.selectedIndex]) active.draft = GrammarEditor.draft();
-  active = entries[examplePicker.selectedIndex];
+  const next = entries[examplePicker.selectedIndex];
+  if (active !== next) {
+    if (active && !reset) active.draft = GrammarEditor.draft();
+    // A case copy temporarily selects its resolved table. Restore Auto or
+    // the editor's previous choice before applying a new link or copy.
+    if (active?.returnLevel) treeLevel.value = active.returnLevel;
+    if (next?.caseLevel) {
+      next.returnLevel = treeLevel.value;
+      treeLevel.value = next.caseLevel;
+    } else if (next?.initialLevel && !next.draft) treeLevel.value = next.initialLevel;
+  }
+  active = next;
   if (!active) return;
   $("bindingToggle").setAttribute("aria-expanded", BindingExamples.includes(active));
   $("precedence").open = false;
@@ -2165,6 +2176,7 @@ startRule.onchange = () => {
 };
 grammar.oninput = input.oninput = edited;
 GrammarEditor.setup();
+InputCases.setup();
 $("run").onclick = () => run();
 if (/Mac/.test(navigator.platform)) document.querySelector("kbd").textContent = "⌘ ↵";
 document.addEventListener("keydown", event => {

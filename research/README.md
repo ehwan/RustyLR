@@ -13,6 +13,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
 | [Navigating large Playground trees](#navigating-large-playground-trees) | Center the current root. Compare branch choices on their shared path, since the last restore can belong to a later split. |
 | [Editing large Playground grammars](#editing-large-playground-grammars) | Render visible lines and handle a single very long line separately. A keyboard jump must consume Enter before focusing the source. |
+| [Comparing saved Playground inputs](#comparing-saved-playground-inputs) | Equal result counts can hide grouping changes. Preserve duplicates and compare order separately. |
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
@@ -86,6 +87,10 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 In Chromium, jumping to line 2 of `abc\n123\ndef` from a search field without cancelling Enter replaced `123` with a newline. A simulated click missed this. [Browser checks](../playground/check-editor.cjs) use key presses and verify the original text, including a declaration after 35,000 tabs.
 
 In Chromium 161 on WSL, one Playwright fill of the 37,809-character grammar sent 2,071 input events. The first already exposed the entire text. Adding relational CSS selectors for a separate dialog also made the multiline test time out. Use an explicit class on the dialog and ignore duplicate notifications only within the same revision, field and value. With the CSS fix on both sides, five warmups and 30 alternating pairs at 1366×768, median fill time including two animation frames fell from 2.88 s to 1.21 s after suppressing duplicate edits. This measures an automated browser interaction. Native paste, IME behavior in other browsers and parser execution time require separate measurements.
+
+## Comparing saved Playground inputs
+
+**2027-01-01 · [Checking explicit inputs](../playground/README.md#compare-inputs-after-editing).** Our [earlier study](#predicting-which-conflicts-an-edit-affects) tried to predict which conflicts an edit affects. Running both grammars on saved inputs directly tests specific outcomes. In the arithmetic example, changing `%left '+' '*';` to `%right '+' '*';` keeps one successful result for `2+3*4` but changes the grouping. With `S: A | B; A: 'p'; B: 'p';`, both results group `p` identically. Deduplication loses a success and hides a change in order. [Tests](../playground/cases.test.js) retain both results and compare written rule spans separately. Equal observations still leave other inputs and action results untested.
 
 ## Mixed dense and sparse tables
 

@@ -1,0 +1,77 @@
+#showCases { color: #2c5187; font-weight: 600; gap: 3px; padding-inline: 4px }
+#showCases.saved::before { content: ""; background: var(--accent); width: 6px; height: 6px; border-radius: 50% }
+#cases {
+  width: min(700px, 95vw); max-width: 95vw; max-height: 91dvh; padding: clamp(16px, 3vw, 26px);
+  overflow-wrap: anywhere; font-size: 14px;
+}
+#cases p { margin: 0 }
+#cases #casesScope { margin: 5px 0 16px; color: #4f5e76 }
+#cases button { min-height: 34px; border: 1px solid #cbd6e6; padding: 4px 10px; color: #254f89; background: white }
+#cases button:hover:enabled { background: #eef3fc }
+#cases form button { border: 0; padding: 0; color: inherit }
+#cases summary { height: auto; min-height: 42px; font-size: 14px; letter-spacing: normal }
+#cases summary svg { width: 16px; height: 16px; flex: none }
+#cases details:not([open]) summary > :first-child { transform: rotate(-90deg) }
+#cases textarea {
+  width: 100%; display: block; font: 14px/1.5 var(--mono); background: white;
+  border: 1px solid #b9c6d9; border-radius: 8px; padding: 8px 10px; resize: vertical;
+}
+#caseSettings, #caseHeading, #caseActions, .caseFooter {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+}
+#caseSettings { background: #f2f6fc; padding: 7px 11px; border-radius: 9px; color: #334e75 }
+#caseHint { padding-block: 4px }
+#caseBaseline { border: 0; min-width: 0; flex: 1 1 215px }
+#caseBaseline[open] { flex-basis: 100% }
+#caseBaseline #caseInfo { color: #314f79; font: inherit }
+#caseBaseline:not([open]) + #caseReplace { display: none }
+#cases #caseReplace { margin-left: auto; font-size: 13px }
+#caseConfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 6px }
+#caseConfirm p { width: 100% }
+#cases #caseApply { color: #99330e }
+#caseHeading { margin: 16px 0 6px; justify-content: space-between }
+#caseHeading label { font-size: 15px }
+#caseHeading span, #cases small { font-size: 13px; color: #51617b }
+#caseActions { margin-top: 9px }
+#cases #caseAdd { background: #254f89; border-color: #254f89; color: white }
+#cases #caseAdd:hover:enabled { background: #183d72 }
+#cases #caseStop { border-color: #d59b86; color: #96351a }
+#cases #caseStatus { margin: 16px 0 5px; color: #344c6e; font-weight: 550; white-space: pre-wrap }
+#cases .caseItem { border: 1px solid #dae1eb; border-radius: 10px; margin-top: 8px }
+#cases .caseItem > summary { padding: 10px 12px; flex-wrap: wrap; gap: 6px }
+#cases .caseItem > summary:hover { background: #f7f9fd; border-radius: 9px }
+.caseItem summary code { min-width: 0; flex: 1 1 140px; background: transparent; white-space: pre-wrap }
+.caseItem:not([open]) summary code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.caseItem summary strong { font-size: 13px; padding: 3px 9px; border-radius: 7px; color: #3f5673; background: #edf1f7 }
+.caseItem.changed summary strong { color: #99350d; background: var(--peach) }
+.caseItem.unknown summary strong { color: #78520e; background: #fff2d4 }
+.caseItem.same summary strong { color: var(--green); background: var(--mint) }
+.caseSides { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; padding: 0 12px }
+.caseSide { background: #f6f8fb; padding: 10px; border-radius: 8px; display: flex; flex-direction: column; align-items: start; gap: 4px }
+.caseSide strong { display: flex; gap: 6px; justify-content: space-between; width: 100%; flex-wrap: wrap; color: #1d385f }
+.caseSide strong span { font-size: 13px; font-weight: 550 }
+.caseSide ol { margin: 5px 0; padding-left: 25px; font: 14px/1.65 var(--mono); white-space: pre-wrap }
+.caseSide li small { display: block; font-family: var(--mono); line-height: 1.45; margin-bottom: 6px }
+.caseSide li::marker { color: #4e6179; font-size: 12px }
+.caseSide p { white-space: pre-wrap }
+#cases .caseSide button { margin-top: auto; font-size: 13px }
+.caseFooter { justify-content: space-between; padding: 8px 12px }
+#cases .caseFooter button { border-color: transparent; color: #9f3519; font-size: 13px; margin-left: auto }
+@media (max-width: 580px) {
+  #cases { max-height: 95dvh }
+  #cases h2 { font-size: 19px }
+  #caseHeading { gap: 2px 6px }
+  #cases textarea { font-size: 16px }
+  #caseSettings { padding-block: 5px }
+  #caseBaseline { flex-basis: 100% }
+  .caseSides { grid-template-columns: minmax(0,1fr) }
+  #cases .caseItem summary strong { margin-left: 22px }
+  #cases .caseItem summary code { flex-basis: calc(100% - 22px) }
+  #cases button { min-height: 40px }
+}
+@media (max-width: 360px), (min-width: 781px) and (max-width: 940px) {
+  #showCases { padding-inline: 1px; font-size: 12px }
+}
+@media (forced-colors: active) {
+  #showCases.saved::before { border: 1px solid ButtonText }
+}
