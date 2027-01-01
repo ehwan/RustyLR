@@ -183,6 +183,10 @@ The [Bison comparison](../benchmark/bison/README.md#code-layouts) now varies the
 
 The [design](parse-witness/README.md) separates membership from the first result and exhaustion. On `w!`, the first of three alternatives rejects in Rust and the other two both return 7. Can a checked action specification rule out the first alternative without trusting a recorded rejection or running it twice? A correspondence for indexed choices through grammar rewrites is also open.
 
+**Follow-up.** [Path replay and enumeration](../verification/Paths.md) now check the ordered addresses. The two Rust results alone fail the exhaustive syntax claim on `w!`. An independent [action specification](../verification/Actions.md) justifies the missing result and checks both 7s without another Rust call. Per-input comparison uses restored original trees and requires an exhaustive match. A general correspondence for all inputs remains open.
+
+Grouping by symbol and token range alone would join unrelated branches on `px` in the [merge fixtures](../verification/merges.py). Counting a shared nullable subtree once per continuation would double its contribution. The [graph checker](../verification/Actions.md#check-a-merge-graph) retains prefix identities and separates participants from continuations. Distinct addresses restored to identical source postorders still need finer provenance. A combined account of recovery, action rejection and merging would also need evidence for unsuccessful prefixes.
+
 **2027-01-01 follow-up.** The [path checker](../verification/Paths.md) now binds the instance to the complete generator evidence. A deterministic witness can be empty and valid for many inputs. Supply the expected input and certificate separately.
 
 ## Single-token edit suggestions

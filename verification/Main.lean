@@ -4,6 +4,7 @@ import RustyLR.ActionResults
 import RustyLR.Correspondence
 import RustyLR.RecoveryPaths
 import RustyLR.MergeResults
+import RustyLR.CountedPaths
 
 open Lean RustyLR RustyLR.Generator
 
@@ -175,6 +176,9 @@ private def recoveryUsage := "  --emit-recovery CERT INPUT LOCATIONS [--steps N]
 private def mergeUsage := "  --emit-merges CERT INPUT POLICY [--steps N]\n" ++
   "  --check-merges CERT INPUT POLICY REPORT [--steps N]"
 
+private def countedUsage := "  --emit-counted CERT INPUT WITNESS [--steps N]\n" ++
+  "  --check-counted CERT INPUT WITNESS REPORT [--steps N]"
+
 private def reportCheck {A R : Type} [FromJson A] [ToJson A] [FromJson R] [ToJson R]
     (usage label : String) (output : Path.Session → Path.Input → A → Nat → Except String R)
     (check : Path.Session → Path.Input → A → Nat → R → Except String Unit)
@@ -201,6 +205,9 @@ private def reportCheck {A R : Type} [FromJson A] [ToJson A] [FromJson R] [ToJso
 
 private def recoveryCheck := reportCheck recoveryUsage "syntax recovery paths"
   RecoveryPaths.output RecoveryPaths.check
+
+private def countedCheck := reportCheck countedUsage "counted execution"
+  CountedPaths.output CountedPaths.check
 
 private def mergeCheck := reportCheck mergeUsage "specified merge graph" Merging.output Merging.check
 
@@ -262,6 +269,8 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--emit-counted" :: files => return ← countedCheck false files
+  | "--check-counted" :: files => return ← countedCheck true files
   | "--emit-merges" :: files => return ← mergeCheck false files
   | "--check-merges" :: files => return ← mergeCheck true files
   | "--emit-recovery" :: files => return ← recoveryCheck false files
@@ -304,6 +313,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println compareUsage
     IO.println recoveryUsage
     IO.println mergeUsage
+    IO.println countedUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."

@@ -65,6 +65,9 @@ of the lookup semantics.
 
 ## Counted repetitions
 
+Use [a counted execution report](Paths.md#counted-repetitions) to expand
+the runs on one input and check the complete path through the caller.
+
 Consider a byte field `[b'0'-b'9']{2,128}` followed by `b';'`.
 After one digit only another digit is possible. After two digits a semicolon
 can also end the field. After 128 digits the next digit is an error at its
