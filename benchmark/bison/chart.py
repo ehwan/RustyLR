@@ -1,4 +1,4 @@
-"""Render paired parsing times from the same CPU medians as results.md."""
+"""Render paired parsing times from the same CPU and layout medians as results.md."""
 from math import ceil, floor, log10
 from pathlib import Path
 import sys
@@ -16,7 +16,9 @@ CASES = [
 SERIES = [("bison", "GNU Bison", "#56789D"), ("speed", "RustyLR", "#D65A24")]
 
 
-def chart(data):
+def chart(path):
+    data, _, layouts = read(path)
+    basis = "Native layout" if len(layouts) == 1 else f"{len(layouts)} code layouts"
     times = [[data[g, k][mode] / 1000 for mode, _, _ in SERIES] for _, g, k in CASES]
     # A common linear scale with six intervals and headroom for value labels.
     unit = max(map(max, times)) / 6
@@ -27,7 +29,7 @@ def chart(data):
     svg = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="422" viewBox="0 0 1020 422" role="img" aria-labelledby="title desc">',
         '<title id="title">Parsing time in microseconds per input</title>',
-        '<desc id="desc">Bison on the left and RustyLR speed-mode batch parsing on the right of each pair. Lower is faster.</desc>',
+        f'<desc id="desc">{basis}. Bison on the left and RustyLR speed-mode batch parsing on the right of each pair. Lower is faster.</desc>',
         '<rect width="1020" height="422" fill="white"/>',
         '<g font-family="DejaVu Sans,Arial,sans-serif" fill="#182C40">',
     ]
@@ -36,7 +38,7 @@ def chart(data):
         svg.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{value}</text>')
 
     text(30, 43, "Time per parse (µs)", 23, "start", 700)
-    text(309, 42, "Lower is faster", 17, "start")
+    text(309, 42, f"{basis} · Lower is faster", 17, "start")
     for x, (_, name, color) in zip([686, 860], SERIES):
         svg.append(f'<rect x="{x}" y="26" width="17" height="17" fill="{color}"/>')
         text(x + 26, 41, name, 18, "start", 600)
@@ -59,4 +61,4 @@ def chart(data):
 
 if __name__ == "__main__":
     path = Path(sys.argv[1])
-    path.with_name("comparison.svg").write_text(chart(read(path)[0]))
+    path.with_name("comparison.svg").write_text(chart(path))
