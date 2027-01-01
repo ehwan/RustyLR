@@ -1429,6 +1429,43 @@ mod tests {
     }
 
     #[test]
+    fn sharing_a_completed_unit_does_not_widen_its_callers_shift() {
+        use Symbol::{NonTerminal, Terminal};
+        use TerminalSymbol::{Eof, VirtualStart};
+
+        let mut grammar = Grammar::<TerminalSymbol<char>, char>::new();
+        let start = VirtualStart(0);
+        let x = TerminalSymbol::Terminal('x');
+        let pair = vec![
+            Terminal(start),
+            NonTerminal('U'),
+            NonTerminal('U'),
+            Terminal(Eof),
+        ];
+        grammar.add_rule('S', pair, Precedence::None, 0);
+        let short = grammar.add_rule('U', vec![Terminal(x)], Precedence::None, 0);
+        grammar.add_rule('U', vec![Terminal(x); 2], Precedence::None, 0);
+        let states = grammar
+            .build('S', &mut DiagnosticCollector::new(true))
+            .unwrap()
+            .states;
+        let left = &states[states[0].shift_goto_map_term[&start]];
+        let right = &states[left.shift_goto_map_nonterm[&'U']];
+        let first = &states[left.shift_goto_map_term[&x]];
+        let second = &states[right.shift_goto_map_term[&x]];
+
+        // U -> x x can share its final reduction. The two U -> x •
+        // contexts still have different choices on another x.
+        assert_eq!(
+            first.shift_goto_map_term[&x],
+            second.shift_goto_map_term[&x]
+        );
+        assert_eq!(first.reduce_map[&x], BTreeSet::from([short]));
+        assert!(!second.reduce_map.contains_key(&x));
+        assert_eq!(second.reduce_map[&Eof], BTreeSet::from([short]));
+    }
+
+    #[test]
     fn shift_first_terms_populated_for_lr1() {
         use crate::parser::nonterminal::NonTerminal;
         use crate::parser::table::{

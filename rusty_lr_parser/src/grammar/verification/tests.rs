@@ -16,6 +16,7 @@ fn rebuilding_keeps_the_first_empty_set_snapshot() {
     let _ = g.emit_compiletime();
     let cert = g.verify_emission().unwrap().unwrap();
     let records: Vec<Value> = serde_json::from_str(&cert).unwrap();
+    assert_eq!(records.iter().filter(|r| r[0] == "emptySets").count(), 1);
     assert_eq!(records[2][0], "emptySets");
     let rules = |source: &Value| {
         source["ir"]["nts"]

@@ -63,14 +63,32 @@ test("empty, trailing and nested lists retain delimiters only in the enclosing m
   assert.deepEqual(brief(nested.items[1].items), [["rows[1][0]", "5..6", "d"], ["rows[1][1]", "7..9", "ef"]]);
 });
 
-test("identical input, alternative spans and a rejected branch stay distinct", async () => {
+test("the two splits fork only on the first Unit and keep distinct spans", async () => {
   const { trace, roots, rows } = await run(examples[3]);
-  assert.deepEqual(trace.branches.map(b => b.accepted), [false, true, true]);
+  // Only the first Unit can reduce before another x. The second can
+  // reduce only at EOF, even though its LR core looks the same.
+  assert.deepEqual(trace.steps.filter(s => s.type === "fork").map(s => s.pos), [1]);
+  assert.deepEqual(trace.branches.map(b => b.accepted), [true, true]);
   assert.notEqual(roots[0].step, roots[1].step);
   assert.deepEqual(rows.map(row => row.map(r => r.span)), [["0..1", "1..3", "0..3"], ["0..2", "2..3", "0..3"]]);
   const distinct = await run({ grammar: "%start S; S: x='a' { x } | y='a' { y };", input: "a" });
   assert.deepEqual(distinct.rows.map(row => row[0].label), ["x", "y"]);
   assert.deepEqual(distinct.rows.map(row => distinct.marks(row[0], "ref")), [["x"], ["y"]]);
+});
+
+test("a rejected prefix keeps its bindings after restoring both successful splits", async () => {
+  const { trace, model, rows } = await run({
+    grammar: "%start Pair; Pair: Bad 'x' 'z' | left=Unit right=Unit; Bad: short='x'; Unit: 'x' | 'x' 'x';",
+    input: "xxx",
+  });
+  assert.deepEqual(trace.branches.map(b => b.accepted), [false, true, true]);
+  const failed = trace.steps[trace.branches[0].end];
+  assert.deepEqual([failed.type, failed.pos, failed.stack[0].label], ["reject", 2, "Bad"]);
+  assert.deepEqual(brief(model.inspect(failed.stack[0]).rows)[0], ["short", "0..1", "x"]);
+  assert.deepEqual(rows.map(r => brief(r).slice(0, 2)), [
+    [["left", "0..1", "x"], ["right", "1..3", "xx"]],
+    [["left", "0..2", "xx"], ["right", "2..3", "x"]],
+  ]);
 });
 
 test("grammar byte positions and input scalars both map into UTF-16", async () => {
