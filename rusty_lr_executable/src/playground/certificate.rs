@@ -148,6 +148,33 @@ fn generator(
             return Err("Malformed lookahead guards.".into());
         }
     }
+    // Compact rows are a projection of the last ordinary table. Keep that
+    // table connected to the encoding and leave cell replay to Lean.
+    let packing = grammar.certificate_packing();
+    if packing == "counted" {
+        let plan = take(&mut records, "counted")?;
+        let rows = grammar.states.len();
+        let count = plan["count"]
+            .as_u64()
+            .filter(|&n| n > 0 && n < rows as u64)
+            .ok_or("Invalid counted row count.")? as usize;
+        let starts = header["final"]["starts"]
+            .as_array()
+            .ok_or("Missing start list.")?;
+        let width = grammar.terminal_classes.len() + 2 + starts.len();
+        if plan["image"].as_array().map(Vec::len) != Some(rows)
+            || plan["actions"].as_array().map(Vec::len) != Some(count * width)
+            || plan["gotos"].as_array().map(Vec::len) != Some(count * grammar.nonterminals.len())
+            || !plan["accepting"].is_array()
+            || !plan["fields"].as_array().is_some_and(|v| !v.is_empty())
+        {
+            return Err("Malformed counted repetition.".into());
+        }
+        details.push((
+            "Counted repetition".into(),
+            format!("{rows} → {count} states"),
+        ));
+    }
     let encoding = take(&mut records, "encoding")?;
     if !fields(
         &encoding,
@@ -191,7 +218,6 @@ fn generator(
             "Table dimensions or production metadata differ at {level}."
         ));
     }
-    let packing = grammar.certificate_packing();
     if encoding["packing"] != packing {
         return Err(format!(
             "Packing differs at {level}. Expected {packing}. Select the level used to generate the certificate."

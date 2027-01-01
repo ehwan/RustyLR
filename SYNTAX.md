@@ -917,6 +917,8 @@ Terminal merging keeps alternatives separate when choosing one representative co
 
 State numbers can change. As with [other optimizations](#discarding-values), a parser can skip actions on a path that cannot succeed. The [verification guide](verification/README.md#lookahead-merging) describes the checks and their limits.
 
+**Unreleased.** With automatic layout, `balanced` and `speed` can use a counter for a [bounded repetition](#counted-repetition) such as `[b'0'-b'9']{2,128}` before a delimiter. The parser checks the bounds as it reads the input. It can still return the matched tokens in order. [Selection and verification](verification/Encoding.md#counted-repetitions) cover the conditions for sharing a loop and the cases that keep ordinary LR states.
+
 Use [`--explain-optimization`](rusty_lr_executable/README.md#explain-optimization-decisions) to see which tables and list representations the generator chose and why. The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
 
 ### Memory use for repetitions

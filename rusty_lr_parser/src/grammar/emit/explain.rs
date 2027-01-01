@@ -81,8 +81,19 @@ impl Grammar {
         if !matches!(plan.packed, PackedTables::Disabled(_)) {
             // DIRECT stores u32 actions and u16 gotos, independent of the
             // index widths used by the alternative flat layouts.
-            let bytes = self.states.len() * (4 * plan.width + 2 * plan.nt_width);
+            let row_bytes = 4 * plan.width + 2 * plan.nt_width;
+            let bytes = self.states.len() * row_bytes;
             writeln!(out, "Packed lookup bytes       {bytes} (actions and gotos)").unwrap();
+            if let Some(counted) = self.counted_plan() {
+                writeln!(
+                    out,
+                    "Counted repetition        {} -> {} rows, {} lookup bytes without tree",
+                    self.states.len(),
+                    counted.count,
+                    counted.count * row_bytes
+                )
+                .unwrap();
+            }
         }
 
         if self.lookahead_savings != 0 {

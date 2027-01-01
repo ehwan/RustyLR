@@ -373,7 +373,8 @@ def verify (p : Payload) : Check Unit := do
   let layout := (p.flat.isSome, p.direct.isSome)
   unless (p.packing == "disabled" && layout == (true,false)) ||
       (p.packing == "separate" && layout == (true,true)) ||
-      (p.packing == "shared" && layout == (false,true)) do throw "missing or unexpected table"
+      ((p.packing == "shared" || p.packing == "counted") && layout == (false,true)) do
+    throw "missing or unexpected table"
   if let some d := p.direct then checkDirect p m d
   unless p.continuation.isSome == p.hasContinuation do throw "continuation presence mismatch"
   if let some c := p.continuation then checkContinuation p m c

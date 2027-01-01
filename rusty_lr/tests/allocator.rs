@@ -125,6 +125,67 @@ fn generated_list_returns_its_allocator() {
         Ok(())
     });
 }
+
+mod pending {
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        S(Vec<u8, $allocator>): v=[b'0'-b'9']{5,256} b';'! {v};
+    }
+}
+
+#[test]
+fn copied_prefix_allocates_the_completed_list_in_its_own_context() {
+    inject(|| {
+        let mut original = pending::SContext::try_new_in(Budget(47))?;
+        original.feed_many(b"123").map_err(failure)?;
+        let mut copy = original.try_clone()?;
+        let left = original.parse(b"45;").map_err(failure)?;
+        let right = copy.parse(b"6789;").map_err(failure)?;
+        assert_eq!(left.as_slice(), b"12345");
+        assert_eq!(right.as_slice(), b"1236789");
+        assert_eq!(*left.allocator(), Budget(47));
+        assert_eq!(*right.allocator(), Budget(47));
+        Ok(())
+    });
+}
+
+mod field {
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        S(Vec<u8, $allocator>): v=[b'0'-b'9']{2,128} b';'! { v };
+    }
+}
+
+#[test]
+fn counted_field_uses_the_context_allocator() {
+    // A cloned short list must retain the allocator of its context.
+    inject(|| {
+        let mut ctx = field::SContext::try_new_in(Budget(47))?;
+        ctx.feed_many(b"3241".as_slice()).map_err(failure)?;
+        let mut copy = ctx.try_clone()?;
+        copy.feed(b';').map_err(failure)?;
+        let value = copy.accept().map_err(failure)?;
+        assert_eq!(*value.allocator(), Budget(47));
+        assert_eq!(value.as_slice(), b"3241");
+        Ok(())
+    });
+    inject(|| {
+        let mut ctx = field::SContext::try_new_in(Budget(47))?;
+        ctx.feed_many([b'2'; 63]).map_err(failure)?;
+        let mut copy = ctx.try_clone()?;
+        copy.feed_many([b'7'; 65]).map_err(failure)?;
+        copy.feed(b';').map_err(failure)?;
+        let value = copy.accept().map_err(failure)?;
+        assert_eq!(*value.allocator(), Budget(47));
+        assert_eq!(value.len(), 128);
+        ctx.feed(b';').map_err(failure)?;
+        assert_eq!(ctx.accept().map_err(failure)?.len(), 63);
+        Ok(())
+    });
+}
+
 #[test]
 fn lazy_all_or_error() {
     let mut late = 0;

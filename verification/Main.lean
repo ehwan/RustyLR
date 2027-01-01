@@ -1,3 +1,4 @@
+import RustyLR.Counted
 import RustyLR.Lookahead
 import RustyLR.Early
 import RustyLR.Tables
@@ -93,11 +94,16 @@ def checkTables (header : Header) (stages records : Records)
   let some rows := last | throw "missing tables"
   return rows
 
+structure Emission where
+  grammar : Values.Snapshot
+  payload : Encoding.Payload
+  counted : Option Counted.Plan
+
 /-- Normalization may expand optional cycles or rotate a repetition.
     Use the actual post-normalization grammar to check production numbers
     and arities in every layout, including completely unoptimized builds. -/
 def emission (header : Header) (before : Option Values.Snapshot) (records : Records) :
-    Except String Unit := do
+    Except String Emission := do
   let final := header.final
   let some ("encoding", payload) := records.back? | throw "missing encoding"
   let p : Encoding.Payload ← decode payload
@@ -105,9 +111,15 @@ def emission (header : Header) (before : Option Values.Snapshot) (records : Reco
   unless source.rules == productionShapes final && source.starts == final.starts.size &&
       source.terminals == final.ir.classes.size && source.nonterms == final.ir.nts.size do
     throw "grammar and production metadata disagree"
-  let rows ← checkTables header (records.extract 0 2) (records.extract 2 (records.size-1)) before
+  let mut tables := records.extract 2 (records.size-1)
+  let mut counted := none
+  if let some ("counted", data) := tables.back? then
+    unless header.optimized && tables.size == 4 do throw "wrong counted passes"
+    counted := some (← decode data)
+    tables := tables.pop
+  let rows ← checkTables header (records.extract 0 2) tables before
   unless rows == source.states do throw "encoding a different LR table"
-  Encoding.verify p
+  return ⟨final,p,counted⟩
 
 /-- Internal hooks are also used for grammars that never reach emission. -/
 def fragment (records : Records) : Except String Unit := do
@@ -126,12 +138,16 @@ def fragment (records : Records) : Except String Unit := do
   | #[("tables",v)] =>
     let (header, stages, rows) ← decode v
     let _ ← checkTables header stages rows
-  | #[("encoding",v)] => Encoding.verify (← decode v)
+  | #[("encoding",v)] =>
+    let p : Encoding.Payload ← decode v
+    -- A counted layout also needs the private productions and the row map.
+    if p.packing == "counted" then throw "counted packing requires a complete certificate"
+    Encoding.verify p
   | _ => throw "unknown verification fragment"
 
 /-- Check one complete versioned envelope. The LR construction itself
     remains trusted. Cross-check the metadata at its boundary. -/
-def validate (records : Records) : Except String Unit := do
+def validatedPayload (records : Records) : Except String Emission := do
   unless records[0]? == some ("version", toJson 2) do throw "unsupported generator certificate version"
   let some ("generator", raw) := records[1]? | throw "missing generator header"
   let header : Header ← decode raw
@@ -141,6 +157,26 @@ def validate (records : Records) : Except String Unit := do
     let before ← checkGrammarPasses i g o
     emission header (some before) (records.extract 5 records.size)
   else emission header none (records.extract 2 records.size)
+
+def validate (records : Records) : Except String Unit :=
+  match validatedPayload records with
+  | .error e => .error e
+  | .ok out =>
+    match Encoding.verify out.payload with
+    | .error e => .error e
+    | .ok () => Counted.verify out.grammar out.payload out.counted
+
+/-- The same grammar and packed table used to check the ordinary emission
+    are the input to the counted-region equivalence proof. -/
+theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
+    ∃ out, validatedPayload records = .ok out ∧ Encoding.verify out.payload = .ok () ∧
+      Counted.Valid out.grammar out.payload out.counted := by
+  unfold validate at ok
+  split at ok
+  · contradiction
+  · split at ok
+    · contradiction
+    · exact ⟨_,by assumption,by assumption,Counted.verify_sound ok⟩
 
 def main (args : List String) : IO UInt32 := do
   let input ← match args with
