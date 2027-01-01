@@ -19,12 +19,12 @@ structure Cell where
   shifts : Array (Symbol × Nat)
   gotos : Array (Nat × Nat)
   reductions : Array (Encoding.Symbol × Array Nat)
-  deriving FromJson, ToJson, BEq, Inhabited
+  deriving FromJson, ToJson, BEq, ReflBEq, LawfulBEq, Inhabited
 
 structure Contexts where
   cells : Array Cell
   resolved : Resolved
-  deriving FromJson, ToJson, BEq, Inhabited
+  deriving FromJson, ToJson, BEq, ReflBEq, LawfulBEq, Inhabited
 
 structure BuilderRule where
   lhs : Nat
@@ -32,7 +32,7 @@ structure BuilderRule where
   prec : String
   priority : Nat
   order : Option String
-  deriving FromJson, ToJson, BEq
+  deriving FromJson, ToJson, BEq, ReflBEq, LawfulBEq, Inhabited
 
 def tagged (i : Nat) : Symbol :=
   match i % 4 with

@@ -2,6 +2,7 @@
 
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
+use rusty_lr_core::parser::nonterminal::NonTerminalType;
 use rusty_lr_core::parser::state::IntermediateState;
 
 use super::Grammar;
@@ -72,48 +73,106 @@ impl Grammar {
         something_changed
     }
 
-    /// Remove rules referencing unproductive non-terminals (those that cannot derive any
-    /// terminal string).
-    pub(super) fn prune_unproductive_nonterminals(&mut self) -> bool {
-        let mut something_changed = false;
-
-        let productive = self.productive_nonterminals();
-
-        // Remove rules containing unproductive non-terminals
-        for (nonterm_idx, nonterm) in self.nonterminals.iter_mut().enumerate() {
-            if nonterm.is_protected() && nonterm.rules.is_empty() {
-                continue;
+    /// Empty sets have no productions. Remove just the alternatives
+    /// that would leave undefined symbols in LR closure, in every mode.
+    /// Unrelated recursive definitions can still win a prefix conflict.
+    pub(in crate::grammar) fn prune_empty_terminal_sets(&mut self) {
+        if !self
+            .nonterminals
+            .iter()
+            .any(|nt| nt.rules.is_empty() && nt.nonterm_type == Some(NonTerminalType::TerminalSet))
+        {
+            return;
+        }
+        // An unoptimized grammar retains the empty helper. Rebuilding
+        // its table must keep the source from before the first lowering.
+        #[cfg(feature = "verification")]
+        if self.checker.is_some() && !self.evidence.borrow().iter().any(|r| r[0] == "emptySets") {
+            self.record_certificate("emptySets", crate::grammar::certificate::requirements(self));
+        }
+        // Each production loses its definition only once, even if it
+        // mentions the same empty symbol twice. A nullable wrapper keeps
+        // its empty alternative, and a cycle by itself loses nothing.
+        let mut users = vec![Vec::new(); self.nonterminals.len()];
+        let mut counts = Vec::new();
+        let mut lost = Vec::new();
+        let mut pending = Vec::new();
+        for (lhs, nt) in self.nonterminals.iter().enumerate() {
+            counts.push(nt.rules.len());
+            if nt.rules.is_empty() {
+                pending.push(lhs);
             }
-
-            let original_rule_count = nonterm.rules.len();
-            if original_rule_count == 0 {
-                continue;
-            }
-
-            nonterm.rules.retain(|rule| {
-                rule.tokens.iter().all(|token| {
-                    if let Symbol::NonTerminal(next_nt) = token.symbol {
-                        productive[next_nt]
-                    } else {
-                        true
+            for rule in &nt.rules {
+                for token in &rule.tokens {
+                    if let Symbol::NonTerminal(n) = token.symbol {
+                        users[n].push((lhs, lost.len()));
                     }
-                })
-            });
-
-            if nonterm.rules.len() < original_rule_count {
-                something_changed = true;
+                }
+                lost.push(false);
             }
-
-            // If it lost all its rules and is now unproductive
-            if nonterm.rules.is_empty() && !productive[nonterm_idx] && !nonterm.is_auto_generated()
-            {
+        }
+        while let Some(n) = pending.pop() {
+            for &(lhs, id) in &users[n] {
+                if !std::mem::replace(&mut lost[id], true) {
+                    counts[lhs] -= 1;
+                    if counts[lhs] == 0 {
+                        pending.push(lhs);
+                    }
+                }
+            }
+        }
+        let mut lost = lost.into_iter();
+        for nt in &mut self.nonterminals {
+            let had_rules = !nt.rules.is_empty();
+            nt.rules.retain(|_| !lost.next().unwrap());
+            if had_rules && nt.rules.is_empty() && !nt.is_auto_generated() {
                 self.warnings.push(Warning::NonTermUnproductive {
-                    nonterm_name: nonterm.name.clone(),
+                    nonterm_name: nt.name.clone(),
                 });
             }
         }
+    }
 
-        something_changed
+    /// Removing a dead alternative can restore a losing shift or reduction.
+    /// Even a rule with no priority can introduce lookaheads or competing
+    /// actions in its prefix. Keep the reachable grammar intact for this
+    /// pass whenever precedence or rule priority can suppress alternatives.
+    pub(super) fn prune_unproductive_nonterminals(&mut self, first: bool) -> bool {
+        let preserve = self.nonterminals.iter().any(|nt| {
+            nt.rules.iter().any(|rule| {
+                rule.prec.is_some() || rule.dprec.as_ref().is_some_and(|p| *p.value() > 0)
+            })
+        });
+        if preserve && !first {
+            return false;
+        }
+
+        let productive = self.productive_nonterminals();
+        let mut changed = false;
+        for (i, nt) in self.nonterminals.iter_mut().enumerate() {
+            if nt.rules.is_empty() {
+                continue;
+            }
+
+            if first && !productive[i] && !nt.is_auto_generated() {
+                self.warnings.push(Warning::NonTermUnproductive {
+                    nonterm_name: nt.name.clone(),
+                });
+            }
+            if preserve {
+                continue;
+            }
+
+            let count = nt.rules.len();
+            nt.rules.retain(|rule| {
+                rule.tokens.iter().all(|token| match token.symbol {
+                    Symbol::NonTerminal(n) => productive[n],
+                    Symbol::Terminal(_) => true,
+                })
+            });
+            changed |= nt.rules.len() != count;
+        }
+        changed
     }
 
     /// Remove empty non-protected non-terminals and remap all remaining `Symbol::NonTerminal` indices.

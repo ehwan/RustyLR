@@ -29,6 +29,7 @@ fn resolved(d: &Diagnostics) -> Value {
 
 pub(in crate::grammar) struct Trace {
     source: Value,
+    lr: Value,
     expanded: Vec<Value>,
     plain: Option<Value>,
     trials: Vec<Value>,
@@ -40,6 +41,7 @@ impl Trace {
     pub fn new(g: &Grammar) -> Self {
         Self {
             source: Requirements::capture(g).0,
+            lr: g.certificate_policy(),
             expanded: vec![],
             plain: None,
             trials: vec![],
@@ -91,6 +93,7 @@ impl Trace {
             "normalization",
             json!({
                 "source": self.source,
+                "lr": self.lr,
                 "expanded": self.expanded,
                 "choices": self.plain.map(|plain| json!({"plain": plain, "trials": self.trials})),
                 "prior": self.prior,

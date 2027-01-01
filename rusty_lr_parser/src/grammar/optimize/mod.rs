@@ -8,7 +8,7 @@
 //!    - [`data_liveness`]: eliminate unused non-terminal types/actions and compute terminal `data_used`.
 //!    - Fixed-point loop (`optimize_iterate`):
 //!      - [`terminal_merge`]: merge contextually equivalent terminals into `TerminalClass`es.
-//!      - [`pruning`]: prune unreachable and unproductive non-terminals/rules.
+//!      - [`pruning`]: prune unreachable rules and, where safe, unproductive ones.
 //!      - [`unit_elim`]: inline single-rule, single-symbol unit productions.
 //!    - Post-loop cleanup: compact non-terminals, refresh data liveness, coalesce `char`/`u8` ranges, and emit merge/unused diagnostics.
 //!
@@ -24,7 +24,6 @@
 use proc_macro2::TokenStream;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
-use rusty_lr_core::parser::nonterminal::NonTerminalType;
 use rusty_lr_core::parser::state::IntermediateState;
 
 use super::Grammar;
@@ -123,6 +122,7 @@ impl Grammar {
     /// Run one fixed-point Grammar IR optimization iteration.
     fn optimize_iterate(
         &mut self,
+        first: bool,
         #[cfg(feature = "verification")] trace: &mut Option<evidence::Trace>,
     ) -> bool {
         let merged = self.merge_equivalent_terminal_classes();
@@ -140,7 +140,7 @@ impl Grammar {
         if let Some(trace) = trace {
             trace.after(self, "reach");
         }
-        something_changed |= self.prune_unproductive_nonterminals();
+        something_changed |= self.prune_unproductive_nonterminals(first);
         #[cfg(feature = "verification")]
         if let Some(trace) = trace {
             trace.after(self, "productive");
@@ -168,16 +168,6 @@ impl Grammar {
         }
     }
 
-    // An empty terminal set lowers to a helper with no productions. Drop
-    // alternatives that depend on it before LR closure or compaction.
-    // A nullable wrapper can still derive its empty alternative.
-    pub(super) fn prune_empty_terminal_sets(&mut self) -> bool {
-        self.nonterminals
-            .iter()
-            .any(|nt| nt.rules.is_empty() && nt.nonterm_type == Some(NonTerminalType::TerminalSet))
-            && self.prune_unproductive_nonterminals()
-    }
-
     pub fn optimize(&mut self, max_iter: usize) {
         // Do not prune an invalid entry point. create_builder reports the
         // original start symbol to the caller, including under %optimize none.
@@ -185,22 +175,20 @@ impl Grammar {
             return;
         }
 
+        // Handle empty sets before the first value pass, even when a
+        // duplicate will stop terminal merging before normal pruning.
+        self.prune_empty_terminal_sets();
         #[cfg(all(test, feature = "verification-tests"))]
         let start = self.evidence.borrow().len();
+        #[cfg(feature = "verification")]
+        let policy = self.checker.is_some().then(|| self.certificate_policy());
         self.optimize_data_liveness();
 
         #[cfg(feature = "verification")]
-        let mut trace = self.checker.is_some().then(|| evidence::Trace::new(self));
-        // Terminal merging can stop as soon as it sees duplicate rules.
-        // Never let compaction remap a reference to an empty helper.
-        if self.prune_empty_terminal_sets() {
-            #[cfg(feature = "verification")]
-            if let Some(trace) = &mut trace {
-                trace.after(self, "productive");
-            }
-        }
-        for _ in 0..max_iter {
+        let mut trace = policy.map(|lr| evidence::Trace::new(self, lr));
+        for round in 0..max_iter {
             if !self.optimize_iterate(
+                round == 0,
                 #[cfg(feature = "verification")]
                 &mut trace,
             ) {

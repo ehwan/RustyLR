@@ -3,6 +3,37 @@ use crate::grammar::tests::build_full;
 use quote::quote;
 
 #[test]
+fn rebuilding_keeps_the_first_empty_set_snapshot() {
+    let mut g = crate::grammar::tests::build_grammar_only(quote! {
+        %tokentype char; %start S; %optimize none;
+        S: Middle+ | Middle* 'w' | 'a' Middle? | Middle Middle;
+        Middle: Missing;
+        Missing: [];
+    });
+    let _ = g.create_builder().unwrap();
+    g.builder = g.create_builder().unwrap();
+    g.build_grammar();
+    let _ = g.emit_compiletime();
+    let cert = g.verify_emission().unwrap().unwrap();
+    let records: Vec<Value> = serde_json::from_str(&cert).unwrap();
+    assert_eq!(records.iter().filter(|r| r[0] == "emptySets").count(), 1);
+    assert_eq!(records[2][0], "emptySets");
+    let rules = |source: &Value| {
+        source["ir"]["nts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["name"] == "S")
+            .unwrap()["rules"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(rules(&records[2][1]), 4);
+    assert_eq!(rules(&records[3][1]["source"]), 2);
+}
+
+#[test]
 fn counted_certificate_checks_the_region_and_emitted_cells() {
     let g = build_full(quote! {
         %tokentype u8;

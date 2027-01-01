@@ -455,6 +455,7 @@ macro_rules! precedence_before_expansion {
                 %start Pair;
                 %start Prefix;
                 %start Finite;
+                %start Competitors;
                 %start Line;
                 %start Separate;
                 %allow nonterm_unproductive(Never);
@@ -496,8 +497,11 @@ macro_rules! precedence_before_expansion {
                 InLine(char): 't' { 't' } | '!' 't' { 'A' }
                     | '!'?? a=InLine '&' InLine { a.to_ascii_lowercase() };
                 Separate(bool): Safe ';' { Safe } | Empty 'r' error ';' { false };
-                // With optimization off, Never remains in the table. Its
-                // dead alternative must not contribute 'q' to FIRST(End).
+                // Neither losing production can be restored by removing a
+                // winning alternative that eventually encounters Never.
+                Competitors: Empty 'x' | High 'x' Never | '!' 't' | N '!' Never | 'w';
+                // The dead alternative must not contribute 'q' to FIRST(End)
+                // when checking the viability of an optional marker.
                 Finite(bool): 't' { false } | '!' 't' { true }
                     | '!'?? l=Finite '&' r=Finite { l || r }
                     | Empty End { false } | '!' High 'q' Never { false };
@@ -508,6 +512,14 @@ macro_rules! precedence_before_expansion {
                 Prefix(bool): 't' { false } | '~' 't' { true }
                     | P?? left=Prefix '&' right=Prefix { left || right };
             }
+            #[test]
+            fn dead_competitors_still_resolve_conflicts() {
+                CompetitorsContext::new().parse("w").unwrap();
+                for input in ["x", "!t"] {
+                    assert!(CompetitorsContext::new().parse(input).is_err(), "{input}");
+                }
+            }
+
             #[test]
             fn precedence_still_sees_the_original_actions() {
                 EContext::new().parse("!t&t").unwrap();

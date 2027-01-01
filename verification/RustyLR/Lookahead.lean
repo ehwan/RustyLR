@@ -1,5 +1,6 @@
 import RustyLR.Tables
 import Std.Data.HashSet.Lemmas
+import Std.Data.HashMap.Lemmas
 
 /-! Verify lookahead extension on the unmerged stack graph. The ordinary
     table checker then verifies an exact quotient of these extended rows.
@@ -8,18 +9,86 @@ namespace RustyLR.Lookahead
 
 open Encoding
 
+-- The parent index used by the dead-path checker must include every
+-- frame that the DFS machine can push, including frames reached by goto.
+private abbrev Parents := Std.HashMap Nat (List Nat)
+
+private def arcs (rows : Array State) : List (Nat × Nat) :=
+  (List.range rows.size).flatMap fun q =>
+    let r := rows[q]?.getD default
+    r.shifts.toList.map (fun e => (q,e.dst)) ++ r.gotos.toList.map (fun e => (q,e.dst))
+
+private def addParent (p : Parents) (edge : Nat × Nat) : Parents :=
+  p.insert edge.2 (edge.1 :: p.getD edge.2 [])
+
+private def incoming (rows : Array State) : Parents :=
+  (arcs rows).foldl addParent ∅
+
+private theorem indexed {q d : Nat} (xs : List (Nat × Nat)) (p : Parents)
+    (h : (q,d) ∈ xs ∨ q ∈ p.getD d []) :
+    q ∈ (xs.foldl addParent p).getD d [] := by
+  induction xs generalizing p with
+  | nil => simpa using h
+  | cons e xs ih =>
+    apply ih
+    rcases h with here | prior
+    · rcases List.mem_cons.mp here with rfl | later
+      · right
+        simp [addParent]
+      · exact .inl later
+    · right
+      by_cases hit : e.2 = d
+      · simp [addParent,hit,prior]
+      · simp [addParent,Std.HashMap.getD_insert,hit,prior]
+
 structure Model where
   before : Array State
   rows : Array State
-  parents : Array (List Nat)
+  parents : Parents
+  complete : parents = incoming rows
   rules : Array (Nat × Nat)
   witness : Array (Option Symbol)
 
-def Model.pred (m : Model) (q : Nat) := m.parents[q]?.getD []
+/-- The same stack model also represents the unmodified tables on
+    either side of an ordinary optimization pass. -/
+def ordinary (rules : Array (Nat × Nat)) (rows : Array State) : Model :=
+  ⟨rows,rows,incoming rows,rfl,rules,#[]⟩
+
+def Model.pred (m : Model) (q : Nat) := m.parents.getD q []
 def Model.meta (m : Model) (id : Nat) := m.rules[id]?.getD (0,0)
 def Model.go (m : Model) (b lhs : Nat) : Option Nat := do
   let row ← m.rows[b]?
   return (← row.gotos.find? (·.nt == lhs)).dst
+
+theorem Model.pred_shift {m : Model} {q : Nat} {e : Shift}
+    (present : e ∈ (m.rows[q]?.getD default).shifts) : q ∈ m.pred e.dst := by
+  have lt : q < m.rows.size := by
+    apply Classical.byContradiction
+    intro bad
+    rw [Array.getElem?_eq_none (by omega)] at present
+    change e ∈ (#[] : Array Shift) at present
+    simp at present
+  rw [Model.pred,m.complete]
+  exact indexed _ _ (.inl (List.mem_flatMap.mpr ⟨q,List.mem_range.mpr lt,
+    List.mem_append.mpr (.inl (List.mem_map.mpr ⟨e,by simpa using present,rfl⟩))⟩))
+
+theorem Model.pred_goto {m : Model} {q nt z : Nat}
+    (go : m.go q nt = some z) : q ∈ m.pred z := by
+  unfold Model.go at go
+  cases row : m.rows[q]? with
+  | none => simp [row] at go
+  | some r =>
+    cases edge : r.gotos.find? (·.nt == nt) with
+    | none => simp [row,edge] at go
+    | some e =>
+      simp [row,edge] at go
+      obtain rfl := go
+      rw [Model.pred,m.complete]
+      apply indexed _ _ ∘ Or.inl
+      refine List.mem_flatMap.mpr ⟨q,List.mem_range.mpr (Array.getElem?_eq_some_iff.mp row).choose,?_⟩
+      rw [row,Option.getD_some]
+      exact List.mem_append.mpr (.inr (List.mem_map.mpr
+        ⟨e,by simpa using Array.mem_of_find?_eq_some edge,rfl⟩))
 
 def Model.shift (m : Model) (q : Nat) (t : Symbol) : Bool :=
   (m.rows[q]?.getD default).shifts.any (·.term == t)
@@ -238,10 +307,9 @@ theorem same_plans (ok : closed m (changes m) dead = true) (keep : retained m = 
 -- Ordinary shifts and initial folds push one state. An append keeps
 -- the existing list frame after dropping its intervening separators.
 def afterShift (e : Shift) (stack next : List Nat) : Prop :=
-  match e.fold with
-  | #[2,_,extra] | #[3,_,extra] =>
-    next = stack.drop extra ∧ next.head? = some e.dst
-  | _ => next = e.dst :: stack
+  match e.append with
+  | some extra => next = stack.drop extra ∧ next.head? = some e.dst
+  | none => next = e.dst :: stack
 
 /-- Each token carries the exact reduction sequence before its shift.
     Inputs can include the virtual start and EOF. States are still
@@ -423,8 +491,7 @@ private def uniform (r : State) (id : Nat) : Bool :=
     (d.term.1 == 0 || d.term == (2,0)) && d.rules == #[id] && !d.first &&
     !(r.shifts.any (·.term == d.term))
 
-def prepare (rules : Array (Nat × Nat)) (w : Tables.Witness) :
-    Except String Model := do
+private def project (w : Tables.Witness) : Except String (Array State) := do
   unless w.pass == "Merge" && w.output.size < w.input.size &&
       w.input.size == w.image.size do throw "invalid lookahead merge domain"
   -- Pull back the proposed decisions while keeping all original edges.
@@ -433,13 +500,13 @@ def prepare (rules : Array (Nat × Nat)) (w : Tables.Witness) :
     let some (j,0) := pos | throw "invalid lookahead merge map"
     let some b := w.output[j]? | throw "invalid lookahead merge destination"
     rows := rows.push { a with reductions := b.reductions }
-  Tables.check { w with pass := "Minimize", input := rows }
+  return rows
+
+private def checkExtension (rules : Array (Nat × Nat)) (w : Tables.Witness)
+    (rows : Array State) : Except String (Array (Option Symbol)) := do
   let guarded := previewed w.input
-  let mut parents := Array.replicate rows.size []
   let mut gotoTarget := Array.replicate rows.size false
-  for a in w.input, i in [:rows.size] do
-    for (_,dst) in Tables.edges a do
-      parents := parents.modify dst (i :: ·)
+  for a in w.input do
     for e in a.gotos do gotoTarget := gotoTarget.set! e.dst true
   let mut witnesses := Array.replicate rows.size none
   for a in w.input, b in rows, i in [:rows.size] do
@@ -452,7 +519,31 @@ def prepare (rules : Array (Nat × Nat)) (w : Tables.Witness) :
       throw s!"lookahead merge changed an existing action at row {i}"
     -- A different lookahead might miss a preceding reduction.
     unless gotoTarget[i]! do witnesses := witnesses.set! i (some first.term)
-  return ⟨w.input,rows,parents,rules,witnesses⟩
+  return witnesses
+
+def prepare (rules : Array (Nat × Nat)) (w : Tables.Witness) :
+    Except String Model := do
+  let rows ← project w
+  Tables.check { w with pass := "Minimize", input := rows }
+  let witnesses ← checkExtension rules w rows
+  return ⟨w.input,rows,incoming rows,rfl,rules,witnesses⟩
+
+theorem quotient {rules w m} (ok : prepare rules w = .ok m) :
+    m.before = w.input ∧ m.rules = rules ∧
+    Tables.check { w with pass := "Minimize", input := m.rows } = .ok () := by
+  unfold prepare at ok
+  cases hp : project w with
+  | error e => simp [hp,bind,Except.bind] at ok
+  | ok rows =>
+    cases ht : Tables.check { w with pass := "Minimize", input := rows } with
+    | error e => simp [hp,ht,bind,Except.bind] at ok
+    | ok u =>
+      cases hw : checkExtension rules w rows with
+      | error e => simp [hp,ht,hw,bind,Except.bind] at ok
+      | ok ws =>
+        simp only [hp,ht,hw,bind,Except.bind,pure,Except.pure,Except.ok.injEq] at ok
+        subst m
+        exact ⟨rfl,rfl,ht⟩
 
 def check (rules : Array (Nat × Nat)) (w : Tables.Witness) : Except String Unit := do
   let m ← prepare rules w
@@ -470,11 +561,8 @@ private def hasPlanner (rows : Array Encoding.State) : Bool :=
 
 /-- Check every new real-token reduction at both ends of the renaming.
     Different original callers can map to the same physical cell. -/
-def checkGuards (w compressed : Tables.Witness)
-    (planned : Bool) (seeds cells : Array (Nat × Nat)) : Except String Unit := do
-  unless planned || (seeds.isEmpty && cells.isEmpty) do throw "missing lookahead planning"
-  if planned then
-    unless hasPlanner w.input && hasPlanner compressed.output do throw "unexpected lookahead planning"
+private def checkPositions (w compressed : Tables.Witness)
+    (seeds cells : Array (Nat × Nat)) : Except String Unit := do
   let mut changed : Std.HashSet (Nat × Nat) := {}
   let mut marked : Std.HashSet (Nat × Nat) := {}
   for a in w.input, pos in w.image, i in [:w.input.size] do
@@ -493,6 +581,37 @@ def checkGuards (w compressed : Tables.Witness)
     unless marked.contains cell do throw "invalid lookahead guard"
     marked := marked.erase cell
   unless marked.isEmpty do throw "unguarded lookahead merge"
+
+/-- EOF needs no additional planning. An unrelated conflict does not
+    justify claiming that a merge widened real-token lookaheads. -/
+def Planning (w compressed : Tables.Witness) (planned : Bool)
+    (seeds cells : Array (Nat × Nat)) : Prop :=
+  planned = !seeds.isEmpty ∧ planned = !cells.isEmpty ∧
+    (planned = true → hasPlanner w.input = true ∧ hasPlanner compressed.output = true)
+
+def checkGuards (w compressed : Tables.Witness) (planned : Bool)
+    (seeds cells : Array (Nat × Nat)) : Except String Unit :=
+  if planned && !(hasPlanner w.input && hasPlanner compressed.output) then
+    .error "unexpected lookahead planning"
+  else if planned == !seeds.isEmpty && planned == !cells.isEmpty then
+    checkPositions w compressed seeds cells
+  else if planned then .error "spurious lookahead planning"
+  else .error "missing lookahead planning"
+
+theorem guards_sound {w compressed planned seeds cells}
+    (ok : checkGuards w compressed planned seeds cells = .ok ()) :
+    Planning w compressed planned seeds cells := by
+  unfold checkGuards at ok
+  split at ok
+  · contradiction
+  rename_i drivers
+  split at ok
+  · rename_i flags
+    simp only [Bool.and_eq_true,beq_iff_eq] at flags
+    refine ⟨flags.1,flags.2,?_⟩
+    intro h
+    simpa [h] using drivers
+  · split at ok <;> contradiction
 
 theorem check_sound {rules w} (ok : check rules w = .ok ()) :
     ∃ model, prepare rules w = .ok model ∧

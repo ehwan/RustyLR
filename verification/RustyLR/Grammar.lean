@@ -1,6 +1,13 @@
 import Lean.Data.Json
 import Std.Data.HashMap
 
+structure RustyLR.LR.Policy where
+  levels : Array (Option Nat)
+  otherToken : Nat
+  errorLevel : Option Nat
+  associativity : Array (Option String)
+  deriving Lean.FromJson, Lean.ToJson, DecidableEq, Inhabited
+
 /- Replay grammar optimization between the two semantic liveness passes.
    Storage positions are source production and occurrence identities within
    a pass. Only the terminal quotient deliberately projects alternatives. -/
@@ -61,17 +68,14 @@ structure Trace where
   output : Snapshot
   roots : Array String
   tokenType : String
-  otherToken : Nat
-  levels : Array (Option Nat)
+  lr : LR.Policy
   deriving Lean.FromJson, Lean.ToJson
 
 abbrev Check := Except String Unit
 
-def validate (t : Trace) (s : Snapshot) : Check := do
-  if t.roots.isEmpty then throw "missing start"
-  for name in t.roots do
-    unless s.nts.any (fun n => n.root && n.name == name) do throw s!"unprotected root {name}"
-  unless s.owners.size == t.levels.size && s.owners[t.otherToken]? == some s.other do
+/-- Also checked when optimization is disabled and there is no rewrite trace. -/
+def checkClasses (s : Snapshot) (levels : Array (Option Nat)) (otherToken : Nat) : Check := do
+  unless s.owners.size == levels.size && s.owners[otherToken]? == some s.other do
     throw "terminal index"
   let mut seen := Array.replicate s.owners.size false
   for c in [:s.classes.size] do
@@ -79,31 +83,117 @@ def validate (t : Trace) (s : Snapshot) : Check := do
     if members.isEmpty then throw "empty class"
     for i in members do
       unless s.owners[i]? == some c && !seen[i]! do throw "terminal partition"
-      unless t.levels[i]? == t.levels[members[0]!]? do throw "terminal precedence"
+      unless levels[i]? == levels[members[0]!]? do throw "terminal precedence"
       seen := seen.set! i true
   if seen.contains false then throw "missing terminal"
+
+/-- The generator starts with one class per terminal in declaration
+    order and appends the fallback last, before any class quotient. -/
+def initialClasses (s : Snapshot) : Bool :=
+  s.owners == Array.range s.classes.size && s.other + 1 == s.classes.size
+
+/-- Nonterminals and ordinary classes are numbered separately. Error has
+    code 2. Only the augmented rules contain virtual starts and EOF. -/
+def validItem (s : Snapshot) (n : Nonterminal) (x : Item) : Bool :=
+  x.steps.all (· < s.helpers.size) &&
+  match x.sym % 4 with
+  | 0 => x.sym / 4 < s.nts.size
+  | 1 => x.sym / 4 < s.classes.size
+  | 2 => x.sym == 2 || (n.name == "Augmented" && (x.sym - 6) / 4 < n.rules.size)
+  | _ => x.sym == 3 && n.name == "Augmented"
+
+def validate (t : Trace) (s : Snapshot) : Check := do
+  if t.roots.isEmpty then throw "missing start"
+  for name in t.roots do
+    unless s.nts.any (fun n => n.root && n.name == name) do throw s!"unprotected root {name}"
+  checkClasses s t.lr.levels t.lr.otherToken
   for n in s.nts do
     for p in n.rules do
       for x in p.rhs do
-        if x.sym % 4 == 0 && x.sym / 4 >= s.nts.size ||
-           x.sym % 4 == 1 && x.sym / 4 >= s.classes.size ||
-           x.steps.any (· >= s.helpers.size) then throw s!"bad reference in {n.name}"
+        unless validItem s n x do throw s!"bad reference in {n.name}"
 
 def derives (ready : Array Bool) (terminals : Bool) (sym : Nat) : Bool :=
-  if sym % 4 == 0 then ready[sym / 4]! else terminals
+  if sym % 4 == 0 then ready[sym / 4]? == some true else terminals
 
 -- A synchronous least fixed point independent of the Rust work queue.
-def derivable (s : Snapshot) (terminals : Bool) : Array Bool := Id.run do
-  let mut ready := Array.replicate s.nts.size false
-  for _ in [:s.nts.size] do
+private def iterate (s : Snapshot) (terminals : Bool) : Nat → Array Bool → Array Bool
+  | 0, ready => ready
+  | steps+1, ready =>
     let next := s.nts.map fun n =>
       n.rules.any fun p => p.rhs.all fun x => derives ready terminals x.sym
-    if ready == next then break
-    ready := next
-  return ready
+    if ready == next then ready else iterate s terminals steps next
+
+def derivable (s : Snapshot) (terminals : Bool) : Array Bool :=
+  iterate s terminals s.nts.size (Array.replicate s.nts.size false)
+
+/-- A finite derivation with a production for every nonterminal occurrence.
+    With terminals disabled the same relation witnesses nullability. -/
+inductive Derivable (s : Snapshot) (terminals : Bool) : Nat → Prop where
+  | rule {i n p} : s.nts[i]? = some n → p ∈ n.rules →
+      (∀ x ∈ p.rhs, x.sym % 4 = 0 → Derivable s terminals (x.sym / 4)) →
+      (∀ x ∈ p.rhs, x.sym % 4 ≠ 0 → terminals = true) → Derivable s terminals i
+
+private theorem iterate_sound {s : Snapshot} {b : Bool} {k : Nat} {ready : Array Bool}
+    (prev : ∀ j, ready[j]? = some true → Derivable s b j) :
+    ∀ i, (iterate s b k ready)[i]? = some true → Derivable s b i := by
+  induction k generalizing ready with
+  | zero => exact prev
+  | succ k ih =>
+    intro j found
+    simp only [iterate] at found
+    split at found
+    · exact prev _ found
+    · refine ih ?_ j found
+      intro i hit
+      rw [Array.getElem?_map] at hit
+      obtain ⟨n,here,win⟩ := Option.map_eq_some_iff.mp hit
+      obtain ⟨j,hj,children⟩ := Array.any_eq_true.mp win
+      refine .rule here (Array.mem_iff_getElem.mpr ⟨j,hj,rfl⟩) ?_ ?_
+      · intro x hx nt
+        obtain ⟨m,hm,rfl⟩ := Array.mem_iff_getElem.mp hx
+        apply prev
+        simpa [derives,nt] using Array.all_eq_true.mp children m hm
+      · intro x hx term
+        obtain ⟨m,hm,rfl⟩ := Array.mem_iff_getElem.mp hx
+        simpa [derives,term] using Array.all_eq_true.mp children m hm
+
+theorem derivable_sound {s : Snapshot} {b : Bool} {i : Nat}
+    (hit : (derivable s b)[i]? = some true) : Derivable s b i := by
+  exact iterate_sound (k := s.nts.size) (ready := Array.replicate s.nts.size false)
+    (by intro j; simp [Array.getElem?_replicate]) i hit
+
+def productiveStarts (s : Snapshot) (starts : Array Nat) : Bool :=
+  let ready := derivable s true
+  starts.all (fun i => ready[i]? == some true)
+
+theorem starts_sound {s : Snapshot} {starts : Array Nat} (ok : productiveStarts s starts = true) :
+    ∀ i ∈ starts, Derivable s true i := by
+  intro i h
+  obtain ⟨j,hj,rfl⟩ := Array.mem_iff_getElem.mp h
+  exact derivable_sound (beq_iff_eq.mp (Array.all_eq_true.mp ok j hj))
+
+def Snapshot.hasEmptySets (s : Snapshot) : Bool :=
+  s.nts.any (fun n => n.rules.isEmpty && n.pattern == some "TerminalSet")
+
+/-- A greatest fixed point keeps recursive definitions, even ones with
+    no finite yield. Only a missing definition can start this cascade. -/
+def Snapshot.lowerEmptySets (s : Snapshot) : Snapshot :=
+  if s.hasEmptySets then
+    let defined := iterate s true s.nts.size (Array.replicate s.nts.size true)
+    {s with nts := s.nts.map fun n =>
+      {n with rules := n.rules.filter (fun p => p.rhs.all fun x => derives defined true x.sym)}}
+  else s
+
+def Snapshot.competitive (s : Snapshot) : Bool :=
+  s.nts.any (fun n => n.rules.any (fun p => p.prec.isSome || p.dprec.getD 0 > 0))
 
 def prune (s : Snapshot) (productive : Bool) : Array Nonterminal := Id.run do
   if productive then
+    -- A dead continuation may still win a conflict in its live prefix.
+    -- Even if the winning rule is elsewhere, deleting its caller can
+    -- remove a lookahead and thereby restore a losing action.
+    if s.competitive then
+      return s.nts
     let ready := derivable s true
     return s.nts.map fun n =>
       {n with rules := n.rules.filter (fun p => p.rhs.all fun x => derives ready true x.sym)}
@@ -429,6 +519,14 @@ private def quotient (rules : Array Production) : String :=
 #guard quotient #[prod #[a]] == "incomplete terminal family in S"
 #guard quotient #[prod #[a], prod #[], prod #[b]] == "crossed competing reduction in S"
 #guard quotient #[prod #[a], prod #[b], prod #[b]] == "ambiguous terminal family in S"
+
+private def dead (p : Production) : Snapshot :=
+  let s := source #[p,prod #[a,⟨4,none,#[]⟩]]
+  {s with nts := s.nts.push ⟨"Never",none,false,none,none,false,#[prod #[b,⟨4,none,#[]⟩]]⟩}
+
+#guard ((prune (dead (prod #[a])) true)[0]!).rules.size == 1
+#guard ((prune (dead {prod #[] with dprec := some 1}) true)[0]!).rules.size == 2
+#guard ((prune (dead {prod #[] with prec := some "Fixed(1)"}) true)[0]!).rules.size == 2
 
 private def substitution (steps : Array Nat) (ty : String) (tail : Array Item)
     (competition : Bool) : String :=

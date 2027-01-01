@@ -258,7 +258,7 @@ test("native and WASM agree on planning, pruned actions and their blocking token
   }
 });
 
-test("generator v2 snapshots agree without invoking a checker during inspection", {
+test("generator v3 snapshots agree without invoking a checker during inspection", {
   skip: !process.env.RUSTYLR_CHECKER && "set RUSTYLR_CHECKER to run the export test",
 }, async t => {
   const { certificate } = require("./engine.js");
@@ -281,6 +281,10 @@ test("generator v2 snapshots agree without invoking a checker during inspection"
     const option = level === "none" ? undefined : level;
     assert.deepEqual(await certificate(source, document, option), report);
     assert.match(report.scope, /Lean not run/);
+    assert.match(report.title, /v3$/);
+    const old = JSON.parse(document);
+    old[0][1] = 2;
+    await assert.rejects(certificate(source, JSON.stringify(old), option), /version 3/);
     const bad = JSON.parse(document);
     delete bad.find(([k]) => k === "normalization")[1].choices;
     await assert.rejects(certificate(source, JSON.stringify(bad), option), /normalization/);

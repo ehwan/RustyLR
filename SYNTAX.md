@@ -969,6 +969,8 @@ A unit production such as `A: B;` can separate two decisions. RustyLR keeps the 
 
 Terminal merging keeps alternatives separate when choosing one representative could reverse the order of competing reductions.
 
+A rule that cannot finish can still win a conflict in its prefix. When reachable rules have precedence or positive `%dprec`, RustyLR skips productivity pruning. This can retain more states, but keeps a losing action from becoming available. See the [priority example](verification/Grammar.md#syntax-recognition).
+
 **Unreleased.** Optimized parsers can share states with different lookahead sets for the same reduction. During generation RustyLR checks each extra reduction against the possible caller stacks. In every context where the reduction was absent, the added path must fail before shifting the current token. A failed check splits the candidate group so other states can still share a row.
 
 Eager parsers keep distinct actions on real input tokens. They can share rows that differ only at EOF. Other lookaheads can differ when the parser already plans the token for conflict search or error recovery. Sharing never adds a runtime validation step or reads another input token. The optimizer skips this pass for `%merge` and keeps the original rows when it cannot verify a saving.

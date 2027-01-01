@@ -944,23 +944,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             let mut merged = false;
             let mut merge_into = BTreeMap::new();
             for state_ids in core_map.values_mut() {
-                /*
-                mergeing states A and B
-                state A and B can be merged if
-                new conflicts are not created by merging them
-
-                shift map
-                A  AB  B
-
-                reduce map
-                a  ab  b
-
-                AB must be equal
-                ab must be equal
-
-                B \cup a must be null )
-                A \cup b must be null ) => merging must not make new conflict
-                */
+                // A surviving item fixes its outgoing label. Priority pruning
+                // removes that item together with its shift. Equal cores can
+                // therefore share rows only when every successor agrees.
                 for i in 0..state_ids.len() {
                     if state_ids[i] == usize::MAX {
                         continue;
@@ -971,84 +957,24 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         }
                         let state_a = &states[state_ids[i]];
                         let state_b = &states[state_ids[j]];
-                        let mut valid = true;
-
-                        // check shift nonterm map
-                        for (&shift_nonterm_a, &state_id_a) in state_a.shift_goto_map_nonterm.iter()
+                        if state_a.shift_goto_map_term == state_b.shift_goto_map_term
+                            && state_a.shift_goto_map_nonterm == state_b.shift_goto_map_nonterm
+                            // A reduction missing from one caller can turn its
+                            // plain shift into a conflict even when all shared
+                            // reductions and all successor labels agree.
+                            && state_a.shift_goto_map_term.keys().all(|term| {
+                                state_a.reduce_map.contains_key(term)
+                                    == state_b.reduce_map.contains_key(term)
+                            })
+                            && state_a.reduce_map.iter().all(|(term, rules)| {
+                                state_b.reduce_map.get(term).is_none_or(|other| other == rules)
+                            })
                         {
-                            if let Some(&state_id_b) =
-                                state_b.shift_goto_map_nonterm.get(&shift_nonterm_a)
-                            {
-                                // AB
-                                if state_id_a != state_id_b {
-                                    valid = false;
-                                    break;
-                                }
-                            }
-                        }
-
-                        // check shift map
-                        for (&shift_term_a, &state_id_a) in state_a.shift_goto_map_term.iter() {
-                            if let Some(&state_id_b) =
-                                state_b.shift_goto_map_term.get(&shift_term_a)
-                            {
-                                // AB
-                                if state_id_a != state_id_b {
-                                    valid = false;
-                                    break;
-                                }
-                            } else {
-                                // A
-                                // check if term is in b but not in a
-                                if state_b.reduce_map.contains_key(&shift_term_a) {
-                                    if state_a.reduce_map.contains_key(&shift_term_a) {
-                                        // continue
-                                    } else {
-                                        valid = false;
-                                        break;
-                                    }
-                                } else {
-                                    // continue
-                                }
-                            }
-                        }
-                        if !valid {
-                            continue;
-                        }
-                        for (&reduce_term_a, state_ids_a) in state_a.reduce_map.iter() {
-                            if let Some(state_ids_b) = state_b.reduce_map.get(&reduce_term_a) {
-                                // ab
-                                if state_ids_a != state_ids_b {
-                                    valid = false;
-                                    break;
-                                }
-                            } else {
-                                // A
-                                // check if term is in b but not in a
-                                if state_b.shift_goto_map_term.contains_key(&reduce_term_a) {
-                                    if state_a.shift_goto_map_term.contains_key(&reduce_term_a) {
-                                        // continue
-                                    } else {
-                                        valid = false;
-                                        break;
-                                    }
-                                } else {
-                                    // continue
-                                }
-                            }
-                        }
-                        if valid {
                             merged_count += 1;
                             merge_into.insert(state_ids[j], state_ids[i]);
                             let mut state_b = std::mem::take(&mut states[state_ids[j]]);
                             state_ids[j] = usize::MAX;
                             let state_a = &mut states[state_ids[i]];
-                            state_a
-                                .shift_goto_map_term
-                                .append(&mut state_b.shift_goto_map_term);
-                            state_a
-                                .shift_goto_map_nonterm
-                                .append(&mut state_b.shift_goto_map_nonterm);
                             state_a.reduce_map.append(&mut state_b.reduce_map);
                             merged = true;
                         }
@@ -1500,6 +1426,43 @@ mod tests {
                 .reduction_backtrace(long, 1, &predecessors, &states)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn sharing_a_completed_unit_does_not_widen_its_callers_shift() {
+        use Symbol::{NonTerminal, Terminal};
+        use TerminalSymbol::{Eof, VirtualStart};
+
+        let mut grammar = Grammar::<TerminalSymbol<char>, char>::new();
+        let start = VirtualStart(0);
+        let x = TerminalSymbol::Terminal('x');
+        let pair = vec![
+            Terminal(start),
+            NonTerminal('U'),
+            NonTerminal('U'),
+            Terminal(Eof),
+        ];
+        grammar.add_rule('S', pair, Precedence::None, 0);
+        let short = grammar.add_rule('U', vec![Terminal(x)], Precedence::None, 0);
+        grammar.add_rule('U', vec![Terminal(x); 2], Precedence::None, 0);
+        let states = grammar
+            .build('S', &mut DiagnosticCollector::new(true))
+            .unwrap()
+            .states;
+        let left = &states[states[0].shift_goto_map_term[&start]];
+        let right = &states[left.shift_goto_map_nonterm[&'U']];
+        let first = &states[left.shift_goto_map_term[&x]];
+        let second = &states[right.shift_goto_map_term[&x]];
+
+        // U -> x x can share its final reduction. The two U -> x •
+        // contexts still have different choices on another x.
+        assert_eq!(
+            first.shift_goto_map_term[&x],
+            second.shift_goto_map_term[&x]
+        );
+        assert_eq!(first.reduce_map[&x], BTreeSet::from([short]));
+        assert!(!second.reduce_map.contains_key(&x));
+        assert_eq!(second.reduce_map[&Eof], BTreeSet::from([short]));
     }
 
     #[test]

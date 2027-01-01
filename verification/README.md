@@ -73,16 +73,23 @@ The derivation relation describes complete candidates before conflict policy.
 Existence alone loses multiplicity. For already ranked lists of successes,
 `Equivalent` requires exact order within a fixed parser and permits permutations
 within ties across translations. `fixed_order` and `same_results` lift those
-conditions to the whole sequence and multiset, respectively. Relating actual
-DFS results to those lists, including recovery and merge groups, is a
-separate obligation.
+conditions to the whole sequence and multiset, respectively. The
+[ordered syntax paths](#ordered-syntax-paths) result covers one generated
+table. It does not assign ranks to semantic results across translations.
 
 ## What is checked
 
-[Main.lean](Main.lean) accepts generator certificates at version 2. The generator records the emitted
-grammar and the production usage mask. All builds include normalization,
-early LR states, pruning and encoding. Optimized builds also include the
-grammar trace between two value passes, minimization and chain compression.
+[Main.lean](Main.lean) accepts version 3 certificates. The generator records
+the emitted grammar, the production usage mask and the declarations needed
+to reconstruct LR tables. The checker compares precedence, associativity,
+error precedence and the fallback terminal across the original grammar,
+normalization and emission. Version 2 lacks this evidence. Rebuild the
+generator and checker together and regenerate older files.
+
+All builds include normalization, early LR states, pruning and encoding.
+An [empty terminal set](Grammar.md#empty-terminal-sets) also requires a
+source snapshot before lowering in every optimization mode.
+Optimized builds also include the grammar trace between two value passes, minimization and chain compression.
 When [lookahead merging](#lookahead-merging) saves states, an extra table
 and a record of changed reductions describe the transformation.
 Each stage checks its input against the preceding output. The final encoding
@@ -93,11 +100,13 @@ must use the checked rows and production metadata.
 | [Value demand](RustyLR/Values.lean) | Start results, merge bodies, required actions, types, bindings and every retained computation's inputs. A backwards walk at each occurrence allows dropping unused pure helpers. The helper and reduction proofs preserve rejection and demanded results when input and effect summaries are sound and locations agree. |
 | [Grammar rewrites](Grammar.md) | Replay terminal partitions, reachability, productivity, unit substitution and compaction. The unit proofs cover nested helper execution order for any interpreter. |
 | [Normalization](Grammar.md#normalization) | Replay optional expansions, marker trials, reduction cycle checks and repetition rotations. Match the ordered productions and priorities supplied to the LR builder. |
-| [Early LR states](Grammar.md#early-lr-states) | Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
+| [Early LR states](Grammar.md#early-lr-states) | Reconstruct LR closure, conflict resolution and compatible cores for all trials. Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
 | [LR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Minimization can identify equivalent rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
 | [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the affected cells of the compressed table. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 | [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
+| [Syntax recognition](Grammar.md#syntax-recognition) | Check equality of the unfiltered grammar languages and preservation of success and failure under the declared conflict policy for every start and finite input. |
+| [Ordered syntax paths](#ordered-syntax-paths) | Check virtual starts, EOF, decoded choices, stack safety and termination on all finite inputs. |
 
 `Tables.check_sound` states that successful replay gives logical tables that agree from the root along **every finite path**, including paths looping through a cycle. A path selects successor positions. At the endpoint both walks fail or both expose the same ordered row after renaming destinations. Observations include reductions, preferences, shift and goto labels, push flags, folds and multiplicities. The physical interpretation of a chain is part of the model.
 
@@ -111,21 +120,110 @@ The optional `Merge` pass follows ordinary minimization and precedes chain compr
 
 `Lookahead.check_sound` also covers expected symbols. `same_plans` preserves whether a terminal can shift from the current stack. A failed reduction prefix can still expose a nonterminal goto. For each such report in the extended table, `same_reports` gives a prefix with the same reductions from the original stack on some original lookahead, and conversely. A different lookahead may witness a report only from the initial row of the query.
 
-The ordinary table checker verifies the exact quotient of the extended model. Separate executable checks protect conflict previews and exclude semantic merges. The `guards` record lists changed cells in the original rows and their physical coordinates after both merge and chain compression. The generator runs its own checks even when the optional Lean checker is absent.
+[MergeOrder.lean](RustyLR/MergeOrder.lean) connects these plans to DFS.
+Every successful branch must eventually shift the current token. Its
+preceding reductions give a plan on the actual stack. The reverse edge
+index contains every frame a shift or goto can push. If either traversal
+succeeds, both therefore have the same ordered alternatives at this cell.
+Otherwise both return an empty list. `Lookahead.same_order` proves equality
+of the full lists of successful syntax paths at every depth, including
+duplicates, before renaming states.
 
-The generator partitions eager rows by their real terminal sets before refinement. This retains independent EOF-only gains, since EOF always uses planning. It permits wider real terminal sets only when conflict search or recovery already plans the entire token. For recovery this requires locations that exclude the compiled prefix. The checker independently requires a conflict or an error shift on both sides and reconstructs the changed cells even if the record claims both lists are empty. Rust checks driver eligibility and excludes a compiled prefix for such a table. No validation masks are emitted.
+`Lookahead.Sharing.sound` links that model to the production shapes and
+final rows used by the encoder. `Tables.compose` carries every labelled
+walk through the exact quotient and chain compression. The row theorem
+preserves destinations up to the two state maps. It does not model the
+storage of Rust stack frames.
+
+Separate executable checks protect conflict previews and exclude semantic merges. The `guards` record lists changed cells in the original rows and their physical coordinates after both merge and chain compression. The generator runs its own checks even when the optional Lean checker is absent.
+
+The generator partitions eager rows by their real terminal sets before refinement. This retains independent EOF-only gains, since EOF always uses planning. It permits wider real terminal sets only when conflict search or recovery already plans the entire token. For recovery this requires locations that exclude the compiled prefix. For real-token widening the checker requires a conflict or an error shift on both sides. It reconstructs the changed cells even if the record claims both lists are empty. An EOF-only merge must set `planned` to false and leave both lists empty, even if a separate conflict requires planning. Rust checks driver eligibility and excludes a compiled prefix when widening on real tokens. No validation masks are emitted.
 
 [Generated parser tests](../rusty_lr/tests/lookahead_merge.rs) cover rejection, result order, repeated answers, EOF, expected tokens and recovery. These tests exercise Rust execution outside the theorem. As elsewhere, actions on impossible paths may be skipped.
+
+## Ordered syntax paths
+
+For each complete certificate, [DFS.verify](RustyLR/DFSTables.lean) checks
+the layout and decodes the DFS choices from flat cells or shared packed
+words. Each virtual start must have one plain shift at the root. EOF shifts
+must be plain and lead to a state with no further transitions. The decoded
+shift destinations, list append widths, reduction IDs and shift preferences
+must match the final logical table. The two interpretations share the checked
+production arities, gotos and compressed chain steps. Generation requires
+no sample input or search bound.
+
+[DFS.lean](RustyLR/DFS.lean) compares two traversals of the LR stack on a
+complete sequence of terminal classes framed by a virtual start and EOF.
+The reference visits every alternative in table order. The iterator saves
+the stack and input at each choice and resumes the newest checkpoint first.
+A preview may stop at any depth. It can discard a branch only when forced
+steps reach a dead end. A path records shifts and explicit reduction IDs.
+A folded reduction has no separate step.
+
+[Ranking.lean](RustyLR/Ranking.lean) proposes a graph of stack predecessors
+and natural number weights for each lookahead. [Progress.lean](RustyLR/Progress.lean)
+checks the graph from the root, including the possible bases exposed by
+each reduction and separated list append. A shift shortens the input.
+Each reduction must decrease the sum of the weights on the stack and
+a weight for the top state. This proves that all transitions are defined
+and the entire finitely branching search tree is finite, including branches
+a preview skips. The analysis is conservative. Failure to find a ranking
+blocks verification and does not establish a loop.
+
+[Forks.lean](RustyLR/Forks.lean) and [Shortcut.lean](RustyLR/Shortcut.lean)
+connect the ordered LR builder rows to the rows just before pruning.
+Each successful path keeps every shift. A bypass or fold can omit a
+reduction only when it is the sole move on that path, as checked by
+replaying the exact history on the current input. Each fork retains its
+ordered alternatives and chosen action. The proof pairs the lists of
+successful paths pointwise once the reference search has sufficient
+depth. Separate ranking checks cover every branch of the unmarked
+reference, the ordered builder rows and the decoded ordinary program.
+[Alignment.covers](RustyLR/Alignment.lean) transfers a bound on a sparse
+table back to its original stack machine, including failing branches.
+
+[TablePath.lean](RustyLR/TablePath.lean) maps the stack through pruning,
+minimization, optional [lookahead merging](#lookahead-merging) and chain
+compression. The two sides may have different state numbers and cursor
+positions. They yield the same lists of successful traces at every
+search depth. The sharing step reuses `Lookahead.same_order`.
+
+For a complete certificate, `validate_sound` includes `DFS.Route.Compiled`
+and `DFS.verified_prefix`. For every declared start and finite sequence
+of ordinary terminal classes, the decoded iterator returns the first
+*k* paths of the post-fold table in order, with duplicates, for every
+preview budget. This includes early answers and requests longer than the
+result list. Requesting zero results still distinguishes a failed parse
+from an empty prefix.
+
+[Chunks.lean](RustyLR/Chunks.lean) models incremental input. A refill extends
+the active branch and every saved checkpoint. A preview that proves a dead
+end using the available input stays negative under any future suffix.
+While the stream is open, an empty buffer suspends the search. `Chunks.resume`
+proves that the same suspended jobs work for every continuation. For any
+partition of the framed input, including empty chunks, `Chunks.online`
+proves that the search can pause at any cut and resume with the same
+ordered answers. The final input must include the explicit EOF.
+
+The DFS theorem uses the ordinary table. The same certificate connects
+[counted regions](Encoding.md#counted-repetitions) to that table through
+a separate proof of their private transitions and values.
+
+These results concern a fixed table. Ties across builds, Rust callbacks,
+`%merge` and error recovery are outside the syntax model. A reduce action
+can reject a syntax path. The Rust implementation of checkpoint storage,
+buffering and replay still requires separate tests.
 
 ## Trust boundary
 
 [Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
-The trusted steps include parsing and typing the original grammar, LR
-construction (including the supplied item sets and conflict resolution),
-Rust emission, compilation and the runtime. The checker replays the recorded
-rewrites and validates their guards. The [local theorems](Grammar.md#proof-boundary)
-do not yet give language equivalence for the whole pipeline.
+The trusted steps include parsing and typing the original grammar, extracting
+the declarations, Rust emission, compilation and the runtime. The checker
+reconstructs the builder's LR rows from the recorded productions and policy.
+The [recognition proof](Grammar.md#syntax-recognition) compares syntax
+on the original token identities. It assumes the classifier and generated
+Rust implement the recorded identities and the checked operations.
 Arbitrary Rust callbacks and shared-state effects remain subject to the [action](../SYNTAX.md#reduce-actions) and [result-order](../RUNTIME.md#result-order) contracts.
 
 ## Development checks
@@ -139,6 +237,6 @@ python3 -B verification/check.py target/debug/rustylr
 
 The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `verification`-enabled proc macro with mandatory checking for all expansions, including existing `lr1!` fixtures. Set `RUSTYLR_CHECKER` first. Ordinary builds do not set this variable.
 
-[Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
+[Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 
 CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.
