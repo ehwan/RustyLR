@@ -2,7 +2,7 @@ import Lean
 import Main
 import RustyLR.RecoverySnapshot
 
-open Lean
+open Lean RustyLR.Generator
 
 -- Audit the public results in the actual imported artifacts. In particular,
 -- a proof containing a hole would introduce sorryAx.
@@ -168,6 +168,14 @@ run_cmd do
     ``RustyLR.Marked.Pairing.accepts_sound,
     ``RustyLR.Marked.Pairing.sound, ``RustyLR.Marked.compare_sound, ``RustyLR.Marked.verify_sound,
     ``RustyLR.Marked.preserved, ``RustyLR.Marked.Preserved.iff_reference, ``RustyLR.Marked.same_acceptance,
+    ``RustyLR.Suffix.check_sound, ``RustyLR.Suffix.disjoint,
+    ``RustyLR.Suffix.Callers.check_sound, ``RustyLR.Suffix.Refinement.enterAt_sound,
+    ``RustyLR.Suffix.Refinement.decisions_injective, ``RustyLR.Suffix.Refinement.reflect_ambiguity,
+    ``RustyLR.Suffix.Refinement.preserves, ``RustyLR.Suffix.transfer_sound,
+    ``RustyLR.Suffix.Multiplicity.bound, ``RustyLR.Suffix.atMostOne,
+    ``RustyLR.Suffix.Certified.count, ``RustyLR.Suffix.PairCertified.sameCount,
+    ``RustyLR.Suffix.PairCertified.sameInputCount,
+    ``RustyLR.Suffix.sameAcceptance, ``RustyLR.Suffix.verify_sound,
     ``Emission.linked_sound, ``validate_sound, ``validateDepth_erase, ``validateDepth_sound]
   for name in proofs do
     for ax in ← collectAxioms name do

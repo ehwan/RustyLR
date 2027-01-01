@@ -21,7 +21,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Moving the JSON parser alone reversed the Batch and Speed ranking. Branch misses depended on the function address. |
-| [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
+| [Checking ambiguity certificates](#checking-ambiguity-certificates) | A [static check](../verification/Uniqueness.md) now proves unique accepting paths after precedence resolution and optimization. Merged states can obscure the common caller. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
@@ -163,7 +163,13 @@ The [Bison comparison](../benchmark/bison/README.md#code-layouts) now varies the
 
 **2026-12-31 · `f1fe18d6` · standalone Rocq prototype.** A checker verified two distinct subtraction trees for `9-3-0` even though both evaluate to 6. After adding left associativity, RustyLR returned only 4 for `9-3-2`. The checker still accepted the tree yielding 8 because its specification covered the underlying grammar alone.
 
-**Next question.** Can a certificate show that both parses reached the same stack and lookahead, took the two reported actions after precedence resolution and accepted the same complete input? That would tie the evidence to a [specific conflict](../example/diagnostics/README.md#inspecting-a-conflict-state). Whether arbitrary Rust actions accept either branch remains a separate question.
+**2027-01-01 · [Ambiguity replay](../verification/README.md#ambiguity-replay).** The checker now connects a reported conflict to two complete LR executions. Suppression can remove a report. The absence of a report does not establish uniqueness.
+
+**2027-01-01 · [Unique accepting paths](unambiguity/README.md).** For `S → A x | B y` with A and B both deriving `aⁿ p bⁿ`, a five-pair invariant separates successful suffixes although no fixed lookahead selects the winning reduction. Two copies of one EOF reduction still count twice. In a [merged table](unambiguity/merged.rustylr) Lean rules out every direct suffix certificate in this family. Nine pairs on the earlier rows suffice. The generator check now starts before pruning and reuses the ordered DFS correspondence through decoding.
+
+**2027-01-01 · [Grammar optimization and path preservation](../verification/Uniqueness.md).** At `89e5f49a`, removing an unproductive context restored losing actions and changed the count on `pt` from zero to two. The current optimizer retains priority contexts. Recognition alone cannot count duplicate successes. The [paired proof](../verification/RustyLR/Uniqueness.lean) checks all preimages of merged terminals, restores forced reductions and unwinds rotated repetitions. It proves the same count of zero or one on both decoded tables. Nested folds and recursive lists now pass by using an exit assumption only on shorter runs. Pruning a competing occurrence of an otherwise retained nonterminal can still defeat the [choice labels](../verification/Uniqueness.md#boundaries).
+
+**2027-01-01 · [Paired callers](../verification/RustyLR/Suffix/Callers.lean).** Recording new frames in pairs across shifts certifies [stack](../example/diagnostics/stack.rustylr) and the intervening shift in [after_shift](unambiguity/README.md#integration-decision). Assuming the callers always coincide would miss two successes on `pb`. Unequal pops can still defeat the check. Even perfect caller information leaves [disjoint suffixes with no regular separator](unambiguity/balance.rustylr).
 
 ## Single-token edit suggestions
 

@@ -1,0 +1,10 @@
+%%
+%optimize none;
+%tokentype char;
+%start S;
+
+// The same successful suffix selects opposite reductions in the two callers.
+S: 'l' A 'b' 'x' | 'l' B 'b' 'y'
+ | 'r' A 'b' 'y' | 'r' B 'b' 'x';
+A: 'p';
+B: 'p';

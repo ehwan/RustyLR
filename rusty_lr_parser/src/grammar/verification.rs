@@ -281,11 +281,47 @@ impl Grammar {
     pub fn verify_emission(&self) -> Result<Option<String>, String> {
         self.checker
             .as_ref()
-            .map(|path| self.certificate_json(path))
+            .map(|path| {
+                let text = self.certificate_json()?;
+                run_checker(path, false, &text)?;
+                Ok(text)
+            })
             .transpose()
     }
 
-    fn certificate_json(&self, path: &Path) -> Result<String, String> {
+    /// Check the complete emission and require a static proof of uniqueness
+    /// of resolved LR paths. Pass the original parsed arguments for an
+    /// optimized grammar and `None` for an unoptimized grammar. An optimized
+    /// success must have a corresponding success before optimization, with
+    /// distinct paths kept distinct. Returns the checked generator bytes.
+    pub fn verify_unique_emission(
+        &self,
+        reference: Option<crate::GrammarArgs>,
+    ) -> Result<String, String> {
+        let path = self.checker.as_deref().ok_or("Missing Lean checker")?;
+        if self.optimize != reference.is_some() {
+            return Err("An optimized build needs an unoptimized reference".into());
+        }
+        let text = self.certificate_json()?;
+        // Check both emissions in one invocation. No intermediate files or
+        // Rust action execution are needed to construct the reference.
+        if let Some(mut args) = reference {
+            args.optimization = crate::Optimization::None;
+            let mut baseline = Grammar::from_grammar_args(args).map_err(|e| e.short_message())?;
+            baseline.checker.clone_from(&self.checker);
+            baseline.builder = baseline.create_builder().map_err(|e| e.short_message())?;
+            baseline.build_grammar();
+            drop(baseline.emit_compiletime());
+            let before = baseline.certificate_json()?;
+            drop(baseline);
+            invoke(path, Check::Unique, &["[", &before, ",", &text, "]"])?;
+        } else {
+            invoke(path, Check::Unique, &["[", &text, ",null]"])?;
+        }
+        Ok(text)
+    }
+
+    fn certificate_json(&self) -> Result<String, String> {
         let mut records = vec![
             json!(["version", Self::CERTIFICATE_VERSION]),
             json!(["generator", self.certificate_header()]),
@@ -296,9 +332,7 @@ impl Grammar {
         self.append_ambiguities(&mut records)?;
         records.extend(self.tables());
         records.extend(evidence.iter().filter(emitted).cloned());
-        let text = serde_json::to_string(&records).map_err(|e| e.to_string())?;
-        run_checker(path, false, &text)?;
-        Ok(text)
+        serde_json::to_string(&records).map_err(|e| e.to_string())
     }
 }
 
@@ -378,28 +412,54 @@ pub(super) fn find_checker() -> std::io::Result<PathBuf> {
 }
 
 fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
+    let check = if fragment {
+        Check::Fragment
+    } else {
+        Check::Emission
+    };
+    invoke(path, check, &[text])
+}
+
+enum Check {
+    Emission,
+    Fragment,
+    Unique,
+}
+
+fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
     use std::io::Write;
     let mut cmd = Command::new(path);
-    if fragment {
-        cmd.arg("--fragment");
-    }
+    match check {
+        Check::Emission => cmd.stdout(Stdio::null()),
+        Check::Fragment => cmd.arg("--fragment").stdout(Stdio::null()),
+        Check::Unique => cmd.arg("--require-unique").stdout(Stdio::piped()),
+    };
     let mut child = cmd
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("could not start {} ({e})", path.display()))?;
-    let sent = child.stdin.take().unwrap().write_all(text.as_bytes());
+    let sent = {
+        let mut input = child.stdin.take().unwrap();
+        parts.iter().try_for_each(|s| input.write_all(s.as_bytes()))
+    };
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
+        let reason = String::from_utf8_lossy(&out.stderr);
+        if matches!(check, Check::Unique) && reason.starts_with("Unknown") {
+            return Err(reason.trim_end().into());
+        }
         return Err(format!(
-            "{} failed ({}). Check that rustylr-check matches the generator revision.\n{}",
+            "{} failed ({}). Check that rustylr-check matches the generator revision.\n{reason}",
             path.display(),
             out.status,
-            String::from_utf8_lossy(&out.stderr)
         ));
     }
-    sent.map_err(|e| e.to_string())
+    sent.map_err(|e| e.to_string())?;
+    if matches!(check, Check::Unique) && out.stdout.trim_ascii() != b"Certified" {
+        return Err("Unknown — the checker did not confirm path uniqueness".into());
+    }
+    Ok(())
 }
 
 #[cfg(all(test, feature = "verification-tests"))]

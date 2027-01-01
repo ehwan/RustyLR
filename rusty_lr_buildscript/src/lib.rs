@@ -52,6 +52,12 @@ pub type DiagnosticNotes<'a> = dyn FnMut(
     ) -> std::collections::BTreeMap<usize, Vec<String>>
     + 'a;
 
+struct Analysis {
+    user_stream: TokenStream,
+    grammar: rusty_lr_parser::grammar::Grammar,
+    reference: Option<Box<rusty_lr_parser::GrammarArgs>>,
+}
+
 /// Main entry for the build script
 pub struct Builder {
     /// input_file to read
@@ -61,6 +67,7 @@ pub struct Builder {
     analysis_state: Option<usize>,
     track_ambiguity: bool,
     require_verification: bool,
+    require_unique: bool,
 
     /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     note_conflicts: bool,
@@ -94,6 +101,7 @@ impl Builder {
             analysis_state: None,
             track_ambiguity: false,
             require_verification: false,
+            require_unique: false,
             note_conflicts: true,
             cargo_conflict_warnings: None,
             note_conflicts_resolving: true,
@@ -115,6 +123,18 @@ impl Builder {
     /// This option requires code generation, so it cannot be combined with [`Self::analyze`].
     pub fn require_verification(&mut self, required: bool) -> &mut Self {
         self.require_verification = required;
+        self
+    }
+
+    /// Require the Lean checker to prove at most one accepting path for each
+    /// start and complete token sequence in the resolved LR table. Optimized
+    /// builds must lift distinct successes to distinct unoptimized successes.
+    /// Incomplete proofs and unsupported tables fail generation. This does
+    /// not prove uniqueness of CFG derivations or evaluate Rust actions.
+    ///
+    /// Implies strict generator verification. Incompatible with [Self::analyze].
+    pub fn require_unique(&mut self, required: bool) -> &mut Self {
+        self.require_unique = required;
         self
     }
 
@@ -318,17 +338,17 @@ impl Builder {
         &self,
         notes: Option<&mut DiagnosticNotes<'_>>,
     ) -> Result<rusty_lr_parser::grammar::Grammar, String> {
-        if self.require_verification {
+        if self.require_verification || self.require_unique {
             return Err("verification requires generating a parser".into());
         }
-        self.analyze_impl(false, notes).map(|(_, grammar)| grammar)
+        self.analyze_impl(false, notes).map(|a| a.grammar)
     }
 
     fn analyze_impl(
         &self,
         emit: bool,
         notes: Option<&mut DiagnosticNotes<'_>>,
-    ) -> Result<(TokenStream, rusty_lr_parser::grammar::Grammar), String> {
+    ) -> Result<Analysis, String> {
         if self.input_file.is_none() {
             eprintln!("Input file not set");
             return Err("Input file not set".to_string());
@@ -675,6 +695,10 @@ impl Builder {
         }
 
         let span_manager = grammar_args.span_manager.clone();
+        // Use the very same parsed source and overrides, even if a file on
+        // disk changes while the optimized build is in progress.
+        let reference = (self.require_unique && grammar_args.optimization != Optimization::None)
+            .then(|| Box::new(grammar_args.clone()));
 
         // parse lines
         use rusty_lr_parser::grammar::Grammar;
@@ -1014,7 +1038,7 @@ impl Builder {
 
         if emit {
             let warning = grammar
-                .prepare_verification(self.require_verification)
+                .prepare_verification(self.require_verification || self.require_unique)
                 .map_err(|msg| self.verification_error(msg))?;
             if let Some(warning) = warning {
                 if self.is_executable {
@@ -1240,7 +1264,11 @@ impl Builder {
             return Err("Grammar building failed".to_string());
         }
 
-        Ok((output_stream, grammar))
+        Ok(Analysis {
+            user_stream: output_stream,
+            grammar,
+            reference,
+        })
     }
 
     fn verification_error(&self, message: String) -> String {
@@ -1267,13 +1295,22 @@ impl Builder {
         &self,
         notes: Option<&mut DiagnosticNotes<'_>>,
     ) -> Result<(output::Output, Option<String>), String> {
-        let (output_stream, grammar) = self.analyze_impl(true, notes)?;
+        let Analysis {
+            user_stream,
+            grammar,
+            reference,
+        } = self.analyze_impl(true, notes)?;
         let expanded_stream = grammar.emit_compiletime();
         // The envelope covers every intermediate transformation. Retain the
         // exact bytes we checked so export and replay need only one process.
-        let certificate = grammar.verify_emission().map_err(|err| {
-            self.verification_error(format!("Generator verification failed: {err}"))
-        })?;
+        let certificate = if self.require_unique {
+            grammar
+                .verify_unique_emission(reference.map(|args| *args))
+                .map(Some)
+        } else {
+            grammar.verify_emission()
+        }
+        .map_err(|err| self.verification_error(format!("Generator verification failed: {err}")))?;
 
         let num_classes = grammar.terminal_classes.len();
         let num_states = grammar.states.len();
@@ -1312,7 +1349,7 @@ impl Builder {
 
         Ok((
             output::Output {
-                user_stream: output_stream,
+                user_stream,
                 generated_stream: expanded_stream,
                 debug_comments,
                 grammar,

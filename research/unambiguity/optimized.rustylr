@@ -1,0 +1,11 @@
+%%
+%tokentype char;
+%start S;
+%start Fork;
+
+S: 'a' R 'x' | 'b' R 'y' | "null" | 'f' $sep('e', ',', +) ';';
+R: '0' R | '1' R | '0' | '1';
+
+Fork: A 'u' 'v' 'x' | B 'u' 'v' 'y';
+A: 'p' 'k';
+B: 'p' 'k';

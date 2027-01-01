@@ -584,6 +584,45 @@ macro_rules! precedence_before_expansion {
 precedence_before_expansion!(priorities_lr, [%optimize none;]);
 precedence_before_expansion!(priorities_optimized, []);
 
+// Neither winning action can complete. Removing its context before
+// priority resolution would expose two successful parses instead.
+macro_rules! dead_priority_winners {
+    ($mode:ident) => {
+        mod $mode {
+            rusty_lr::lr1! {
+                %optimize $mode;
+                %tokentype char;
+                %start Dynamic;
+                %start Static;
+                %allow nonterm_unproductive(Dead);
+                %right 'u';
+                Dynamic: A 't' | B 't' | X 't' Dead | 'z';
+                A: 'p';
+                B: 'p';
+                X: 'p' %dprec 2;
+                Static: C 'u' | D 'u' | 'p' 'u' Dead | 'z';
+                C: 'p' %prec 'u';
+                D: 'p' %prec 'u';
+                Dead: 'z' Dead;
+            }
+
+            #[test]
+            fn dead_winners_still_suppress_both_reductions() {
+                assert!(DynamicContext::new().parse("pt").is_err());
+                assert!(StaticContext::new().parse("pu").is_err());
+                let dynamic = DynamicContext::new().parse_all("z").unwrap();
+                assert_eq!(dynamic.map(Result::unwrap).count(), 1);
+                let fixed = StaticContext::new().parse_all("z").unwrap();
+                assert_eq!(fixed.map(Result::unwrap).count(), 1);
+            }
+        }
+    };
+}
+dead_priority_winners!(none);
+dead_priority_winners!(balanced);
+dead_priority_winners!(speed);
+dead_priority_winners!(size);
+
 // The same P? occurs alone and inside each longer prefix. The value of
 // P is dead, so liveness may remove OptionSome before normalization.
 mod nested_optional_multiplicity {

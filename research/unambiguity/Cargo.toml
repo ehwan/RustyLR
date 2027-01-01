@@ -1,0 +1,22 @@
+[package]
+name = "suffix-tables"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "suffix-tables"
+path = "tables.rs"
+
+[dependencies]
+# The test harness links the generated parsers against this exact artifact.
+rusty_lr = { path = "../../rusty_lr" }
+rusty_lr_parser = { path = "../../rusty_lr_parser", features = ["verification"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = false

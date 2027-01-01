@@ -619,7 +619,7 @@ def generation_policy(cli, tmp):
     run(*args, "--check", env=missing)
     original = parser.read_bytes()
     cert.write_bytes(b"previous")
-    for flags in (["--require-verification"], ["--emit-certificate", cert],
+    for flags in (["--require-verification"], ["--require-unique"], ["--emit-certificate", cert],
                   ["--verify-certificate", cert]):
         failed = run(*args, *flags, env=missing, reject=True)
         if b"RUSTYLR_CHECKER" not in failed.stderr:
@@ -642,17 +642,18 @@ if [ "$RUSTYLR_TEST_CLIENT" = macro ]; then
     echo macro >> "$LOG"
     exec "$MACRO_CHECKER" "$@"
 fi
-echo checked >> "$LOG"
+echo checked "$@" >> "$LOG"
 exec "$CHECKER" "$@"
 """)
     wrapper.chmod(0o755)
     env = dict(os.environ, RUSTYLR_CHECKER=str(wrapper), LOG=str(log), CHECKER=str(CHECKER),
                RUSTYLR_TEST_CLIENT="", MACRO_CHECKER=str(CHECKER))
-    for flags in ([], ["--require-verification"], ["--emit-certificate", cert],
+    for flags in ([], ["--require-verification"], ["--require-unique"], ["--emit-certificate", cert],
                   ["--verify-certificate", cert]):
         log.write_text("")
         run(*args, *flags, env=env)
-        if log.read_text().splitlines() != ["checked"] or parser.read_bytes() != original:
+        expected = "checked --require-unique" if "--require-unique" in flags else "checked"
+        if log.read_text().splitlines() != [expected] or parser.read_bytes() != original:
             raise RuntimeError(f"expected one complete verification for {flags}")
     # Reject valid input to show that a failed check prevents replacement.
     parser.write_bytes(b"untouched")
@@ -687,7 +688,11 @@ rusty_lr = {{ path = {dep}, features = ["build"] }}
 fn main() {{
     println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");
     println!("cargo::rustc-env=RUSTYLR_TEST_CLIENT=macro");
-    rusty_lr::build::Builder::new().file({json.dumps(str(legacy))}).build_impl().unwrap();
+    println!("cargo::rerun-if-env-changed=TEST_REQUIRE_UNIQUE");
+    rusty_lr::build::Builder::new()
+        .file({json.dumps(str(legacy))})
+        .require_unique(std::env::var_os("TEST_REQUIRE_UNIQUE").is_some())
+        .build_impl().unwrap();
 }}
 """)
     source = app / "lib.rs"
@@ -699,7 +704,14 @@ fn main() {{
     target = env.get("CARGO_TARGET_DIR", ROOT / "target")
     env = dict(env, CARGO_TARGET_DIR=str(Path(target).resolve()))
     env.pop("RUSTYLR_REQUIRE_MACRO_VERIFICATION", None)
+    env.pop("TEST_REQUIRE_UNIQUE", None)
     cmd = "cargo", "check", "--offline", "--manifest-path", app / "Cargo.toml"
+    # Exercise both policies in the same consumer. Only the build script
+    # should request the extra proof, even when macro features are unified.
+    log.write_text("")
+    run(*cmd, env=dict(env, TEST_REQUIRE_UNIQUE="1"))
+    if log.read_text().splitlines() != ["checked --require-unique"]:
+        raise RuntimeError("expected one strict build-script verification")
     log.write_text("")
     initial = run(*cmd, env=env)
     if initial.stderr.count(b"`%lalr;` is no longer supported") != 3:
@@ -869,6 +881,7 @@ def main(cli, tmp):
     generation_policy(cli, tmp)
     ambiguity = ambiguity_replay(cli, tmp)
     empty_set_mutations(cli, tmp)
+    subprocess.run([sys.executable, "-B", HERE / "uniqueness.py", cli], check=True)
     class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
     helper = tmp / "inline.rustylr"

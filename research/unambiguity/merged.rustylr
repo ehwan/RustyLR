@@ -1,0 +1,12 @@
+%%
+%tokentype char;
+%start S;
+
+// The winning reduction is determined by x or y after arbitrarily many digits.
+// A reduction between the conflict and R allows lookahead merging in R.
+S: A G R 'x' | B H R 'y';
+R: '0' R | '1' R | '0' | '1';
+A: 'p' 'k';
+B: 'p' 'k';
+G: 'u' 'v' 'w';
+H: 'u' 'v' 'w';

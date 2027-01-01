@@ -48,6 +48,7 @@ fn run(args: arg::GenerateArgs, links: bool) -> Result<(), ()> {
     let mut builder = rusty_lr_buildscript::Builder::new();
     builder.is_executable = true;
     builder.file(input_file);
+    builder.require_unique(args.require_unique);
     builder.require_verification(
         args.require_verification
             || args.emit_certificate.is_some()
