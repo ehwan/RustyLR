@@ -16,6 +16,8 @@ Usage:
   python3 scripts/release.py all [cargo_publish_args...]
   python3 scripts/release.py all --dry-run
   python3 scripts/release.py all --allow-dirty
+  python3 scripts/release.py all --allow-dirty --vsix minor
+  python3 scripts/release.py vsix [patch|minor] [--dry-run]
 
 Install the minimum Rust toolchain before running these commands (see CONTRIBUTING.md).
 Both publish and all run the same MSRV checks before publishing. With
@@ -31,8 +33,11 @@ import sys
 import subprocess
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
 
+VSCODE_DIR = Path("editors/vscode-rustylr")
+VSCE_PACKAGE = "@vscode/vsce@4.1.1"
 MSRV = "1.101"
 MSRV_CARGO = ["cargo", f"+{MSRV}.0"]
 COMPARISON_MANIFESTS = ("benchmark/bison/Cargo.toml", "benchmark/lalrpop/Cargo.toml")
@@ -129,7 +134,7 @@ def calculate_bumped_version(version_str):
 
 def update_vscode_extension_server_version(root_dir, old_version, new_version):
     """Update the VSCode extension required rustylr server version."""
-    package_json_path = os.path.join(root_dir, 'editors', 'vscode-rustylr', 'package.json')
+    package_json_path = Path(root_dir, VSCODE_DIR, "package.json")
     
     if os.path.exists(package_json_path):
         with open(package_json_path, 'r', encoding='utf-8') as f:
@@ -399,7 +404,7 @@ def run_git_commit(root_dir, package_map):
     rustylr_info = package_map.get('rustylr')
     if rustylr_info:
         commit_msg += (
-            f"- vscode extension: "
+            "- VS Code required server: "
             f"{rustylr_info['old_version']} -> {rustylr_info['new_version']}\n"
         )
         
@@ -599,23 +604,138 @@ def check_git_clean(root_dir):
 
 
 # ==============================================================================
-# MAIN ENTRYPOINT & CLI PARSING
+# Local VS Code packages and release rehearsals
 # ==============================================================================
 
-def run_dry_run(root_dir, command, cargo_args):
+def copy_tracked(root_dir, temp):
+    """Copy only tracked inputs so a local package cannot pick up unrelated files."""
+    files = subprocess.check_output(["git", "ls-files", "-z"], cwd=root_dir)
+    for name in os.fsdecode(files).split("\0")[:-1]:
+        src = Path(root_dir, name)
+        if src.is_symlink():
+            sys.exit(f"Cannot safely rehearse a release with a tracked symlink: {name}")
+        if not src.exists():
+            continue  # An unstaged deletion is still listed in the index.
+        dest = Path(temp, name)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+
+
+def check_vsix_tools():
+    # Fail before changing the Cargo versions if the selected packager cannot run.
+    node = shutil.which("node")
+    if node and shutil.which("npm"):
+        major = subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])
+        if int(major) >= 22:
+            return
+    sys.exit("Building a VSIX requires Node.js 22 or newer and npm.")
+
+
+def vsix_version(current, bump):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", current):
+        sys.exit(f"Expected a stable VS Code extension version, got {current!r}")
+    if bump == "minor":
+        return calculate_bumped_version(current)
+    if bump == "patch":
+        prefix, patch = current.rsplit(".", 1)
+        return f"{prefix}.{int(patch) + 1}"
+    return current
+
+
+def vsix_choice(root_dir):
+    """Only an interactive, real release asks. A blank answer keeps the Cargo-only flow."""
+    manifest = Path(root_dir, VSCODE_DIR, "package.json")
+    version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+    choices = {"s": "skip", "p": "patch", "m": "minor"}
+    while True:
+        try:
+            reply = input(
+                f"Local RustyLR LSP {version} VSIX? [s]kip (default), "
+                f"[p]atch {vsix_version(version, 'patch')}, [m]inor {vsix_version(version, 'minor')}: "
+            ).strip().lower()
+        except EOFError:
+            sys.exit("No VSIX selection. Release cancelled.")
+        choice = choices.get(reply, reply or "skip")
+        if choice in choices.values():
+            return choice
+        print("Choose skip, patch or minor.")
+
+
+def build_vsix(folder, bump):
+    """Build inside a disposable copy. Never install packages in the editor workspace."""
+    npm = shutil.which("npm")
+    manifest = folder / "package.json"
+    text = manifest.read_text(encoding="utf-8")
+    original = json.loads(text)
+    old = original["version"]
+    version = vsix_version(old, bump)
+    subprocess.run([npm, "ci", "--include=dev"], cwd=folder, check=True)
+    if bump:
+        subprocess.run([npm, "version", bump, "--no-git-tag-version", "--ignore-scripts"],
+                       cwd=folder, check=True)
+
+    actual = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+    lock = json.loads((folder / "package-lock.json").read_text(encoding="utf-8"))
+    if actual != version or lock["version"] != version or lock["packages"][""]["version"] != version:
+        sys.exit(f"Expected version {version} in the extension manifest and npm lockfile.")
+
+    if bump:
+        # npm version rewrites unrelated formatting in the extension settings.
+        # Keep its lockfile update and change only the manifest's version field.
+        updated = re.sub(r'("version"\s*:\s*")' + re.escape(old) + '"',
+                         rf'\g<1>{version}"', text, count=1)
+        if json.loads(updated) != dict(original, version=version):
+            sys.exit("Cannot safely update the VS Code extension version.")
+        manifest.write_text(updated, encoding="utf-8")
+
+    # vsce runs vscode:prepublish. A stale bundle must not mask a skipped compile.
+    bundle = folder / "dist/extension.js"
+    bundle.unlink(missing_ok=True)
+    archive = folder / f"rustylr-lsp-{version}.vsix"
+    subprocess.run([npm, "exec", "--yes", "--package", VSCE_PACKAGE, "--",
+                    "vsce", "package", "--no-dependencies"], cwd=folder, check=True)
+    try:
+        with zipfile.ZipFile(archive) as package:
+            meta = json.loads(package.read("extension/package.json"))
+            if (meta["name"] != "rustylr-lsp" or meta["publisher"] != "ehwan"
+                    or meta["version"] != version or meta["rustylr"] != original["rustylr"]
+                    or package.read("extension/dist/extension.js") != bundle.read_bytes()
+                    or not package.read("extension/LICENSE.txt")
+                    or not package.read("extension/THIRD_PARTY_NOTICES.txt")):
+                sys.exit("Unexpected RustyLR VSIX contents.")
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile) as error:
+        sys.exit(f"Cannot verify the local VSIX: {error}")
+    return archive, {"old_version": old, "new_version": version}
+
+
+def local_vsix(root_dir, bump, dry_run=False):
+    """Keep VSIX files separate from GitHub release assets and out of the Git index."""
+    source = Path(root_dir, VSCODE_DIR)
+    output = Path(root_dir, "target/vsix")
+    if not dry_run:
+        output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="rustylr-vsix-", dir=None if dry_run else output) as temp:
+        copy_tracked(source, temp)
+        archive, versions = build_vsix(Path(temp), bump)
+        if dry_run:
+            print(f"Checked {archive.name}. Dry run left no files in the checkout.")
+            return
+        if bump:
+            for name in ("dist/extension.js", "package-lock.json", "package.json"):
+                dest = source / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if not dest.exists() or dest.read_bytes() != Path(temp, name).read_bytes():
+                    shutil.copyfile(Path(temp, name), dest)
+        target = output / archive.name
+        archive.replace(target)
+        print(f"Packaged {target} locally. Marketplace publication is separate.")
+        return versions
+
+
+def run_dry_run(root_dir, command, cargo_args, vsix=None):
     """Exercise release checks on tracked files, including local edits for publish."""
     with tempfile.TemporaryDirectory(prefix="rustylr-release-") as temp:
-        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=root_dir)
-        for name in os.fsdecode(files).split("\0")[:-1]:
-            src = Path(root_dir, name)
-            if src.is_symlink():
-                sys.exit(f"Cannot safely rehearse a release with a tracked symlink: {name}")
-            if not src.exists():
-                continue  # An unstaged deletion is still listed in the index.
-            dest = Path(temp, name)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
-
+        copy_tracked(root_dir, temp)
         print(f"Dry run in {temp}. No upload, commit or tag.", flush=True)
         # An absolute Cargo target directory could overwrite the checkout's CLI.
         paths = ("CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR")
@@ -625,6 +745,8 @@ def run_dry_run(root_dir, command, cargo_args):
                 os.environ[key] = os.path.join(temp, "target")
             if command == "all":
                 run_bump(temp)
+                if vsix:
+                    build_vsix(Path(temp, VSCODE_DIR), vsix)
                 run_bootstrap(temp)
             run_msrv(temp)
 
@@ -658,16 +780,31 @@ def main():
     )
     parser.add_argument(
         "command",
-        choices=["msrv", "bump", "publish", "all"],
+        choices=["msrv", "bump", "publish", "all", "vsix"],
         help="'msrv' tests the minimum Rust version, 'bump' updates versions and independent lockfiles, "
-             "'publish' checks MSRV and publishes, and 'all' runs bump, bootstrap and publish."
+             "'publish' checks MSRV and publishes, 'all' runs bump, bootstrap and publish, "
+             "and 'vsix [patch|minor]' builds only the local VS Code extension."
     )
     
     parser.add_argument(
         "-n", "--dry-run", action="store_true",
-        help="Check 'publish' or 'all' in a temporary copy without uploading, committing or tagging.",
+        help="Check 'publish', 'all' or 'vsix' in a temporary copy without uploading, committing or tagging.",
+    )
+    parser.add_argument(
+        "--vsix", choices=("skip", "patch", "minor"),
+        help="Choose a local VSIX version bump for 'all'. Prompts in a terminal, otherwise skips.",
     )
     args, cargo_args = parser.parse_known_args()
+    if args.vsix is not None and args.command != "all":
+        parser.error("--vsix is only valid with 'all'")
+    if args.command == "vsix":
+        if cargo_args not in ([], ["patch"], ["minor"]):
+            parser.error("Use 'vsix [patch|minor]' with optional --dry-run")
+        check_vsix_tools()
+        local_vsix(root_dir, cargo_args[0] if cargo_args else None, args.dry_run)
+        return
+    if any(arg.partition("=")[0] == "--vsix" for arg in cargo_args):
+        parser.error("Pass --vsix before any -- separator")
     if args.command in ("msrv", "bump") and (args.dry_run or cargo_args):
         parser.error(f"{args.command} does not accept extra arguments")
     # Cargo also accepts short option clusters such as -vn. Never forward a
@@ -682,8 +819,15 @@ def main():
 
     if args.command in ("bump", "all"):
         check_git_clean(root_dir)
+    vsix = args.vsix
+    if args.command == "all" and vsix is None and not args.dry_run and sys.stdin.isatty():
+        vsix = vsix_choice(root_dir)
+    if vsix == "skip":
+        vsix = None
+    if vsix:
+        check_vsix_tools()
     if args.dry_run:
-        run_dry_run(root_dir, args.command, cargo_args)
+        run_dry_run(root_dir, args.command, cargo_args, vsix)
         return
 
     # Check for --allow-dirty warning if command involves publishing
@@ -703,6 +847,8 @@ def main():
         run_publish(root_dir, cargo_args)
     elif args.command == "all":
         package_map = run_bump(root_dir)
+        if vsix:
+            package_map["rustylr-lsp"] = local_vsix(root_dir, vsix)
         run_bootstrap(root_dir)
         run_publish(root_dir, cargo_args)
         run_git_commit(root_dir, package_map)
