@@ -14,6 +14,8 @@ run_cmd do
     ``RustyLR.Lookahead.same_language, ``RustyLR.Lookahead.same_choices,
     ``RustyLR.Early.native_preference, ``RustyLR.Early.priority_agreement,
     ``RustyLR.Early.continuation_sound, ``RustyLR.Shortcuts.unit_sound,
+    ``RustyLR.SemanticStack.verify_sound, ``RustyLR.SemanticStack.matchesPlan_valid,
+    ``RustyLR.SemanticStack.reduction_sound,
     ``RustyLR.Shortcuts.fold_sound, ``RustyLR.Shortcuts.append_extent, ``RustyLR.Values.demandSteps_sound,
     ``RustyLR.Values.helpers_sound,
     ``RustyLR.Values.action_sound, ``RustyLR.Values.reduction_sound,

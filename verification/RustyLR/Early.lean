@@ -238,17 +238,22 @@ def checkFolds (g : Values.Snapshot) (rs : Rules) (blocked : Array Bool)
         unless opt do throw "fold with optimization disabled"
         foldEdge g rs blocked rows pred i a b
 
+/-- Production IDs are stable even when pruning removes all uses. -/
+def usage (count : Nat) (rows : Array State) : Except String (Array Bool) := do
+  let mut used := Array.replicate count false
+  for s in rows do
+    for r in s.reductions do
+      for i in r.rules do
+        if i ≥ count then throw "unknown emitted reduction"
+        used := used.set! i true
+  return used
+
 /-- Late helper pruning happens after marking reductions in the pruned
     graph. Dead productions are not emitted and retain their old indices. -/
 def finish (g final : Values.Snapshot) (optimized : Bool)
     (marked : Array Bool) (pruned : Array State) : Check := do
   let rs := productions g.ir
-  let mut used := Array.replicate rs.size false
-  for s in pruned do
-    for r in s.reductions do
-      for i in r.rules do
-        if i ≥ rs.size then throw "unknown emitted reduction"
-        used := used.set! i true
+  let used ← usage rs.size pruned
   unless used == marked do throw "changed production usage"
   let mut keep := Array.replicate g.ir.helpers.size (!optimized)
   for (_,p) in rs, live in used do

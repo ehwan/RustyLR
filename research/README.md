@@ -21,7 +21,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Moving the JSON parser alone reversed the Batch and Speed ranking. Branch misses depended on the function address. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
-| [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
+| [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
 
 ## Opening CLI diagnostics in the Playground
@@ -166,6 +166,10 @@ The [integrated verifier](../CONTRIBUTING.md#verify-lr-table-transformations) re
 **2026-12-31 follow-up at `aad94949`.** An unused, retained `Unused(char): 'x' 'y'!;` still needs the value of `'x'` to compile. Starting from observable effects alone would miss clearing the terminal’s `data_used` flag. The [demand check](../verification/RustyLR/Values.lean) now follows dependencies of retained computations too. It trusts the action summaries. The [unit substitution check](../verification/Grammar.md#action-timing-and-priority) also checks how the helper definitions arise.
 
 **2026-12-31 follow-up to `eba528ae`.** [Lean validation](../verification/README.md) now shares grammar snapshots across both value passes and the intervening rewrite trace. Swapping the names in `a=E b=E { a - b }` preserves both read positions but changes the result. Keep binding identity and merge bodies in the evidence. The table proof covers arbitrary finite walks and emission checks the final row image against the encoder input.
+
+**2027-01-01 · `89e5f49a` · [Semantic stack bindings](semantic-stack/README.md).** With the grammar and action unchanged, swapping two generated `char` reads in `lhs=Atom sep=Skip rhs=Atom` changed the difference on `932` from 7 to −7. Swapping only the locations kept 7. Lean rejected both and caught a missing operand even when the added discard agreed with the push bit. An incorrect parent span still reached the action.
+
+The [shared plan experiment](semantic-stack/README.md#corpus-and-output-identity) preserved all 140 generated outputs. Comparing actual variant keys fixed two false alarms on nested generics. A valueless symbol sharing a name with a Rust constant exposed a separate false alarm. Checking only submitted plans missed a deleted calculator reduction. Exempting pattern consumers then missed a deleted AST reduction. The [generator test checker](../verification/README.md#tagged-stack-plans) now derives the required sequence independently of the plans, with separate storage keys for private accumulators. It caught all 642 single omissions. Extending the proof to the list rewrite itself still requires a relation between a materialized list and its accumulator.
 
 ## Preserving semantics during optimization
 
