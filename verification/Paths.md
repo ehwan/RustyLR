@@ -118,6 +118,52 @@ including exclusion of a conflict-policy veto. This catalog is the grammar
 generated productions. The Rust value and source-level action code remain
 outside this claim.
 
+## Check the original grammar tree
+
+For a catalog that survives grammar optimizations, use
+
+```sh
+"$RUSTYLR_CHECKER" --emit-source-tree "$out/choice.json" "$out/input.json" "$out/path.json" > "$out/source.json"
+"$RUSTYLR_CHECKER" --check-source-tree "$out/choice.json" "$out/input.json" "$out/path.json" "$out/source.json"
+```
+
+The encoding is the same as for `--emit-tree`. The production indices now
+refer to the **first typed grammar snapshot**, including generated helpers
+and declarations later removed by the optimizer. Count every production
+in catalog order, even those the chosen path never uses. The snapshot is
+the one before empty-set lowering if that record exists, otherwise the
+first input of the first `values` record or, without grammar optimization,
+`normalization.source`. This is a grammar tree, not a Rust AST.
+
+The [inverse passes](RustyLR/Unwind.lean) run in reverse order on the
+chosen production postorder. The callback text and binding metadata remain
+in the independently checked snapshots. The tree identifies where to read
+them without executing them.
+
+| Pass | How the checker restores that occurrence |
+|---|---|
+| Value passes and compaction | Keep the catalog index. Empty families add no entries. |
+| Empty sets and pruning | Restore the original index and rank among equal productions. |
+| Terminal quotient | Match the original children and projected production key, including duplicate rank. |
+| Unit substitution | Insert each deleted production from the innermost child outwards. |
+| Optional expansion | Read the variant number as take bits, restore absent and present nodes and remove synthetic markers. |
+| Marker selection | Restore the exact earlier marker positions before undoing expansion. |
+| Repetition rotation | Keep items and separators in input order, then close the right-recursive list. |
+
+Each intermediate tree is [checked against its own catalog](RustyLR/PostorderCheck.lean).
+The checker independently reconstructs the reference LR machine from the
+original grammar and policy. It replays the restored log directly where
+possible. Mandatory expansion may require a bounded search for a reference
+log that restores to the same source tree. A successful candidate must
+also replay. The step limit applies to each replay, restored postorder and
+reference search separately.
+
+[`SourceTree.output_sound`](RustyLR/SourceTree.lean) ties a successful result
+to the specified optimized path, a derivation in the original grammar and
+a permitted reference execution with the same restored postorder. This
+is an individual check. It does not prove that every optimizer pass has a
+total inverse or that every path across builds has a unique counterpart.
+
 ## Recording in Rust
 
 Enable [runtime recording](../RUNTIME.md#recording-syntax-witnesses) to produce

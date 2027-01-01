@@ -1,6 +1,6 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
-import RustyLR.ParseTree
+import RustyLR.SourceTree
 
 open Lean RustyLR RustyLR.Generator
 
@@ -29,9 +29,11 @@ private def pathCheck (files : List String) : IO UInt32 := do
     return 1
 
 private def treeUsage := "  --emit-tree CERT INPUT WITNESS [--steps N]\n" ++
-  "  --check-tree CERT INPUT WITNESS TREE [--steps N]"
+  "  --check-tree CERT INPUT WITNESS TREE [--steps N]\n" ++
+  "  --emit-source-tree CERT INPUT WITNESS [--steps N]\n" ++
+  "  --check-source-tree CERT INPUT WITNESS TREE [--steps N]"
 
-private def treeCheck (verify : Bool) (files : List String) : IO UInt32 := do
+private def treeCheck (source verify : Bool) (files : List String) : IO UInt32 := do
   let cert :: input :: proof :: rest := files | do IO.eprintln treeUsage; return 2
   let some fuel := stepLimit (if verify then rest.drop 1 else rest)
     | do IO.eprintln treeUsage; return 2
@@ -43,10 +45,12 @@ private def treeCheck (verify : Bool) (files : List String) : IO UInt32 := do
     let s ← IO.ofExcept (Path.load (← document cert) i)
     let w ← document proof
     if verify then
-      IO.ofExcept (ParseTree.check s i w fuel (← document (rest.headD "")))
-      IO.println "Certified production tree"
+      let check := if source then SourceTree.check else ParseTree.check
+      IO.ofExcept (check s i w fuel (← document (rest.headD "")))
+      IO.println (if source then "Certified original production tree" else "Certified production tree")
     else
-      IO.println (toJson (← IO.ofExcept (ParseTree.output s i w fuel))).compress
+      let output := if source then SourceTree.output else ParseTree.output
+      IO.println (toJson (← IO.ofExcept (output s i w fuel))).compress
     return 0
   catch e =>
     IO.eprintln s!"Cannot certify production tree: {e}"
@@ -149,8 +153,10 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
-  | "--emit-tree" :: files => return ← treeCheck false files
-  | "--check-tree" :: files => return ← treeCheck true files
+  | "--emit-tree" :: files => return ← treeCheck false false files
+  | "--check-tree" :: files => return ← treeCheck false true files
+  | "--emit-source-tree" :: files => return ← treeCheck true false files
+  | "--check-source-tree" :: files => return ← treeCheck true true files
   | "--enumerate-paths" :: files => return ← orderCheck .emit files
   | "--check-ambiguity" :: files => return ← orderCheck .pair files
   | "--check-first" :: files => return ← orderCheck (.compare (.first 1) true) files
