@@ -321,27 +321,43 @@ private theorem Emission.checkWith_ok {α : Type} {out : Emission} {x : α} {rep
         cases hf : out.finish m <;>
         simp_all [DFS.verifyWith,bind,Except.bind,pure,Except.pure]
 
+private theorem Emission.erase {α : Type} (out : Emission) (report : DFS.Table → DFS.Ranking → α) :
+    (out.checkWith report).map (fun _ => ()) = out.check := by
+  have erase := DFS.verifyWith_erase out.payload report
+  unfold DFS.verify DFS.verifyWith at erase
+  simp only [Emission.check,Emission.checkWith,bind,Except.bind]
+  cases out.prepare with
+  | error => rfl
+  | ok =>
+    cases hm : Encoding.logical out.payload with
+    | error => rfl
+    | ok m =>
+      simp only [hm,bind,Except.bind] at erase
+      simp only
+      rw [← erase]
+      cases DFS.verifyRowsWith out.payload m report <;> cases out.finish m <;> rfl
+
 /-- Asking for a report preserves both acceptance and the rejection diagnostic. -/
 theorem validateDepth_erase (records : Records) :
     (validateDepth records).map (fun _ => ()) = validate records := by
   unfold validateDepth validate
   cases validatedPayload records with
   | error => rfl
-  | ok out =>
-    have erase := DFS.verifyWith_erase out.payload (DFS.depthReport out.payload.source)
-    unfold DFS.verify DFS.verifyWith at erase
-    simp only [Emission.check,Emission.checkWith,bind,Except.bind]
-    cases out.prepare with
-    | error => rfl
-    | ok =>
-      cases hm : Encoding.logical out.payload with
-      | error => rfl
-      | ok m =>
-        simp only [hm,bind,Except.bind] at erase
-        simp only
-        rw [← erase]
-        cases DFS.verifyRowsWith out.payload m (DFS.depthReport out.payload.source) <;>
-          cases out.finish m <;> rfl
+  | ok out => exact out.erase _
+
+/-- Keep the decoded table for subsequent queries on this checked emission. -/
+def Emission.checkedTable (out : Emission) : Except String DFS.Table :=
+  out.checkWith (fun t _ => t)
+
+theorem Emission.checkedTable_sound {out : Emission} {t : DFS.Table}
+    (ok : out.checkedTable = .ok t) :
+    out.check = .ok () ∧ ∃ m rows, Encoding.logical out.payload = .ok m ∧
+      DFS.decodeProgram out.payload m = .ok rows ∧ t = DFS.table out.payload.source rows := by
+  unfold checkedTable at ok
+  have erase := out.erase (fun t _ => t)
+  rw [ok] at erase
+  obtain ⟨m,hm,_,checked,_,_,_,rfl⟩ := DFS.verifyWith_sound (checkWith_ok ok).2.1
+  exact ⟨erase.symm,_,_,hm,(DFS.check_sound checked).2.2.2,rfl⟩
 
 theorem validateDepth_sound {records : Records} {d : DFS.StackDepth}
     (ok : validateDepth records = .ok d) :

@@ -64,6 +64,8 @@ run_cmd do
     ``RustyLR.Encoding.packedCell_sound, ``RustyLR.Encoding.conflict_preference,
     ``RustyLR.LR.joined_targets, ``RustyLR.LR.check_sound, ``RustyLR.LR.checkBuilder_sound,
     ``RustyLR.Conflict.check_sound,
+    ``RustyLR.Generator.Emission.checkedTable_sound, ``RustyLR.Path.load_sound,
+    ``RustyLR.Path.replay_sound, ``RustyLR.Path.Occurrence.replay, ``RustyLR.Path.check_sound,
     ``RustyLR.DFS.enter_order, ``RustyLR.DFS.resume_order, ``RustyLR.DFS.prune_sound,
     ``RustyLR.DFS.enumerate, ``RustyLR.DFS.Runs.prefix, ``RustyLR.DFS.ordered_prefix,
     ``RustyLR.DFS.pull_more, ``RustyLR.DFS.early_prefix,

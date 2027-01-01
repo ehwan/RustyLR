@@ -23,6 +23,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Moving the JSON parser alone reversed the Batch and Speed ranking. Branch misses depended on the function address. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | A [static check](../verification/Uniqueness.md) now proves unique accepting paths after precedence resolution and optimization. Merged states can obscure the common caller. |
+| [Certifying a parser result](#certifying-a-parser-result) | Two different slots can produce the same trace. Replay identifies a legal path. Proving a first semantic result also needs evidence for earlier rejections. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
@@ -175,6 +176,14 @@ The [Bison comparison](../benchmark/bison/README.md#code-layouts) now varies the
 **2027-01-01 · [Grammar optimization and path preservation](../verification/Uniqueness.md).** At `89e5f49a`, removing an unproductive context restored losing actions and changed the count on `pt` from zero to two. The current optimizer retains priority contexts. Recognition alone cannot count duplicate successes. The [paired proof](../verification/RustyLR/Uniqueness.lean) checks all preimages of merged terminals, restores forced reductions and unwinds rotated repetitions. It proves the same count of zero or one on both decoded tables. Nested folds and recursive lists now pass by using an exit assumption only on shorter runs. Pruning a competing occurrence of an otherwise retained nonterminal can still defeat the [choice labels](../verification/Uniqueness.md#boundaries).
 
 **2027-01-01 · [Paired callers](../verification/RustyLR/Suffix/Callers.lean).** Recording new frames in pairs across shifts certifies [stack](../example/diagnostics/stack.rustylr) and the intervening shift in [after_shift](unambiguity/README.md#integration-decision). Assuming the callers always coincide would miss two successes on `pb`. Unequal pops can still defeat the check. Even perfect caller information leaves [disjoint suffixes with no regular separator](unambiguity/balance.rustylr).
+
+## Certifying a parser result
+
+**2027-01-01 · `54bbd14c`.** With [ordered DFS](../verification/README.md#ordered-syntax-paths) now available, the [Lean probe](parse-witness/Replay.lean) checks one occurrence on a supplied machine. Two copies of reduction 7 on EOF both produce the same reduction and shift. Recording the slot before preview pruning keeps them separate. Missing, extra and out-of-range choices fail replay. Insufficient fuel also gives no witness.
+
+The [design](parse-witness/README.md) separates membership from the first result and exhaustion. On `w!`, the first of three alternatives rejects in Rust and the other two both return 7. Can a checked action specification rule out the first alternative without trusting a recorded rejection or running it twice? A correspondence for indexed choices through grammar rewrites is also open.
+
+**2027-01-01 follow-up.** The [path checker](../verification/Paths.md) now binds the instance to the complete generator evidence. A deterministic witness can be empty and valid for many inputs. Supply the expected input and certificate separately.
 
 ## Single-token edit suggestions
 

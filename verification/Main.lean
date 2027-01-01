@@ -1,10 +1,31 @@
 import RustyLR.Uniqueness
+import RustyLR.Path
 
 open Lean RustyLR RustyLR.Generator
 
 private def document {α : Type} [FromJson α] [ToJson α] (file : String) : IO α := do
   let json ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
   IO.ofExcept (decode json)
+
+private def stepLimit : List String → Option Nat
+  | [] => some 1000000
+  | ["--steps",n] => n.toNat?
+  | _ => none
+
+private def pathUsage := "--check-path CERT INPUT WITNESS [--steps N]"
+
+private def pathCheck (files : List String) : IO UInt32 := do
+  let cert :: input :: proof :: flags := files | do IO.eprintln pathUsage; return 2
+  let some fuel := stepLimit flags | do IO.eprintln pathUsage; return 2
+  try
+    let i ← document input
+    let s ← IO.ofExcept (Path.load (← document cert) i)
+    let _ ← IO.ofExcept (Path.check s i (← document proof) fuel)
+    IO.println "Certified syntax path"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify syntax path: {e}"
+    return 1
 
 private inductive Mode
   | prove
@@ -63,6 +84,7 @@ private def replay (mode : Request) (input : String) :
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | "--check-path" :: files => return ← pathCheck files
   | ["--require-unique"] => return ← unique [] .requireUnique
   | "--prove-unique" :: files => return ← unique files .prove
   | "--check-unique" :: proof :: files => return ← unique files (.replay proof)
@@ -71,6 +93,7 @@ def main (args : List String) : IO UInt32 := do
   if args == ["--help"] || args == ["-h"] then
     IO.println usage
     IO.println "Verify a complete certificate from FILE or standard input."
+    IO.println s!"  {pathUsage}  Check one accepting syntax path."
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."

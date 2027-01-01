@@ -145,34 +145,6 @@ theorem load_sound {p t r} (ok : load p = .ok (t,r)) :
       exact ⟨DFS.verified_prefix verified.symm,⟨m,logical,decoded,rfl⟩,Bool.and_eq_true_iff.mp good⟩
     · contradiction
 
-private theorem recorded {t : DFS.Machine} {m c} (ok : (DFS.transition t c m).isSome = true) :
-    let next := DFS.child t c m
-    next.history = m :: c.history ∧
-    next.input = (if m = .shift then c.input.tail else c.input) ∧
-    DFS.transition t {c with history := []} m = some {next with history := [m]} := by
-  rcases c with ⟨_|⟨q,qs⟩,_|⟨a,as⟩,h⟩ <;> try solve | simp [DFS.transition] at ok
-  cases m with
-  | reduce id =>
-    cases rule : t.rule id with
-    | none => simp [DFS.transition,rule] at ok
-    | some arg =>
-      obtain ⟨lhs,n⟩ := arg
-      simp only [DFS.child,DFS.transition,rule,bind,Option.bind] at ok ⊢
-      split at ok
-      · rename_i s _ drop
-        cases go : t.goto s lhs <;> simp [drop,go] at ok ⊢
-      · contradiction
-  | shift =>
-    cases edge : (t.lookup q a).edge with
-    | none => simp [DFS.transition,edge] at ok
-    | some e =>
-      cases append : e.append with
-      | none => simp [DFS.child,DFS.transition,edge,append]
-      | some n =>
-        by_cases hit : (List.drop n (q::qs)).head? = some e.target <;>
-          simp [DFS.child,DFS.transition,edge,append,guard,hit,-List.head?_drop] at ok ⊢
-        contradiction
-
 /-- Each projection is an executable sequence of reductions followed by
     exactly one shift. Reconstructing the pre-shift stack and performing
     that shift gives the same post-stack, even at a nonzero chain offset. -/
@@ -192,7 +164,7 @@ theorem project_sound {t : DFS.Table} {w r n c k tr}
     simp only [DFS.paths,notDone,Bool.false_eq_true,↓reduceIte,List.mem_flatMap] at hit
     obtain ⟨m,enabled,more⟩ := hit
     obtain ⟨legal,childOK,_⟩ := DFS.Ranking.step ok valid enabled
-    obtain ⟨log,input,step⟩ := recorded legal
+    obtain ⟨log,input,step⟩ := DFS.recorded legal
     rw [one] at input
     cases m with
     | reduce id =>
