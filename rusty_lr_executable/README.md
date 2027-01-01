@@ -192,7 +192,9 @@ cargo run -q -p rustylr -- playground example/diagnostics/multiple.rustylr '2pbc
 
 Steps, branches and choices start at 1. State numbers and token positions start at 0. Use `--start NAME` for grammars with several start symbols. See [input formats and limits](../playground/README.md#open-a-project-grammar). The alias `rustylr debug` accepts the same options.
 
-For example, run `rustylr playground example/diagnostics/multiple.rustylr 2pbcy`. Enter `goto 7` and `link context` to open the current stack and the alternatives after four tokens. Enter `replay balanced batch`, then `events`. Follow the Prune link or enter `goto 4` and `link`. All positions in this session use one [cached document](#cache-and-privacy), including nested replays. Their URL suffixes identify steps or frames without embedding the grammar or input. Opening a CLI step preserves the terminal's syntax walk with recovery off. Running the parser again in the browser enables [browser recovery](../playground/README.md#follow-error-recovery) on the unoptimized table.
+For example, run `rustylr playground example/diagnostics/multiple.rustylr 2pbcy`. Enter `goto 7` and `link context` to open the current stack and the alternatives after four tokens. Enter `replay balanced batch`, then `events`. Follow the Prune link or enter `goto 4` and `link`. All positions in this session use one [cached document](#cache-and-privacy), including nested replays. Their URL suffixes identify steps or frames without embedding the grammar or input. Opening a CLI step keeps recovery off on reruns and table changes. Choose **Try recovery with none** to enable [browser recovery](../playground/README.md#follow-error-recovery).
+
+In the browser, use **Share → CLI command** to [reproduce a position in Bash](../playground/README.md#reproduce-a-view-in-the-cli).
 
 Use `--json` for the recorded session. Its indices are zero-based. For each step, `contexts[step.pos]` lists the steps and expected tokens for the prefix. The step's `restores` list points to later restore steps.
 

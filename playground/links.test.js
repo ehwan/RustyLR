@@ -1,9 +1,66 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const links = require("./links.js");
+const commands = require("./commands.js");
+const diff = require("./replay-diff.js");
 const {visits, cases} = require("./diagnostics.js");
 require("./engine.wasm.js");
 const engine = require("./engine.js");
+
+test("large replay inputs use the file budget without raising the URL limit", () => {
+  const target = {op:"parse",input:"a".repeat(35000), start:"S"};
+  assert.throws(() => links.encode(target, {sample:"demo"}), /32 KiB/);
+  const data = links.replayFile(target, "%start S; S: ;");
+  assert.deepEqual(links.readReplay(data).target,target);
+  assert.throws(() => links.replayFile(target, "🎉".repeat(260000)), /1 MiB/);
+});
+
+test("CLI commands treat sample IDs, file paths and terminal inputs as data", async () => {
+  const file = "my grammar.rustylr";
+  const prepare = (target,sample) => commands.prepare({target,file,sample},engine,links,diff);
+  const {command,json} = await prepare({op:"replay",input:"-abc",start:"S",
+    level:"speed",mode:"batch",frame:4}, "diagnostics/multiple");
+  assert.match(command, /'goto 4' 'quit' \| rustylr playground/);
+  assert.match(command, /--playground-links never/);
+  assert.match(command, /--sample -- 'diagnostics\/multiple' '-abc'$/);
+  assert.ok(!json.includes("goto") && json.includes("--json"));
+  const diagram = await prepare({op:"diagram",rule:"R",start:"S",graph:"near"});
+  assert.match(diagram.command, /--diagram --rule='R' -- '\.\/my grammar\.rustylr'$/);
+  assert.equal(diagram.json,null);
+  const report = await prepare({op:"state",analysis:true,index:8,level:"none"},"diagnostics/multiple");
+  assert.match(report.command,/--analyze --optimize none --analysis-state 8/);
+  assert.equal(report.file,file);
+  assert.equal(commands.quote(""),"''");
+  assert.match(commands.quote("字\n'\\\t"),/^\$'[ -~]*'$/);
+  assert.throws(() => commands.quote("bad\0value"), /NUL/);
+  assert.throws(() => commands.quote("a".repeat(66000)), /too long/);
+  assert.equal(commands.filename({file:"../test.rustylr"}), "grammar.rustylr");
+  assert.equal(commands.filename({file:"abc\u202e.rustylr"}), "grammar.rustylr");
+  assert.equal(commands.filename({file}),file);
+  await assert.rejects(prepare({op:"state",index:-1,level:"none"}),/Invalid/);
+});
+
+test("commands resolve a step in its own table and omit incompatible recovery positions", async () => {
+  const run = async (source,input,level,index) => {
+    const trace = await engine.recover(source,input,undefined,level);
+    const position = links.position(trace,index ?? trace.steps.length-1);
+    const target = {op:"parse",level,input,start:trace.start,context:true,...position};
+    return commands.prepare({target,source,file:"doc.rustylr",trace},engine,links,diff);
+  };
+  const samples = await engine.samples();
+  const {grammar,input} = samples.find(e => e.id === "diagnostics/multiple");
+  const plain = await run(grammar,input,"none",6);
+  assert.match(plain.command, /'goto 7' 'context' 'quit'/);
+  const list = samples.find(e => e.id === "guided/list-fold");
+  const table = await run(list.grammar,list.input,"balanced");
+  assert.match(table.command, /'goto 21' 'quit'/);
+  assert.match(table.command, /--replay balanced --mode paths/);
+  assert.match(table.notes, /Step 18 .*frame 21/);
+  const block = require("./recovery-examples.js")("").find(c => c.id === "recovery/block");
+  const recovery = await run(block.grammar,block.input,"none");
+  assert.doesNotMatch(recovery.command,/goto/);
+  assert.match(recovery.notes,/without recovery/);
+});
 
 test("file and URL share the same destination, including an empty input", () => {
   const source = "%start S; S: ;";
@@ -26,6 +83,14 @@ test("restore the selected branch by position and choices, never by tree text", 
   const second = trace.branches[1].end;
   const target = {op:"parse", input:"p", ...links.position(trace,second)};
   assert.equal(target.ordinal, 2);
+  trace.pair = [0,1];
+  const shared = {op:"parse", input:"p", ...links.position(trace,1,1)};
+  assert.equal(shared.branch, 1);
+  assert.equal(shared.follow.branch, 2);
+  assert.deepEqual(shared.pair.map(b => b.branch), [1,2]);
+  assert.equal(links.resolve(trace,shared),1);
+  assert.throws(() => links.validate({...shared,pair:[shared.follow,shared.follow]}));
+  assert.throws(() => links.resolve(trace,{...shared,follow:{...shared.follow,end:99}}),/no longer matches/);
   assert.throws(() => links.resolve(trace, {...target, ordinal:1}), /no longer matches/);
   assert.equal(links.resolve(trace, links.decode(links.encode(target,{sample:"test"})).target),second);
   assert.throws(() => links.resolve(trace, {...target, path:[]}), /no longer matches/);
@@ -36,6 +101,12 @@ test("restore the selected branch by position and choices, never by tree text", 
     branches:[{path:[],end:0,tree:"@error 0..3"},{path:[],end:1,tree:"@error 0..3"}]};
   assert.equal(links.resolve(recovery, data.target),1);
   assert.throws(() => links.resolve(recovery, {result:3}), /unavailable/);
+});
+
+test("an engine failure while preparing a CLI command stays retryable", async () => {
+  const target = {op:"parse",input:"p",start:"S",step:1};
+  const failed = {parse:async () => { throw Error("Worker unavailable"); }};
+  await assert.rejects(commands.prepare({target,file:"file.rustylr",trace:{}},failed,links,diff), /Worker unavailable/);
 });
 
 test("a new revision cannot redirect an old link into another diagnostic", () => {

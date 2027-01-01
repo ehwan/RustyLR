@@ -10,6 +10,7 @@ const PlaygroundLinks = (() => {
   const text = value => typeof value === "string";
   const optional = value => value == null || text(value);
   const key = s => text(s) && /^[a-z0-9.-]+$/i.test(s);
+  const branchRef = b => positive(b?.branch) && positive(b.end) && key(b.stepKey);
 
   function validate(t) {
     const table = level(t?.level) || t?.level === "none";
@@ -35,6 +36,9 @@ const PlaygroundLinks = (() => {
             && (t.frameKey === undefined || (t.frame && key(t.frameKey)))) return t;
         break;
       case "parse": {
+        if (t.follow !== undefined && (!t.step || !branchRef(t.follow))) break;
+        if (t.pair !== undefined && (!t.step || !Array.isArray(t.pair) || t.pair.length !== 2 ||
+            !t.pair.every(branchRef) || t.pair[0].branch === t.pair[1].branch)) break;
         if (t.level !== undefined && !table && t.level !== "grammar") break;
         if (t.context !== undefined && typeof t.context !== "boolean") break;
         if (t.recovery !== undefined && typeof t.recovery !== "boolean") break;
@@ -55,15 +59,16 @@ const PlaygroundLinks = (() => {
     throw Error("Invalid or unsupported Playground destination.");
   }
 
-  function encode(target, origin = {}) {
+  function encode(target, origin = {}, inFile = false) {
     const p = new URLSearchParams({v:"1", ...origin, target:JSON.stringify(validate(target))});
     const fragment = p.toString();
-    if (fragment.length > limit) throw Error("This link exceeds 32 KiB. Save a replay file instead.");
+    if (!inFile && fragment.length > limit) throw Error("This link exceeds 32 KiB. Save a replay file instead.");
     return fragment;
   }
 
   function decode(fragment, inFile = false) {
-    if (fragment.length > limit) throw Error("Playground link exceeds 32 KiB.");
+    if (fragment.length > (inFile ? 1024 * 1024 : limit))
+      throw Error(inFile ? "The replay file exceeds 1 MiB." : "Playground link exceeds 32 KiB.");
     const p = new URLSearchParams(fragment);
     const fields = new Set(["v", "target", "input", "start", "step", "result", "view"]);
     if (!inFile) for (const key of ["sample", "file", "check", "source", "document"]) fields.add(key);
@@ -83,6 +88,12 @@ const PlaygroundLinks = (() => {
     if (p.has("target") && ["step","result","view","input","start"].some(key => p.has(key)))
       throw Error("Choose only one destination.");
     return { params:p, target:validate(t) };
+  }
+
+  function replayFile(target, source) {
+    const file = header + encode(target, {}, true) + "\n" + source;
+    if (new Blob([file]).size > 1024*1024) throw Error("The replay file exceeds 1 MiB.");
+    return file;
   }
 
   function readReplay(source) {
@@ -105,10 +116,29 @@ const PlaygroundLinks = (() => {
     return trace.results ?? trace.branches.flatMap((b,i) => b.accepted ? [i] : []);
   }
 
-  function position(trace, index) {
+  // Match the CLI's numeric position key as well as the result ordinal.
+  // Two different reductions can have the same visible tree and branch.
+  function stepKey(trace, step) {
+    const fields = [step.type, step.pos, step.state, step.branch];
+    if (step.type === "reduce")
+      fields.push("r" + (Number.isInteger(step.rule) ? step.rule : trace.rules.indexOf(step.rule)));
+    for (const p of trace.branches[step.branch].path) fields.push(p.fork + "-" + p.choice);
+    return fields.join(".");
+  }
+
+  function position(trace, index, following) {
     const step = trace.steps[index];
     const path = trace.branches[step.branch].path.map(p => [p.fork + 1, p.choice + 1]);
-    const position = {step:index+1, branch:step.branch+1, path, event:step.type, pos:step.pos};
+    const position = {step:index+1, branch:step.branch+1, path, event:step.type, pos:step.pos,
+      stepKey:stepKey(trace,step)};
+    // A step in a shared prefix has its own DFS branch. The path followed
+    // by token jumps and each pinned endpoint are independent selections.
+    const ref = n => {
+      const {end} = trace.branches[n];
+      return {branch:n+1, end:end+1, stepKey:stepKey(trace,trace.steps[end])};
+    };
+    if (following != null && following !== step.branch) position.follow = ref(following);
+    if (trace.pair) position.pair = trace.pair.map(ref);
     const ordinal = accepted(trace).indexOf(step.branch);
     if (ordinal >= 0 && trace.branches[step.branch].end === index) position.ordinal = ordinal + 1;
     return position;
@@ -122,14 +152,13 @@ const PlaygroundLinks = (() => {
     }
     if (!trace.steps[index]) throw Error("The requested position is unavailable in this Playground.");
     const here = position(trace, index);
-    const s = trace.steps[index];
-    if (target.stepKey !== undefined) {
-      const fields = [s.type, s.pos, s.state, s.branch];
-      if (s.type === "reduce")
-        fields.push("r" + (Number.isInteger(s.rule) ? s.rule : trace.rules.indexOf(s.rule)));
-      for (const p of trace.branches[s.branch].path) fields.push(p.fork + "-" + p.choice);
-      if (target.stepKey !== fields.join("."))
-        throw Error("The recorded step no longer matches this trace.");
+    if (target.stepKey !== undefined && target.stepKey !== here.stepKey)
+      throw Error("The recorded step no longer matches this trace.");
+    for (const ref of [...(target.pair ?? []), target.follow]) {
+      if (!ref) continue;
+      const end = trace.branches[ref.branch-1]?.end;
+      if (end !== ref.end-1 || stepKey(trace, trace.steps[end]) !== ref.stepKey)
+        throw Error("The selected branch no longer matches this trace.");
     }
     for (const key of ["branch", "path", "event", "pos", "ordinal"]) {
       if (target[key] !== undefined && JSON.stringify(here[key]) !== JSON.stringify(target[key]))
@@ -188,7 +217,7 @@ const PlaygroundLinks = (() => {
     throw Error("Invalid session position.");
   }
 
-  return {header, validate, encode, decode, readReplay, checksum, position, resolve,
+  return {header, validate, encode, decode, replayFile, readReplay, checksum, position, resolve,
     frameKey, resolveFrame, findPair, local};
 })();
 if (typeof module !== "undefined") module.exports = PlaygroundLinks;

@@ -72,9 +72,9 @@ const ReplayDiff = (() => {
     return {actions, search:ordered(visits), outcomes:ordered(ends)};
   }
 
-  function matches(trace, start, track, n) {
+  function sameWalk(trace, start, track, n) {
     if (!trace?.steps[n] || trace.start !== start || (trace.level ?? "none") !== track.level ||
-        trace.recovery !== false || trace.steps.length !== track.steps.length) return false;
+        trace.steps.length !== track.steps.length) return false;
     // This is the same build. The tree retains the tokens inside a folded
     // shift, so its arena indices differ even when both stacks agree.
     return trace.steps.every((step, i) => {
@@ -86,6 +86,10 @@ const ReplayDiff = (() => {
           (node.stackLabel ?? node.label) === track.symbols[op.stack[k]]) &&
         (step.type !== "reduce" || step.rule.lhs + " → " + (step.rule.rhs.join(" ") || "ε") === op.detail);
     });
+  }
+
+  function matches(trace, start, track, n) {
+    return trace?.recovery === false && sameWalk(trace, start, track, n);
   }
 
   function setup(data) {
@@ -165,6 +169,6 @@ const ReplayDiff = (() => {
     }
   }
 
-  return {compare, setup, mark, matches};
+  return {compare, setup, mark, matches, sameWalk};
 })();
 if (typeof module !== "undefined") module.exports = ReplayDiff;
