@@ -54,6 +54,87 @@ pub struct DirectTables {
     pub folds: &'static [u32],
 }
 
+impl DirectTables {
+    /// At compile time, replace each (LHS, terminal) by a displacement.
+    /// Preserve shifts, folded shifts, chain entries and misses verbatim.
+    pub const fn class_actions<const N: usize, const K: usize>(
+        &self,
+        recipe: &[(usize, u32)],
+    ) -> [u32; N] {
+        assert!(N == self.actions.len() && K == self.goto_width * self.width);
+        let mut offsets = [u32::MAX; K];
+        let mut j = 0;
+        while j < recipe.len() {
+            let (key, d) = recipe[j];
+            assert!(offsets[key] == u32::MAX && d < 1 << 17);
+            offsets[key] = d;
+            j += 1;
+        }
+        let mut out = [0; N];
+        let mut i = 0;
+        while i < N {
+            let raw = self.actions[i];
+            out[i] = if raw >> 31 == 0 {
+                raw
+            } else {
+                let lhs = (raw >> 12 & 0x3ff) as usize;
+                let d = offsets[lhs * self.width + i % self.width];
+                let rule = raw & 0xfff;
+                let len = raw >> 22 & 0x1ff;
+                assert!(rule < 256 && len < 64 && d < 1 << 17);
+                (1 << 31) | (len << 25) | (d << 8) | rule
+            };
+            i += 1;
+        }
+        out
+    }
+
+    /// Derive every pair from the actual emitted tables. Collect possible
+    /// bases once per LHS and recheck aliases with the final fold tags.
+    pub const fn class_pairs<const N: usize>(
+        &self,
+        recipe: &[(usize, u32)],
+        batch: &[u32],
+    ) -> [u64; N] {
+        assert!(batch.len() == self.actions.len() && self.gotos.len() % self.goto_width == 0);
+        let mut out = [0; N];
+        let mut bases = [0; 1024];
+        let mut n = 0;
+        let mut previous = usize::MAX;
+        let mut i = 0;
+        while i < recipe.len() {
+            let (key, d) = recipe[i];
+            let lhs = key / self.width;
+            if lhs != previous {
+                previous = lhs;
+                let mut b = 0;
+                n = 0;
+                while b * self.goto_width < self.gotos.len() {
+                    if self.gotos[b * self.goto_width + lhs] != 0 {
+                        bases[n] = b;
+                        n += 1;
+                    }
+                    b += 1;
+                }
+                assert!(n != 0);
+            }
+            let mut j = 0;
+            while j < n {
+                let base = bases[j];
+                let target = self.gotos[base * self.goto_width + lhs];
+                let next = batch[(target as usize & 0x7fff) * self.width + key % self.width];
+                let pair = (next as u64) << 16 | target as u64;
+                let slot = base + d as usize;
+                assert!(out[slot] == 0 || out[slot] == pair);
+                out[slot] = pair;
+                j += 1;
+            }
+            i += 1;
+        }
+        out
+    }
+}
+
 impl BorrowedRows<'_> {
     // The low 15 bits hold the destination and bit 15 requests its value.
     const fn target(raw: u32) -> u16 {
@@ -1805,6 +1886,55 @@ mod tests {
     use super::*;
     use crate::parser::nonterminal::NonTerminalType;
     use crate::parser::state::IntermediateChain;
+
+    #[test]
+    fn class_reduction_boundaries_preserve_epsilon_and_pending_gotos() {
+        const DIRECT: DirectTables = DirectTables {
+            width: 3,
+            goto_width: 1,
+            actions: &[
+                1 << 31,
+                (1 << 31) | (1 << 22) | 1,
+                (1 << 31) | (63 << 22) | 255,
+                0,
+                (1 << 16) | 1,
+                (2 << 16) | 1,
+            ],
+            gotos: &[0x8001],
+            folds: &[0, 1],
+        };
+        const RECIPE: &[(usize, u32)] = &[(0, 0), (1, 1), (2, 131071)];
+        const BATCH: [u32; 6] = DIRECT.class_actions::<6, 3>(RECIPE);
+        assert_eq!(
+            BATCH,
+            [
+                1 << 31,
+                (1 << 31) | (1 << 25) | 257,
+                u32::MAX,
+                0,
+                (1 << 16) | 1,
+                (2 << 16) | 1
+            ]
+        );
+        let pairs = DIRECT.class_pairs::<3>(&[(0, 0), (1, 1), (2, 2)], &BATCH);
+        for k in 0..3 {
+            assert_eq!(pairs[k] as u16, 0x8001);
+            assert_eq!(pairs[k] >> 16, u64::from(BATCH[k + 3]));
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn incompatible_class_gotos_cannot_share_a_slot() {
+        let direct = DirectTables {
+            width: 1,
+            goto_width: 2,
+            actions: &[0, 0],
+            gotos: &[1, 0x8001],
+            folds: &[],
+        };
+        direct.class_pairs::<1>(&[(0, 0), (1, 0)], direct.actions);
+    }
 
     #[test]
     fn dense_actions_leave_all_competing_rules_to_the_planner() {

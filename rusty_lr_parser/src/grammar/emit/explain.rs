@@ -81,17 +81,40 @@ impl Grammar {
         if !matches!(plan.packed, PackedTables::Disabled(_)) {
             // DIRECT stores u32 actions and u16 gotos, independent of the
             // index widths used by the alternative flat layouts.
-            let bytes = self.states.len() * (4 * plan.width + 2 * plan.nt_width);
+            let stored = self
+                .class_continuations
+                .as_ref()
+                .map_or(self.states.len(), |p| p.goto_rows);
+            let bytes = self.states.len() * 4 * plan.width + stored * 2 * plan.nt_width;
             writeln!(out, "Packed lookup bytes       {bytes} (actions and gotos)").unwrap();
         }
 
         if self.lookahead_savings != 0 {
             writeln!(
                 out,
-                "Checked lookahead merge   {} -> {} states after chain compression ({} guarded terminal cells)",
+                "Checked lookahead merge   {} -> {} states after chain compression ({} terminal cells under existing planning)",
                 self.states.len() + self.lookahead_savings,
                 self.states.len(),
                 self.lookahead_guards.len()
+            )
+            .unwrap();
+        }
+        if let Some(block) = self.shift_block {
+            writeln!(
+                out,
+                "Repeated scanner shifts   {} states, {} classes starting at {}",
+                self.states.len() - block.first,
+                block.width,
+                block.low
+            )
+            .unwrap();
+        }
+        if let Some(classes) = &self.class_continuations {
+            let bytes = self.states.len() * 4 * plan.width + classes.count * 8;
+            writeln!(
+                out,
+                "Class continuations       {} slots, {} stored goto rows, {bytes} bytes for batch actions and continuations",
+                classes.count, classes.goto_rows
             )
             .unwrap();
         }

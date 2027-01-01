@@ -4029,20 +4029,37 @@ impl<
                 };
                 debug_assert!(!fused || action == P::BATCH_ACTIONS[state * direct.width + class]);
                 if action & (1 << 31) != 0 {
-                    let rule = (action & 0xfff) as usize;
-                    let len = (action >> 22 & 0x1ff) as usize;
-                    let lhs = (action >> 12 & 0x3ff) as usize;
+                    // Both the encoding and indexing mode are parser
+                    // constants. No run-time selector or validation table.
+                    let (rule, len, lhs) = if P::CLASS_CONTINUATIONS {
+                        (
+                            (action & 0xff) as usize,
+                            (action >> 25 & 63) as usize,
+                            (action >> 8 & 0x1ffff) as usize,
+                        )
+                    } else {
+                        (
+                            (action & 0xfff) as usize,
+                            (action >> 22 & 0x1ff) as usize,
+                            (action >> 12 & 0x3ff) as usize,
+                        )
+                    };
                     // The virtual start is always below the RHS. A viable
                     // reduction therefore has a goto, even for epsilon.
                     let depth = height - len;
                     let base = states[depth - 1].into_usize();
                     let goto = if fused {
-                        let row = if P::XOR_CONTINUATIONS {
-                            lhs ^ base
+                        let slot = if P::CLASS_CONTINUATIONS {
+                            base + lhs
                         } else {
-                            lhs + base
+                            let row = if P::XOR_CONTINUATIONS {
+                                lhs ^ base
+                            } else {
+                                lhs + base
+                            };
+                            row * direct.width + class
                         };
-                        let pair = P::CONTINUATIONS[row * direct.width + class];
+                        let pair = P::CONTINUATIONS[slot];
                         next = (pair >> 16) as u32;
                         debug_assert_eq!(
                             pair as u16,
@@ -4079,9 +4096,9 @@ impl<
                     }
                     state = (goto & 0x7fff) as usize;
                     height = depth + 1;
-                    // The high bit marks a reduction and bits 22..31
-                    // hold its length. Only a nonempty RHS hides this goto.
-                    if fused && next > ((1_u32 << 31) | ((1 << 22) - 1)) {
+                    // Only a nonempty RHS hides this goto.
+                    let length_bit = if P::CLASS_CONTINUATIONS { 25 } else { 22 };
+                    if fused && next > ((1_u32 << 31) | ((1 << length_bit) - 1)) {
                         offset = 0;
                         continue;
                     }

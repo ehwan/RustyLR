@@ -11,7 +11,8 @@ the physical representations selected for this grammar.
 | DFS rows | Fixed stride, trimmed dense or sparse spans, occupied slots and holes, sorted keys, optional rank bytes including misses, fold references, reduction order and shift preference |
 | Deterministic interpreter | Every nonzero action and goto word, packed folds and field bounds. An omitted word represents zero. Conflicts must route back to DFS. |
 | Default reductions | A single forced rule and the exact terminal mask, including exclusions |
-| Batch continuations | Column offsets and source indices. Every reachable displaced slot must preserve its goto destination and push bit, including shared XOR slots. |
+| Batch continuations | Column offsets and source indices. Every displaced slot in use preserves its goto destination and push bit. Class-specific slots also preserve the lookahead. |
+| Repeated scanner shifts | Every state and class in the reported block shifts to the computed destination with no payload, fold or chain. |
 
 The [exporter](../rusty_lr_parser/src/grammar/emit/tables/certificate.rs)
 captures DFS cells before rendering them as Rust. It obtains deterministic words
@@ -21,11 +22,30 @@ the direct interpreter reads a goto required by a reduction and decodes zero as
 state zero without a push. When the interpreter shares storage with DFS, zero
 must mean a miss, so the checker rejects a non-pushing goto to state zero.
 
-Wide batch dispatch can mask a [guarded reduction](README.md#lookahead-merging)
-with zero. The direct table retains the original word. On a miss the driver
-checks the continuation and commits the forced reductions up to the shift. The checker
-verifies the guard coordinates and column offsets. The masking and resumption
-code runs outside Lean and has [generated parser tests](../benchmark/tests/lookahead_guards.rs).
+Some wide deterministic tables use a separate displacement for each pair
+of a production's left-hand side and its lookahead class. The generator
+groups related predecessors and keeps state zero fixed. It compares the
+storage for the displaced slots and the stored goto rows against the
+ordinary column layout, keeping the original order on failure or a tie.
+An omitted suffix of goto rows must be entirely empty.
+
+The `byClass` recipe contains the stored row count and a sorted list of
+keys and offsets. The checker derives the keys from *all* reductions. For
+each key it reconstructs the entire column of possible goto predecessors.
+Two slots can overlap only on the same lookahead with identical goto words.
+The generated const functions build each slot from the final goto and
+the destination's action on that same lookahead. The batch reduction
+uses 8 bits for the rule, 17 for the displacement, 6 for the length
+and the high tag bit. Only a following nonempty reduction can pop
+a pending goto without materializing it. The [generated parser tests](../benchmark/tests/lookahead_guards.rs)
+compare every emitted continuation with the direct tables.
+
+For a `shiftBlock` with first state `a`, first terminal class `b` and
+width `m`, a shift from `q >= a` on `b <= k < b + m` goes to
+`q - (q - a) % m + (k - b)`. The compiled scanner still pushes one
+empty value and one state per such shift. The certificate checks the
+formula on the final rows after any renumbering. Each row must have
+exactly these shifts because the shared arm replaces all of them.
 
 Lean proves the field extraction identities for targets, shifts, reductions and
 folds under their width bounds. It also proves that two logical conflicts

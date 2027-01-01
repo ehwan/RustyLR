@@ -27,13 +27,16 @@ def reject_at(document, expected):
 
 
 def lookahead_mutations(document):
-    """Keep both LR tables and their encoding intact but omit eager guards."""
+    """Keep the LR tables intact while corrupting evidence for planned cells."""
     guards = dict(document)["guards"]
     if not guards["seeds"] or not guards["cells"]:
         raise RuntimeError("Expected newly enabled reductions and their guard cells")
     bad = deepcopy(document)
     dict(bad)["guards"]["planned"] = False
     reject_at(bad, "missing lookahead planning")
+    bad = deepcopy(document)
+    dict(bad)["guards"].update(planned=False, seeds=[], cells=[])
+    reject_at(bad, "missing lookahead seed")
     bad = deepcopy(document)
     dict(bad)["guards"]["seeds"].pop()
     reject_at(bad, "missing lookahead seed")
@@ -47,7 +50,37 @@ def lookahead_mutations(document):
     dict(bad)["guards"]["cells"].append(guards["cells"][0])
     reject_at(bad, "invalid lookahead guard")
     reject_at([r for r in document if r[0] != "guards"], "wrong number of table passes")
-    print("Rejected 6 changes to the lookahead merge guards")
+    print("Rejected 7 changes to the lookahead merge evidence")
+
+
+def class_mutations(cli, tmp):
+    """Use the real wide parser, then replay only its encoding for each mutation."""
+    path = tmp / "wide.json"
+    run(cli, ROOT / "benchmark/grammars/large_dsl_sparse.rustylr", tmp / "wide.rs",
+        "--no-format", "--emit-certificate", path)
+    encoding = dict(json.loads(path.read_bytes()))["encoding"]
+    cont = encoding["continuation"]
+    stored, recipe = cont["byClass"]
+    if stored >= len(encoding["source"]["states"]) or not recipe:
+        raise RuntimeError("Expected compact goto rows and class continuations")
+
+    def mutate(expected, edit):
+        bad = deepcopy(encoding)
+        edit(bad["continuation"])
+        result = run(CHECKER, "--fragment", data=json.dumps([["encoding", bad]]).encode(),
+                     reject=True)
+        if expected not in result.stderr.decode():
+            raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
+
+    mutate("class key coverage", lambda c: c["byClass"][1].pop())
+    mutate("wrong stored goto rows", lambda c: c.update(byClass=[stored-1, recipe]))
+    mutate("wrong class continuation size", lambda c: c.update(count=c["count"]-1))
+    mutate("invalid class displacement",
+           lambda c: c.update(byClass=[stored, [[recipe[0][0], 131072], *recipe[1:]]]))
+    mutate("class continuation collision",
+           lambda c: c.update(byClass=[stored, [[k, 0] for k, _ in recipe]]))
+    mutate("invalid continuation dimensions", lambda c: c.pop("byClass"))
+    print("Rejected 6 changes to the class continuation recipe")
 
 
 def early_mutations(records, calculator, sparse, optional, chain, inline, ties, choices, nested):
@@ -375,6 +408,7 @@ fn main() {{
 
 def main(cli, tmp):
     generation_policy(cli, tmp)
+    class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
     helper = tmp / "inline.rustylr"
     helper.write_text("""%%
@@ -449,6 +483,13 @@ L : ;
 E : 't' | P? E 'x' | (P?)? E 'y';
 P(u8) : '!' {{ 1 }} | E {{ 2 }};
 """)
+    partial = tmp / "partial.rustylr"
+    partial.write_text("""%%
+%tokentype char;
+%start S;
+S : 'a' R 'd' | 'b' R 'd' | 'b' R | 'c' R 'e';
+R : 'x' R | 'x' | 'x' 'z' R | 'x' 'z' | 'y' R | 'y';
+""")
     certificates = {}
     for name, grammar, options in (
         ("self", "rusty_lr_parser/src/parser/parser.rustylr", []),
@@ -458,6 +499,8 @@ P(u8) : '!' {{ 1 }} | E {{ 2 }};
         ("optional", optional, ["--optimize", "none"]),
         ("choices", choices, ["--optimize", "none"]),
         ("nested", nested, []),
+        ("partial", partial, []),
+        ("scanner", "benchmark/grammars/json.rustylr", []),
         ("chain", chain, []),
         ("inline", helper, []),
         ("fallible", fallible, []),
@@ -478,7 +521,20 @@ P(u8) : '!' {{ 1 }} | E {{ 2 }};
         return json.loads(certificates[name].read_bytes())
 
     original, other = read("self"), read("sparse")
+    scanner = read("scanner")
+    encoding = dict(scanner)["encoding"]
+    if not encoding.get("shiftBlock") or encoding["shiftBlock"][2] < 2:
+        raise RuntimeError("Expected the repeated byte shifts to share a dispatch block")
+    # Keep a valid self-loop on the last class, hiding the other shifts.
+    _, low, width = encoding["shiftBlock"]
+    encoding["shiftBlock"] = [len(encoding["source"]["states"]) - 1, low + width - 1, 1]
+    reject_at(scanner, "incomplete shift block")
     lookahead_mutations(other)
+    eager = read("partial")
+    if dict(eager)["guards"] != {"planned": False, "seeds": [], "cells": []}:
+        raise RuntimeError("Expected an EOF-only quotient")
+    dict(eager)["guards"]["planned"] = True
+    reject_at(eager, "unexpected lookahead planning")
     early_mutations(read("patterns"), read("dense"), other, read("optional"), read("chain"),
                     read("inline"), read("ties"), read("choices"), read("nested"))
     invalid = [[], original[1:], original[:-1], original + original[-1:],

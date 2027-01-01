@@ -113,8 +113,8 @@ pub trait Parser {
     /// Set this to false only when every cell has at most one action. DFS
     /// can then omit checkpoint handling even when a reduction can fail.
     const HAS_CONFLICTS: bool = true;
-    /// Some reductions cover more lookaheads than the original LR row.
-    /// Validate the path to a shift before committing semantic actions.
+    /// Compatibility with previously generated parsers that require
+    /// path validation for widened reductions. New parsers leave this off.
     #[doc(hidden)]
     const PLAN_REDUCTIONS: bool = false;
     /// Mark newly enabled reduction cells in the final table.
@@ -156,6 +156,11 @@ pub trait Parser {
     /// Wide tables can place displaced columns within the same ten-bit index.
     #[doc(hidden)]
     const XOR_CONTINUATIONS: bool = false;
+
+    /// Index a fixed-lookahead continuation by predecessor plus displacement.
+    /// The reduction word then carries an 8-bit rule and a 6-bit length.
+    #[doc(hidden)]
+    const CLASS_CONTINUATIONS: bool = false;
 
     /// Optional dense tables of forced actions. A zero cell can also denote
     /// a conflict or compressed chain, which must use the general tables.

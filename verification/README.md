@@ -84,7 +84,7 @@ grammar and the production usage mask. All builds include normalization,
 early LR states, pruning and encoding. Optimized builds also include the
 grammar trace between two value passes, minimization and chain compression.
 When [lookahead merging](#lookahead-merging) saves states, an extra table
-and a record of guarded reductions describe the transformation.
+and a record of changed reductions describe the transformation.
 Each stage checks its input against the preceding output. The final encoding
 must use the checked rows and production metadata.
 
@@ -95,7 +95,7 @@ must use the checked rows and production metadata.
 | [Normalization](Grammar.md#normalization) | Replay optional expansions, marker trials, reduction cycle checks and repetition rotations. Match the ordered productions and priorities supplied to the LR builder. |
 | [Early LR states](Grammar.md#early-lr-states) | Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
 | [LR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Minimization can identify equivalent rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
-| [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the guarded cells of the compressed table. |
+| [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the affected cells of the compressed table. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 
 `Tables.check_sound` states that successful replay gives logical tables that agree from the root along **every finite path**, including paths looping through a cycle. A path selects successor positions. At the endpoint both walks fail or both expose the same ordered row after renaming destinations. Observations include reductions, preferences, shift and goto labels, push flags, folds and multiplicities. The physical interpretation of a chain is part of the model.
@@ -112,7 +112,9 @@ The optional `Merge` pass follows ordinary minimization and precedes chain compr
 
 The ordinary table checker verifies the exact quotient of the extended model. Separate executable checks protect conflict previews and exclude semantic merges. The `guards` record lists changed cells in the original rows and their physical coordinates after both merge and chain compression. The generator runs its own checks even when the optional Lean checker is absent.
 
-The runtime must check a newly enabled reduction before running its action. A branch that lacks a shift on the current token cannot use that reduction for recovery. [Generated parser tests](../rusty_lr/tests/lookahead_merge.rs) cover rejection, result order, repeated answers, EOF, expected tokens and recovery. These tests exercise Rust execution outside the theorem. As elsewhere, actions on impossible paths may be skipped.
+The generator partitions eager rows by their real terminal sets before refinement. This retains independent EOF-only gains, since EOF always uses planning. It permits wider real terminal sets only when conflict search or recovery already plans the entire token. For recovery this requires locations that exclude the compiled prefix. The checker independently requires a conflict or an error shift on both sides and reconstructs the changed cells even if the record claims both lists are empty. Rust checks driver eligibility and excludes a compiled prefix for such a table. No validation masks are emitted.
+
+[Generated parser tests](../rusty_lr/tests/lookahead_merge.rs) cover rejection, result order, repeated answers, EOF, expected tokens and recovery. These tests exercise Rust execution outside the theorem. As elsewhere, actions on impossible paths may be skipped.
 
 ## Trust boundary
 

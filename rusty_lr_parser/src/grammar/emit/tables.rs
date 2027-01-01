@@ -189,7 +189,7 @@ impl Grammar {
         }
     }
 
-    fn plan_for(&self, states: &[StateRow], layout: ResolvedTableLayout) -> TablePlan {
+    pub(super) fn plan_for(&self, states: &[StateRow], layout: ResolvedTableLayout) -> TablePlan {
         let mut max_reduce_rules = 1;
         let mut has_conflicts = false;
         let mut lossless_gotos = true;

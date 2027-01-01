@@ -1,6 +1,7 @@
 mod action_checks;
 pub(super) use action_checks::ActionCheck;
 mod batch;
+pub(super) mod continuations;
 mod docs;
 mod explain;
 pub(super) use docs::type_name;
@@ -524,6 +525,14 @@ impl Grammar {
         width: usize,
         #[cfg(feature = "verification")] evidence: Option<&mut serde_json::Value>,
     ) -> TokenStream {
+        if let Some(plan) = &self.class_continuations {
+            return plan.emit(
+                self,
+                width,
+                #[cfg(feature = "verification")]
+                evidence,
+            );
+        }
         let wide = (self.optimization == crate::Optimization::Speed
             || self.optimization == crate::Optimization::Balanced)
             && self.states.len() > 256
@@ -540,80 +549,21 @@ impl Grammar {
         {
             return TokenStream::new();
         }
-        let mut columns = vec![Vec::new(); self.nonterminals.len()];
-        for (base, state) in self.states.iter().enumerate() {
-            for &(lhs, target) in &state.shift_goto_map_nonterm {
-                columns[lhs].push((base, target));
-            }
-        }
-        let mut order: Vec<_> = (0..columns.len()).collect();
-        order.sort_by_key(|&i| std::cmp::Reverse(columns[i].len()));
-        let mut offsets = vec![0u16; columns.len()];
-        // Encode the displacement in the ten LHS bits of the batch
-        // action. Leave the ordinary actions intact for EOF and recovery.
-        let mut rows = vec![None; if wide { 1024 } else { (8192 / width).min(1024) }];
-        // Different columns may share a slot only when the destination
-        // and its value liveness agree. XOR keeps every wide slot below
-        // 1024 even for high-numbered predecessor states.
-        let mut targets = vec![None; rows.len()];
-        let row = |offset: usize, base: usize| if wide { offset ^ base } else { offset + base };
-        for lhs in order {
-            let cells = &columns[lhs];
-            if cells.is_empty() {
-                continue;
-            }
-            let Some(offset) = (0..rows.len().min(1024)).find(|&offset| {
-                cells.iter().all(|&(base, target)| {
-                    matches!(rows.get(row(offset, base)), Some(None))
-                        || (wide && targets[row(offset, base)] == Some(target))
-                })
-            }) else {
-                return TokenStream::new();
-            };
-            offsets[lhs] = offset as u16;
-            for &(base, target) in cells {
-                targets[row(offset, base)] = Some(target);
-                rows[row(offset, base)] = Some(base * columns.len() + lhs);
-            }
-        }
-        let Some(last) = rows.iter().rposition(Option::is_some) else {
+        let Some((offsets, sources, count)) =
+            continuations::place_columns(&self.states, self.nonterminals.len(), width, wide)
+        else {
             return TokenStream::new();
         };
-        let count = (last + 1) * width;
-        if count > 131072 {
-            return TokenStream::new();
-        }
         let actions = self.states.len() * width;
-        let sources = rows[..=last].iter().map(|x| x.unwrap_or(0));
         #[cfg(feature = "verification")]
         if let Some(evidence) = evidence {
             *evidence = serde_json::json!({
-                "sources": sources.clone().collect::<Vec<_>>(),
+                "sources": sources,
                 "offsets": offsets, "wide": wide, "count": count,
             });
         }
         let module = &self.module_prefix;
         let indexing = wide.then(|| quote! { const XOR_CONTINUATIONS:bool=true; });
-        // Keep the common reduction loop free of guard checks. A zero
-        // batch cell leaves the current stack materialized for the slow
-        // path. DIRECT still carries every action for the check itself.
-        let guarded = wide && !self.lookahead_guards.is_empty();
-        let mark = guarded.then(|| {
-            let indices = self
-                .lookahead_guards
-                .iter()
-                .map(|&(row, key)| row * width + key);
-            quote! {
-                let guarded = [#(#indices),*];
-                let mut i = 0;
-                while i < guarded.len() {
-                    let at = guarded[i];
-                    assert!(cells[at] >> 31 == 1);
-                    cells[at] = 0;
-                    i+=1;
-                }
-            }
-        });
         quote! {
             #indexing
             const BATCH_ACTIONS:&'static [u32]={
@@ -629,7 +579,6 @@ impl Grammar {
                         }else{raw};
                         i+=1;
                     }
-                    #mark
                     cells
                 };
                 &CELLS
@@ -870,50 +819,6 @@ impl Grammar {
         let num_rules = self.builder.rules.len();
         let num_states = self.states.len();
         let error_used = self.error_used;
-        let plan_reductions = (self.lookahead_savings != 0).then(|| {
-            // Group rows with the same lookahead mask to keep sparse
-            // automata small. The default parser has no extra dispatch.
-            let mut masks = std::collections::BTreeMap::<_, Vec<_>>::new();
-            for &(state, key) in &self.lookahead_guards {
-                masks.entry(state).or_default().push(key);
-            }
-            let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
-            for (i, keys) in masks {
-                groups.entry(keys).or_default().push(i);
-            }
-            let tests = if groups.len() > 1 && groups.len() <= 16 {
-                // Two independent loads avoid a large switch on a hot
-                // predecessor state. Only real classes enter this driver.
-                let mut by_state = vec![0u16; num_states];
-                let mut by_class = vec![0u16; width];
-                for (i, (keys, states)) in groups.into_iter().enumerate() {
-                    for state in states {
-                        by_state[state] = 1 << i;
-                    }
-                    for key in keys {
-                        by_class[key] |= 1 << i;
-                    }
-                }
-                quote! {
-                    const STATES: &[u16] = &[#(#by_state),*];
-                    const CLASSES: &[u16] = &[#(#by_class),*];
-                    STATES[state] & CLASSES[class] != 0
-                }
-            } else {
-                let arms = groups
-                    .into_iter()
-                    .map(|(keys, states)| quote!(#(#states)|* => matches!(class, #(#keys)|*),));
-                quote!(match state { #(#arms)* _=>false })
-            };
-            quote! {
-                const PLAN_REDUCTIONS: bool = true;
-                #[inline(always)]
-                fn plan_reduction(state: usize, class: usize) -> bool {
-                    #tests
-                }
-            }
-        });
-
         #[cfg(feature = "verification")]
         let mut encoding = self.checker.is_some().then(|| {
             use rusty_lr_core::parser::table::BorrowedRows;
@@ -932,14 +837,19 @@ impl Grammar {
                 tables::certificate::direct(&rows, num_states, width, nt_width)
             });
             let packing = packed.certificate_name();
-            serde_json::json!({
+            let mut result = serde_json::json!({
                 "source": self.certificate_table_source(), "packing": packing,
                 "names": rule_names, "lengths": rule_lengths,
                 "chains": chain_state_meta, "steps": chain_steps,
                 "width": width, "ntWidth": nt_width,
                 "direct": direct, "flat": null, "defaults": null,
                 "continuation": null, "hasContinuation": false
-            })
+            });
+            if let Some(block) = self.shift_block {
+                result["hasShiftBlock"] = serde_json::json!(true);
+                result["shiftBlock"] = serde_json::json!([block.first, block.low, block.width]);
+            }
+            result
         });
 
         // to remove suffix from generated data
@@ -1027,7 +937,7 @@ impl Grammar {
             });
         let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
             let actions = num_states * width;
-            let gotos = num_states * nt_width;
+            let gotos = self.class_continuations.as_ref().map_or(num_states, |p| p.goto_rows) * nt_width;
             let continuation = self.emit_continuations(
                 width,
                 #[cfg(feature = "verification")]
@@ -1105,9 +1015,14 @@ impl Grammar {
         // Other parsers already have the full actions and only need the
         // production metadata for reductions.
         let (serialized, rule_data) = if direct.is_some() {
+            let offsets = self
+                .class_continuations
+                .as_ref()
+                .map(|p| p.declare_recipe());
             let serialized = quote! {
                 #[rustfmt::skip]
                 impl #parser_struct_name {
+                    #offsets
                     const __ROWS: #module_prefix::parser::table::SerializedRows =
                         #module_prefix::parser::table::SerializedRows {
                             rule_names: &[#(#rule_names),*],
@@ -1173,7 +1088,6 @@ impl Grammar {
                 const HAS_CONFLICTS:bool = #has_conflicts;
                 const HAS_CHAINS:bool = #has_chains;
                 const HAS_TERMINAL_FOLDS:bool = #has_term_folds;
-                #plan_reductions
 
 
                 #defaults
@@ -1573,7 +1487,6 @@ impl Grammar {
             && self.optimize
             && !self.custom_location
             && !self.error_used
-            && self.lookahead_savings == 0
             && self.merges.is_empty()
             && self.states.len() <= 256
             && self.states.iter().all(|state| {
@@ -3374,6 +3287,9 @@ impl Grammar {
         let byte_runs = self.emit_byte_runs(&run_appends);
         let compiled_batch =
             self.emit_compiled_batch(&direct_appends, &count_appends, !byte_runs.is_empty());
+        // A widened terminal must never reach eager execution. Fail closed
+        // if support for a new compiled driver changes the eligibility rules.
+        assert!(self.lookahead_guards.is_empty() || compiled_batch.is_empty());
         let spare = (!compiled_batch.is_empty()).then(|| {
             quote! {
                 #module_prefix::__rusty_lr_spare_stack!(

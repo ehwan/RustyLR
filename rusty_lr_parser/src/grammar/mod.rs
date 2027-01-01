@@ -205,11 +205,12 @@ pub struct Grammar {
     /// Final states used by the generated parser.
     pub states: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
     // Relative to the ordinary minimized table, after chain compression.
-    // Nonzero means reductions need validation before semantic execution.
     lookahead_savings: usize,
-    // Physical (state, class) cells after chain compression. Error
-    // recovery and EOF already check a whole plan.
+    // Evidence for real tokens already handled by conflict or recovery
+    // planning. No extra dispatch is emitted for these cells.
     lookahead_guards: BTreeSet<(usize, usize)>,
+    class_continuations: Option<emit::continuations::ClassPlan>,
+    shift_block: Option<layout::ShiftBlock>,
     /// Feature unification can compile verification into unrelated generators.
     /// Only the caller building this grammar may request evidence.
     #[cfg(feature = "verification")]
