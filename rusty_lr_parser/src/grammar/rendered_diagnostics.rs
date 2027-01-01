@@ -13,9 +13,6 @@ use crate::parser::location::Location;
 
 use super::{Grammar, TerminalClass};
 
-const LALR_HELP: &str =
-    "Remove `%lalr;` to keep these LR(1) contexts separate in the default table.";
-
 /// Severity of a user-facing diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticLevel {
@@ -49,7 +46,6 @@ impl Info {
             {
                 DiagnosticLevel::Warning
             } else if !coverage.incomplete
-                && !coverage.lalr_merge
                 && !examples.is_empty()
                 && examples.iter().all(|e| {
                     matches!(
@@ -869,6 +865,20 @@ impl Grammar {
                 allow_suggestion,
                 backtrace_notes: Vec::new(),
             },
+            Warning::DeprecatedDirective { location, .. } => RenderedDiagnostic {
+                level: DiagnosticLevel::Warning,
+                code,
+                title: warning.short_message(self),
+                labels: vec![DiagnosticLabel {
+                    location: *location,
+                    is_primary: true,
+                    message: "remove this directive".into(),
+                }],
+                notes: Vec::new(),
+                helps: Vec::new(),
+                allow_suggestion,
+                backtrace_notes: Vec::new(),
+            },
             Warning::ListAllocator { location, .. } => RenderedDiagnostic {
                 level: DiagnosticLevel::Warning,
                 code,
@@ -991,11 +1001,6 @@ impl Grammar {
     }
 
     fn describe_coverage(coverage: ConflictCoverage, notes: &mut Vec<String>) {
-        if coverage.merge_only() {
-            notes.push("LALR state merging introduced this conflict. The original LR(1) states had no competing actions on the reported tokens.".into());
-        } else if coverage.lalr_merge {
-            notes.push("LALR state merging introduced some conflicts in this group. Others were already present in the LR(1) table.".into());
-        }
         if coverage.incomplete {
             notes.push("Some action pairs could not be checked. The examples only cover the reported pairs.".into());
         }
@@ -1105,12 +1110,7 @@ impl Grammar {
         }
         // A group may span several terminals, states or action pairs. Never
         // promote a bound for one example to a bound on the entire group.
-        if coverage.lalr_merge && !coverage.merge_only() {
-            results.push("some conflicts introduced by LALR state merging".into());
-        }
-        let result = if coverage.merge_only() {
-            "introduced by LALR state merging | remove `%lalr;`".into()
-        } else if results.is_empty() {
+        let result = if results.is_empty() {
             "no example found".into()
         } else if grouped || examples.len() > 1 {
             format!("sampled pairs: {}", results.join(", "))
@@ -1630,9 +1630,7 @@ impl Grammar {
                 }
 
                 Self::describe_coverage(*coverage, &mut notes);
-                let helps = if coverage.merge_only() {
-                    vec![LALR_HELP.into()]
-                } else if has_ambiguous {
+                let helps = if has_ambiguous {
                     vec![
                         "Specify precedence or associativity with `%left`, `%right`, `%precedence`, or `%prec`.".into(),
                         "Reject invalid interpretations by returning `Err` from a reduce action.".into(),
@@ -1732,9 +1730,7 @@ impl Grammar {
                 );
 
                 Self::describe_coverage(*coverage, &mut notes);
-                let helps = if coverage.merge_only() {
-                    vec![LALR_HELP.into()]
-                } else if has_ambiguous {
+                let helps = if has_ambiguous {
                     vec![
                         "Assign rule priority with `%dprec` to select a production, or return `Err` from a reduce action to reject an invalid interpretation."
                             .to_string(),

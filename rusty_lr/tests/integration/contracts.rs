@@ -388,7 +388,7 @@ macro_rules! expanded_choice {
 }
 
 expanded_choice!(expanded_greedy, [], [?], false);
-expanded_choice!(expanded_lazy, [%optimize none; %lalr; %left '!';], [??], true);
+expanded_choice!(expanded_lazy, [%optimize none; %left '!';], [??], true);
 
 mod recursive_optional {
     rusty_lr::lr1! {
@@ -570,7 +570,7 @@ macro_rules! precedence_before_expansion {
     };
 }
 precedence_before_expansion!(priorities_lr, [%optimize none;]);
-precedence_before_expansion!(priorities_lalr, [%lalr;]);
+precedence_before_expansion!(priorities_optimized, []);
 
 // The same P? occurs alone and inside each longer prefix. The value of
 // P is dead, so liveness may remove OptionSome before normalization.
@@ -614,7 +614,6 @@ mod nested_optional_multiplicity {
     }
 
     check!(lr,);
-    check!(lalr, %lalr;);
     check!(baseline, %optimize none;);
 }
 

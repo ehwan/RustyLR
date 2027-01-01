@@ -301,7 +301,6 @@ mod recursion_and_cycles {
     use super::*;
 
     lr1! {
-        %lalr;
         %tokentype char;
         %start List;
 
@@ -320,7 +319,6 @@ mod recursion_and_cycles {
         use rusty_lr::lr1;
 
         lr1! {
-            %lalr;
             %tokentype char;
             %start S;
 

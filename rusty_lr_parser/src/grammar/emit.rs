@@ -34,7 +34,7 @@ impl tables::PackedTables {
 #[cfg(feature = "certificate-data")]
 impl Grammar {
     /// The packing strategy selected for the current table, as recorded in
-    /// version 2 certificates. Distinct optimization levels can share a strategy.
+    /// generator certificates. Distinct optimization levels can share a strategy.
     pub fn certificate_packing(&self) -> &'static str {
         self.table_plan().packed.certificate_name()
     }
@@ -594,6 +594,26 @@ impl Grammar {
         }
         let module = &self.module_prefix;
         let indexing = wide.then(|| quote! { const XOR_CONTINUATIONS:bool=true; });
+        // Keep the common reduction loop free of guard checks. A zero
+        // batch cell leaves the current stack materialized for the slow
+        // path. DIRECT still carries every action for the check itself.
+        let guarded = wide && !self.lookahead_guards.is_empty();
+        let mark = guarded.then(|| {
+            let indices = self
+                .lookahead_guards
+                .iter()
+                .map(|&(row, key)| row * width + key);
+            quote! {
+                let guarded = [#(#indices),*];
+                let mut i = 0;
+                while i < guarded.len() {
+                    let at = guarded[i];
+                    assert!(cells[at] >> 31 == 1);
+                    cells[at] = 0;
+                    i+=1;
+                }
+            }
+        });
         quote! {
             #indexing
             const BATCH_ACTIONS:&'static [u32]={
@@ -609,6 +629,7 @@ impl Grammar {
                         }else{raw};
                         i+=1;
                     }
+                    #mark
                     cells
                 };
                 &CELLS
@@ -849,6 +870,49 @@ impl Grammar {
         let num_rules = self.builder.rules.len();
         let num_states = self.states.len();
         let error_used = self.error_used;
+        let plan_reductions = (self.lookahead_savings != 0).then(|| {
+            // Group rows with the same lookahead mask to keep sparse
+            // automata small. The default parser has no extra dispatch.
+            let mut masks = std::collections::BTreeMap::<_, Vec<_>>::new();
+            for &(state, key) in &self.lookahead_guards {
+                masks.entry(state).or_default().push(key);
+            }
+            let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+            for (i, keys) in masks {
+                groups.entry(keys).or_default().push(i);
+            }
+            let tests = if groups.len() > 1 && groups.len() <= 16 {
+                // Two independent loads avoid a large switch on a hot
+                // predecessor state. Only real classes enter this driver.
+                let mut by_state = vec![0u16; num_states];
+                let mut by_class = vec![0u16; width];
+                for (i, (keys, states)) in groups.into_iter().enumerate() {
+                    for state in states {
+                        by_state[state] = 1 << i;
+                    }
+                    for key in keys {
+                        by_class[key] |= 1 << i;
+                    }
+                }
+                quote! {
+                    const STATES: &[u16] = &[#(#by_state),*];
+                    const CLASSES: &[u16] = &[#(#by_class),*];
+                    STATES[state] & CLASSES[class] != 0
+                }
+            } else {
+                let arms = groups
+                    .into_iter()
+                    .map(|(keys, states)| quote!(#(#states)|* => matches!(class, #(#keys)|*),));
+                quote!(match state { #(#arms)* _=>false })
+            };
+            quote! {
+                const PLAN_REDUCTIONS: bool = true;
+                #[inline(always)]
+                fn plan_reduction(state: usize, class: usize) -> bool {
+                    #tests
+                }
+            }
+        });
 
         #[cfg(feature = "verification")]
         let mut encoding = self.checker.is_some().then(|| {
@@ -1109,6 +1173,7 @@ impl Grammar {
                 const HAS_CONFLICTS:bool = #has_conflicts;
                 const HAS_CHAINS:bool = #has_chains;
                 const HAS_TERMINAL_FOLDS:bool = #has_term_folds;
+                #plan_reductions
 
 
                 #defaults
@@ -1508,6 +1573,7 @@ impl Grammar {
             && self.optimize
             && !self.custom_location
             && !self.error_used
+            && self.lookahead_savings == 0
             && self.merges.is_empty()
             && self.states.len() <= 256
             && self.states.iter().all(|state| {

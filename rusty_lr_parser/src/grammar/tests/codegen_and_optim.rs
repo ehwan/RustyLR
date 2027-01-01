@@ -814,15 +814,13 @@ fn per_transition_push_and_noop_reduce_deduplication() {
             .contains("| & __Data :: < __RustyLRAllocator > :: Empty")
     );
 
-    for dir in [quote! { %lalr; }, quote! {}] {
-        let g = build_full(quote! {
-            #dir %tokentype u8; %start Root;
-            Root(usize) : b'v' xs=b'a'+ { xs.len() } | b'o' opt=b'a'? { usize::from(opt.is_some()) }
-                        | b't' pair=(b'a' b'c') { (pair.0 + pair.1) as usize } | b'd' b'a' {{ 0 }};
-        });
-        let p = collect_a_pushes(&g);
-        assert!(p.contains(&true) && p.contains(&false));
-    }
+    let g = build_full(quote! {
+        %tokentype u8; %start Root;
+        Root(usize) : b'v' xs=b'a'+ { xs.len() } | b'o' opt=b'a'? { usize::from(opt.is_some()) }
+                    | b't' pair=(b'a' b'c') { (pair.0 + pair.1) as usize } | b'd' b'a' {{ 0 }};
+    });
+    let p = collect_a_pushes(&g);
+    assert!(p.contains(&true) && p.contains(&false));
 
     // No-op reduce deduplication by RHS length
     let dedup = build_full(quote! {
@@ -1389,249 +1387,241 @@ fn minimization_preserves_action_boundaries_and_unions_diagnostic_items() {
 }
 
 #[test]
-fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
-    for config in [quote! {}, quote! {%lalr;}] {
-        let build = |body: proc_macro2::TokenStream| {
-            build_full(quote! {
-                %tokentype char; %start S; #config #body
-            })
-        };
-        let safe = build(quote! {S: 'a'!+? ';';});
-        assert_eq!(safe.glr_foldable.len(), 1);
-        let folds = collect_folds(&safe);
+fn glr_terminal_repetition_folds_check_conflicts() {
+    let build = |body: proc_macro2::TokenStream| {
+        build_full(quote! {
+            %tokentype char; %start S; #body
+        })
+    };
+    let safe = build(quote! {S: 'a'!+? ';';});
+    assert_eq!(safe.glr_foldable.len(), 1);
+    let folds = collect_folds(&safe);
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::InitEmpty { .. }))
+    );
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. }))
+    );
+    assert!(
+        safe.emit_compiletime()
+            .to_string()
+            .contains("HAS_TERMINAL_FOLDS : bool = true")
+    );
+    let mixed = build(quote! {
+        S: 's' 'a'!+ ';' | 'l' 'b'!+? 'b' | 'g' 'c'!+ 'c'
+         | 'x' 'd'!+ 'e' | 'x' 'd' 'd' 'f';
+    });
+    // 'd' only conflicts after rotation. Restoring it must keep 'a' eligible.
+    assert_eq!(mixed.glr_foldable.len(), 1);
+    assert_eq!(
+        mixed.nonterminals[*mixed.glr_foldable.first().unwrap()].pretty_name,
+        "'a'+"
+    );
+    assert!(
+        collect_folds(&mixed)
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { .. }))
+    );
+    let resolved = build(quote! {
+        %left '+';
+        S: 's' 'a'!+ ';' | Expr;
+        Expr: Expr '+' Expr | 'x';
+    });
+    assert_eq!(resolved.glr_foldable.len(), 1);
+    // A precedence decision removes the shift into this helper from the state.
+    let resolved_entry = build(quote! {
+        %left 'a';
+        S: 'p' 'q' 'a'!+ ';' | Alt 'a' 'x';
+        Alt: 'p' 'q' %prec 'a';
+    });
+    assert!(resolved_entry.glr_foldable.is_empty());
+    assert!(
+        resolved_entry
+            .explain_optimization()
+            .contains("conflict resolved by precedence")
+    );
+    for body in [
+        quote! { %location std::ops::Range<usize>; S:'a'!+ ';' | error ';'; },
+        quote! { %location ::core::ops::Range<u32>; S:'a'!* ';'; },
+        quote! {%location std::ops::Range<MyIndex>; S:'a'!+ ';';},
+        quote! {%location custom::Range<usize>; S:'a'!+ ';';},
+        quote! { S:'a'!+ ';' | 'b' error ';'; },
+    ] {
+        let g = build(body.clone());
         assert!(
-            folds
+            collect_folds(&g)
                 .iter()
-                .any(|f| matches!(f, FoldAction::InitEmpty { .. }))
+                .any(|f| matches!(f, FoldAction::AppendEmptyLoop { .. })),
+            "{body}"
         );
+    }
+    for body in [
+        quote! {%optimize none; S:'a'!+ ';';},
+        quote! {S:'a'!+ ';' | 'a' error ';';},
+        quote! {S:'a'!+ error ';';},
+        quote! {S:'a'!+ 'a';},
+        quote! {S:'a'!+? 'a';},
+        // The original grammar shifts the second 'a' in both alternatives.
+        // Left recursion would require a premature reduction after the first.
+        quote! {S:'a'!+ 'b' | 'a' 'a' 'c';},
+    ] {
+        let g = build(body.clone());
+        assert!(g.glr_foldable.is_empty(), "{body}");
+        assert!(collect_folds(&g).is_empty());
         assert!(
-            folds
+            g.nonterminals
                 .iter()
-                .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. }))
+                .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight)
+                    && nt.rules[0].shift_reduce_order.is_some()),
+            "{body}"
         );
-        assert!(
-            safe.emit_compiletime()
-                .to_string()
-                .contains("HAS_TERMINAL_FOLDS : bool = true")
-        );
-        let mixed = build(quote! {
-            S: 's' 'a'!+ ';' | 'l' 'b'!+? 'b' | 'g' 'c'!+ 'c'
-             | 'x' 'd'!+ 'e' | 'x' 'd' 'd' 'f';
-        });
-        // 'd' only conflicts after rotation. Restoring it must keep 'a' eligible.
-        assert_eq!(mixed.glr_foldable.len(), 1);
-        assert_eq!(
-            mixed.nonterminals[*mixed.glr_foldable.first().unwrap()].pretty_name,
-            "'a'+"
-        );
-        assert!(
-            collect_folds(&mixed)
-                .iter()
-                .any(|f| matches!(f, FoldAction::AppendEmptyLoop { .. }))
-        );
-        let resolved = build(quote! {
-            %left '+';
-            S: 's' 'a'!+ ';' | Expr;
-            Expr: Expr '+' Expr | 'x';
-        });
-        assert_eq!(resolved.glr_foldable.len(), 1);
-        // A precedence decision removes the shift into this helper from the state.
-        let resolved_entry = build(quote! {
-            %left 'a';
-            S: 'p' 'q' 'a'!+ ';' | Alt 'a' 'x';
-            Alt: 'p' 'q' %prec 'a';
-        });
-        assert!(resolved_entry.glr_foldable.is_empty());
-        assert!(
-            resolved_entry
-                .explain_optimization()
-                .contains("conflict resolved by precedence")
-        );
-        for body in [
-            quote! { %location std::ops::Range<usize>; S:'a'!+ ';' | error ';'; },
-            quote! { %location ::core::ops::Range<u32>; S:'a'!* ';'; },
-            quote! {%location std::ops::Range<MyIndex>; S:'a'!+ ';';},
-            quote! {%location custom::Range<usize>; S:'a'!+ ';';},
-            quote! { S:'a'!+ ';' | 'b' error ';'; },
-        ] {
-            let g = build(body.clone());
-            assert!(
-                collect_folds(&g)
-                    .iter()
-                    .any(|f| matches!(f, FoldAction::AppendEmptyLoop { .. })),
-                "{body}"
-            );
-        }
-        for body in [
-            quote! {%optimize none; S:'a'!+ ';';},
-            quote! {S:'a'!+ ';' | 'a' error ';';},
-            quote! {S:'a'!+ error ';';},
-            quote! {S:'a'!+ 'a';},
-            quote! {S:'a'!+? 'a';},
-            // The original grammar shifts the second 'a' in both alternatives.
-            // Left recursion would require a premature reduction after the first.
-            quote! {S:'a'!+ 'b' | 'a' 'a' 'c';},
-        ] {
-            let g = build(body.clone());
-            assert!(g.glr_foldable.is_empty(), "{body}");
-            assert!(collect_folds(&g).is_empty());
-            assert!(
-                g.nonterminals
-                    .iter()
-                    .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight)
-                        && nt.rules[0].shift_reduce_order.is_some()),
-                "{body}"
-            );
-        }
     }
 }
 
 #[test]
 fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
     use NonTerminalType::{PlusLeft, PlusRight};
-    for config in [quote! {}, quote! {%lalr;}] {
-        let build = |body| build_full(quote! {%tokentype char; %start S; #config #body});
-        for body in [
-            quote! {Item: '(' ')'; S: Item+ ';';},
-            quote! {Item: '(' ')'; S: Item*? ';';},
-            quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
-            quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';},
-            quote! {Item: '(' ')' { check()?; }; S: Item+ ';';},
-        ] {
-            let g = build(body.clone());
-            assert!(
-                g.nonterminals
-                    .iter()
-                    .any(|n| n.nonterm_type == Some(PlusLeft)),
-                "{body}"
-            );
-            assert!(g.glr_foldable.is_empty(), "{body}");
-            assert!(collect_folds(&g).is_empty(), "{body}");
-        }
-        for body in [
-            quote! {%optimize none; Item: '(' ')'; S: Item+ ';';},
-            quote! {Item: '(' ')'; S: Item+ Item+ ';';},
-            quote! {Item: '(' ')'; S: Item+ ';' | Item error ';';},
-            // Only the trial table would have a conflict on '('.
-            quote! {%deny conflicts; Item: '(' ')'; S: Item+ 'x' | Item '(' 'y';},
-            // The separator guarantees progress but Item can still be empty.
-            quote! {Item: | '(' ')'; S: $sep(Item, ',', +) ';';},
-            quote! {Item(usize): '(' ')' {{ 1 }}; S(usize): Item!+ ';' {{ 0 }} | 'x' v=Item { v };},
-        ] {
-            let g = build(body.clone());
-            assert!(
-                g.nonterminals
-                    .iter()
-                    .any(|n| n.nonterm_type == Some(PlusRight)
-                        && n.rules[0].shift_reduce_order.is_some()),
-                "{body}"
-            );
-        }
+    let build = |body| build_full(quote! {%tokentype char; %start S; #body});
+    for body in [
+        quote! {Item: '(' ')'; S: Item+ ';';},
+        quote! {Item: '(' ')'; S: Item*? ';';},
+        quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
+        quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';},
+        quote! {Item: '(' ')' { check()?; }; S: Item+ ';';},
+    ] {
+        let g = build(body.clone());
+        assert!(
+            g.nonterminals
+                .iter()
+                .any(|n| n.nonterm_type == Some(PlusLeft)),
+            "{body}"
+        );
+        assert!(g.glr_foldable.is_empty(), "{body}");
+        assert!(collect_folds(&g).is_empty(), "{body}");
+    }
+    for body in [
+        quote! {%optimize none; Item: '(' ')'; S: Item+ ';';},
+        quote! {Item: '(' ')'; S: Item+ Item+ ';';},
+        quote! {Item: '(' ')'; S: Item+ ';' | Item error ';';},
+        // Only the trial table would have a conflict on '('.
+        quote! {%deny conflicts; Item: '(' ')'; S: Item+ 'x' | Item '(' 'y';},
+        // The separator guarantees progress but Item can still be empty.
+        quote! {Item: | '(' ')'; S: $sep(Item, ',', +) ';';},
+        quote! {Item(usize): '(' ')' {{ 1 }}; S(usize): Item!+ ';' {{ 0 }} | 'x' v=Item { v };},
+    ] {
+        let g = build(body.clone());
+        assert!(
+            g.nonterminals
+                .iter()
+                .any(|n| n.nonterm_type == Some(PlusRight)
+                    && n.rules[0].shift_reduce_order.is_some()),
+            "{body}"
+        );
     }
 }
 
 #[test]
 fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
-    for config in [quote! {}, quote! {%lalr;}] {
-        let build = |body| build_full(quote! {%tokentype char; %start S; #config #body});
-        for (body, valued, extra) in [
-            (
-                quote! { %location custom::Span; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
-                true,
-                0,
-            ),
-            (quote! {Item: '(' ')'; S: Item+ ';';}, false, 0),
-            (quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';}, false, 1),
-            (
-                quote! {Item: '(' ')'; S: $sep(Item, ',', *, trailing) ';';},
-                false,
-                1,
-            ),
-            (
-                quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +, trailing) ';' {xs};},
-                true,
-                1,
-            ),
-            (
-                quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs};},
-                true,
-                0,
-            ),
-            (
-                quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs};},
-                true,
-                1,
-            ),
-        ] {
-            let g = build(body);
-            let folds: Vec<_> = (0..g.builder.rules.len())
-                .filter_map(|id| {
-                    let (nt, local) = g.rule_id_to_indices(id).unwrap();
-                    g.planned_list_fold(nt, &g.nonterminals[nt].rules[local], id)
-                })
-                .collect();
-            let plan = g.list_fold_plan();
-            assert_eq!(plan.rules.len(), g.builder.rules.len());
-            assert_eq!(
-                plan.rules
-                    .iter()
-                    .copied()
-                    .filter(|f| f.rule().is_some())
-                    .collect::<Vec<_>>(),
-                folds
-            );
-            assert_eq!(folds.len(), 2);
-            assert!(folds.iter().any(|f| match f {
-                FoldAction::Init { .. } => valued,
-                FoldAction::InitEmpty { .. } => !valued,
-                _ => false,
-            }));
-            assert!(folds.iter().any(|f| match f {
-                FoldAction::AppendLoop { pop_extra, .. } => valued && *pop_extra == extra,
-                FoldAction::AppendEmptyLoop { pop_extra, .. } => !valued && *pop_extra == extra,
-                _ => false,
-            }));
-            let code = g.emit_compiletime().to_string();
-            assert!(code.contains("fn planned_list_fold"));
-            assert!(code.contains("const HAS_LIST_FOLDS"));
-            assert_eq!(code.contains("fn fold_append"), valued);
-            assert!(collect_folds(&g).is_empty());
-        }
-        for body in [
-            quote! { S: 'a'!+ ';'; },
-            quote! { S: Item ';'; Item: '(' ')'; },
-            quote! { %optimize none; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
-            quote! { Item(usize): {0} | '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
-            // Unit elimination transfers the custom action to the list rule.
-            quote! { Item(usize): Inner { validate()? }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
-        ] {
-            let g = build(body.clone());
-            let code = g.emit_compiletime().to_string();
-            assert!(
-                g.list_fold_plan()
-                    .rules
-                    .iter()
-                    .all(|f| *f == FoldAction::None)
-            );
-            assert!(!code.contains("fn planned_list_fold"), "{body}");
-            assert!(!code.contains("const HAS_LIST_FOLDS"), "{body}");
-        }
+    let build = |body| build_full(quote! {%tokentype char; %start S; #body});
+    for (body, valued, extra) in [
+        (
+            quote! { %location custom::Span; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            true,
+            0,
+        ),
+        (quote! {Item: '(' ')'; S: Item+ ';';}, false, 0),
+        (quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';}, false, 1),
+        (
+            quote! {Item: '(' ')'; S: $sep(Item, ',', *, trailing) ';';},
+            false,
+            1,
+        ),
+        (
+            quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +, trailing) ';' {xs};},
+            true,
+            1,
+        ),
+        (
+            quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs};},
+            true,
+            0,
+        ),
+        (
+            quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs};},
+            true,
+            1,
+        ),
+    ] {
+        let g = build(body);
+        let folds: Vec<_> = (0..g.builder.rules.len())
+            .filter_map(|id| {
+                let (nt, local) = g.rule_id_to_indices(id).unwrap();
+                g.planned_list_fold(nt, &g.nonterminals[nt].rules[local], id)
+            })
+            .collect();
+        let plan = g.list_fold_plan();
+        assert_eq!(plan.rules.len(), g.builder.rules.len());
+        assert_eq!(
+            plan.rules
+                .iter()
+                .copied()
+                .filter(|f| f.rule().is_some())
+                .collect::<Vec<_>>(),
+            folds
+        );
+        assert_eq!(folds.len(), 2);
+        assert!(folds.iter().any(|f| match f {
+            FoldAction::Init { .. } => valued,
+            FoldAction::InitEmpty { .. } => !valued,
+            _ => false,
+        }));
+        assert!(folds.iter().any(|f| match f {
+            FoldAction::AppendLoop { pop_extra, .. } => valued && *pop_extra == extra,
+            FoldAction::AppendEmptyLoop { pop_extra, .. } => !valued && *pop_extra == extra,
+            _ => false,
+        }));
+        let code = g.emit_compiletime().to_string();
+        assert!(code.contains("fn planned_list_fold"));
+        assert!(code.contains("const HAS_LIST_FOLDS"));
+        assert_eq!(code.contains("fn fold_append"), valued);
+        assert!(collect_folds(&g).is_empty());
+    }
+    for body in [
+        quote! { S: 'a'!+ ';'; },
+        quote! { S: Item ';'; Item: '(' ')'; },
+        quote! { %optimize none; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+        quote! { Item(usize): {0} | '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
+        // Unit elimination transfers the custom action to the list rule.
+        quote! { Item(usize): Inner { validate()? }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
+    ] {
+        let g = build(body.clone());
+        let code = g.emit_compiletime().to_string();
+        assert!(
+            g.list_fold_plan()
+                .rules
+                .iter()
+                .all(|f| *f == FoldAction::None)
+        );
+        assert!(!code.contains("fn planned_list_fold"), "{body}");
+        assert!(!code.contains("const HAS_LIST_FOLDS"), "{body}");
     }
 }
 
 #[test]
 fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
-    for flags in [quote! {}, quote! {%lalr;}] {
-        for (mode, expected) in [(quote! {}, true), (quote! {%optimize none;}, false)] {
-            let grammar = build_full(quote! {
-                #flags #mode %tokentype char; %start S;
-                S(Vec<String>): items=$sep(Item, ',', +) { items };
-                Item(String): '(' c=['a'-'z'] ')' { c.to_string() };
-            });
-            let code = grammar.emit_compiletime();
-            assert_eq!(code.to_string().contains("__rustylr_items"), expected);
-            syn::parse2::<syn::File>(code).unwrap();
-        }
+    for (mode, expected) in [(quote! {}, true), (quote! {%optimize none;}, false)] {
+        let grammar = build_full(quote! {
+            #mode %tokentype char; %start S;
+            S(Vec<String>): items=$sep(Item, ',', +) { items };
+            Item(String): '(' c=['a'-'z'] ')' { c.to_string() };
+        });
+        let code = grammar.emit_compiletime();
+        assert_eq!(code.to_string().contains("__rustylr_items"), expected);
+        syn::parse2::<syn::File>(code).unwrap();
     }
 }
 
@@ -1658,37 +1648,35 @@ fn unproductive_starts_are_invalid_before_optimization() {
 
 #[test]
 fn reduction_cycles_require_a_common_lookahead_and_surviving_actions() {
-    for layout in [quote! {}, quote! {%lalr;}] {
-        for opt in [quote! {}, quote! {%optimize none;}] {
-            let build = |body: proc_macro2::TokenStream| {
-                let mut g = build_grammar_only(quote! {
-                    %tokentype char; %start S; #layout #opt #body
-                });
-                g.optimize(25);
-                g.create_builder().map(|_| ())
-            };
-            for body in [
-                quote! {S:A; A:A | 'x';},
-                quote! {A:A | 'x'; S:A;},
-                quote! {S:A; A:A B | 'x'; B: ;},
-                quote! {S:X; X:A Y 'x' | 'p'; Y:B X 'y' | 'q'; A: ; B: ;},
-                quote! {S:A; A:B C | 'x'; B:A; C: ;},
-                quote! {S:A %dprec 1; A:A %dprec 2 | 'x';},
-                quote! {S:A 'y'; A:B | 'x'; B:A;},
-            ] {
-                assert!(
-                    matches!(build(body.clone()), Err(ParseError::ReductionCycle { .. })),
-                    "{body}"
-                );
-            }
-            build(quote! {S:A %dprec 2; A:A %dprec 1 | 'x';}).unwrap();
-            build(quote! {S:A; A:A 'x' | ;}).unwrap();
-            build(quote! {S:A; A:'x' A | ;}).unwrap();
-            build(quote! {S:A | B; A:'x'; B:'x';}).unwrap();
-            build(quote! {S:A | 'x'; A:A;}).unwrap();
-            let err = build(quote! {S:A; A:B | 'x'; B:A;}).unwrap_err();
-            assert!(err.short_message().contains("B -> A"));
+    for opt in [quote! {}, quote! {%optimize none;}] {
+        let build = |body: proc_macro2::TokenStream| {
+            let mut g = build_grammar_only(quote! {
+                %tokentype char; %start S; #opt #body
+            });
+            g.optimize(25);
+            g.create_builder().map(|_| ())
+        };
+        for body in [
+            quote! {S:A; A:A | 'x';},
+            quote! {A:A | 'x'; S:A;},
+            quote! {S:A; A:A B | 'x'; B: ;},
+            quote! {S:X; X:A Y 'x' | 'p'; Y:B X 'y' | 'q'; A: ; B: ;},
+            quote! {S:A; A:B C | 'x'; B:A; C: ;},
+            quote! {S:A %dprec 1; A:A %dprec 2 | 'x';},
+            quote! {S:A 'y'; A:B | 'x'; B:A;},
+        ] {
+            assert!(
+                matches!(build(body.clone()), Err(ParseError::ReductionCycle { .. })),
+                "{body}"
+            );
         }
+        build(quote! {S:A %dprec 2; A:A %dprec 1 | 'x';}).unwrap();
+        build(quote! {S:A; A:A 'x' | ;}).unwrap();
+        build(quote! {S:A; A:'x' A | ;}).unwrap();
+        build(quote! {S:A | B; A:'x'; B:'x';}).unwrap();
+        build(quote! {S:A | 'x'; A:A;}).unwrap();
+        let err = build(quote! {S:A; A:B | 'x'; B:A;}).unwrap_err();
+        assert!(err.short_message().contains("B -> A"));
     }
 }
 

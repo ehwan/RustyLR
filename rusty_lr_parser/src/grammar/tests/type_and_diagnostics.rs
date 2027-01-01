@@ -306,10 +306,6 @@ fn build_summaries_keep_source_labels_and_local_results() {
             &[("ambiguous", "`C`: `C('p')")],
         ),
         (
-            include_str!("../../../../example/diagnostics/lalr.rustylr"),
-            &[("introduced by LALR state merging", "Remove `%lalr;`")],
-        ),
-        (
             include_str!("../../../../example/diagnostics/pruned.rustylr"),
             &[("k <= 3", "expects 'z'")],
         ),
@@ -486,7 +482,7 @@ fn build_summary_recounts_after_partial_suppression() {
 
 #[test]
 fn recursive_merge_requires_a_surviving_self_conflict() {
-    for extra in [quote! {}, quote! { %optimize none; }, quote! { %lalr; }] {
+    for extra in [quote! {}, quote! { %optimize none; }] {
         let g = build_full(quote! {
             %tokentype char; %start E; %merge E; #extra
             %allow shift_reduce_conflict; %deny conflicts; %deny ambiguity;
@@ -618,29 +614,26 @@ fn merge_only_value_in_optional_repetition_survives_normalization() {
 
 #[test]
 fn trailing_separator_conflicts_only_when_the_boundary_overlaps() {
-    for flags in [quote! {}, quote! {%lalr;}] {
-        let build = |suffix| {
-            build_full(quote! {
-                %tokentype char; %start S; %deny conflicts; #flags
-                S: '(' $sep('a', ',', *, trailing) #suffix ')';
-            })
-        };
-        assert!(build(quote! {}).render_conflict_errors().is_empty());
-        for (suffix, terminal) in [(quote! { ','? }, "','"), (quote! { 'a'? }, "'a'")] {
-            let g = build(suffix);
-            let reports = g.render_conflict_errors();
-            assert!(
-                reports
-                    .iter()
-                    .any(|r| r.format_build_conflict(" ").contains(terminal))
-            );
-            assert!(
-                g.infos
-                    .iter()
-                    .any(|i| i.is_glr_conflict()
-                        && i.suggestion(&g).contains("shift_reduce_conflict"))
-            );
-        }
+    let build = |suffix| {
+        build_full(quote! {
+            %tokentype char; %start S; %deny conflicts;
+            S: '(' $sep('a', ',', *, trailing) #suffix ')';
+        })
+    };
+    assert!(build(quote! {}).render_conflict_errors().is_empty());
+    for (suffix, terminal) in [(quote! { ','? }, "','"), (quote! { 'a'? }, "'a'")] {
+        let g = build(suffix);
+        let reports = g.render_conflict_errors();
+        assert!(
+            reports
+                .iter()
+                .any(|r| r.format_build_conflict(" ").contains(terminal))
+        );
+        assert!(
+            g.infos
+                .iter()
+                .any(|i| i.is_glr_conflict() && i.suggestion(&g).contains("shift_reduce_conflict"))
+        );
     }
 }
 
@@ -934,4 +927,43 @@ fn inference_reports_the_remaining_dependency_after_partial_substitution() {
     assert!(report.title.contains("B(_)"));
     assert!(report.title.contains("Rust expression"));
     assert_eq!(report.labels[1].message, "`S` needs the result type of `B`");
+}
+
+#[test]
+fn retired_directive_is_only_a_warning_at_every_optimization_level() {
+    for mode in [
+        quote! {},
+        quote! {%optimize none;},
+        quote! {%optimize size;},
+        quote! {%optimize speed;},
+    ] {
+        let source = quote! {
+            #mode %tokentype char; %start S; %deny conflicts;
+            S : 'a' A 'd' | 'b' A 'e' | 'a' B 'e' | 'b' B 'd';
+            A: 'c' %dprec 2;
+            B: 'c' %dprec 1;
+        };
+        let plain = build_full(source.clone());
+        let legacy = build_full(quote! {%lalr; #source});
+        assert_eq!(
+            plain.emit_compiletime().to_string(),
+            legacy.emit_compiletime().to_string()
+        );
+        assert_eq!(plain.optimization, legacy.optimization);
+        let warnings: Vec<_> = legacy
+            .warnings
+            .iter()
+            .filter(|w| w.name() == "deprecated_directive")
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].short_message(&legacy).contains("ignored"));
+        assert!(
+            !plain
+                .warnings
+                .iter()
+                .any(|w| w.name() == "deprecated_directive")
+        );
+        let muted = build_full(quote! {%allow deprecated_directive; %lalr; #source});
+        assert!(muted.is_warning_allowed(warnings[0]));
+    }
 }

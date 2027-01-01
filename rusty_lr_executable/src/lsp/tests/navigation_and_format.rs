@@ -582,45 +582,35 @@ fn unexamined_pairs_are_not_classified_as_bounded() {
 }
 
 #[test]
-fn lalr_merge_is_distinct_from_a_grammar_conflict() {
-    let source = include_str!("../../../../example/diagnostics/lalr.rustylr");
-    for policy in ["%deny conflicts;", ""] {
-        let src = source.replace("%%", &format!("%% {policy}"));
-        let d = compile_and_get_diagnostics(&src);
-        let severity = if policy.is_empty() {
-            DiagnosticSeverity::INFORMATION
-        } else {
-            DiagnosticSeverity::ERROR
-        };
-        assert_eq!(d.len(), 1);
-        for diagnostic in d {
-            assert_eq!(diagnostic.severity, Some(severity));
-            assert!(diagnostic.message.contains("LALR state merging"));
-            assert!(diagnostic.message.contains("Remove `%lalr;`"));
-            assert!(!diagnostic.message.contains("k <="));
-        }
-        assert!(compile_and_get_diagnostics(&src.replace("%lalr;", "")).is_empty());
-    }
-}
-
-#[test]
-fn lalr_keeps_native_and_mixed_conflicts_visible() {
-    let src = include_str!("../../../../example/diagnostics/lalr.rustylr");
-    let mixed = src.replace("'b' B 'd';", "'b' B 'd' | 'a' A 'f' | 'a' B 'f';");
-    let d = compile_and_get_diagnostics(&mixed);
-    assert_eq!(d.len(), 1);
-    assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
+fn retired_directive_warns_at_its_name_and_is_not_suggested() {
+    use super::super::completion::{DIRECTIVES, keyword_documentation};
+    let grammar = include_str!("../../../../example/diagnostics/context-priority.rustylr");
+    let source = grammar.replace("%%", "%%\n%lalr;");
+    let diagnostics = compile_and_get_diagnostics(&source);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics[0];
+    assert_eq!(diagnostic.severity, Some(DiagnosticSeverity::WARNING));
+    assert!(diagnostic.message.contains("no longer supported"));
     assert!(
-        d[0].message.contains("LALR state merging"),
-        "{}",
-        d[0].message
+        diagnostic
+            .message
+            .contains("automatically applies verified state merges")
     );
-    assert!(d[0].message.contains("already present"));
-    assert!(!d[0].message.contains("Remove `%lalr;`"));
-    let native = compile_and_get_diagnostics(&mixed.replace("%lalr;", ""));
-    assert_eq!(native.len(), 1);
-    assert!(native[0].message.contains("ambiguous"));
-    assert!(!native[0].message.contains("LALR state merging"));
+    assert_eq!(diagnostic.range.start, lsp_types::Position::new(1, 1));
+    assert_eq!(diagnostic.range.end, lsp_types::Position::new(1, 5));
+    assert!(!DIRECTIVES.contains(&"%lalr"));
+    assert!(keyword_documentation("%lalr").is_none());
+    assert!(compile_and_get_diagnostics(grammar).is_empty());
+    let muted = source.replace("%%", "%%\n%allow deprecated_directive;");
+    assert!(compile_and_get_diagnostics(&muted).is_empty());
+    let repeated = source.replace("%%", "%%\n%lalr;");
+    let warnings = compile_and_get_diagnostics(&repeated);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    for (line, warning) in [1, 2].into_iter().zip(warnings) {
+        assert_eq!(warning.severity, Some(DiagnosticSeverity::WARNING));
+        assert_eq!(warning.range.start, lsp_types::Position::new(line, 1));
+        assert_eq!(warning.range.end, lsp_types::Position::new(line, 5));
+    }
 }
 
 #[test]

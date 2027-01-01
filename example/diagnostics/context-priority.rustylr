@@ -1,0 +1,9 @@
+%%
+%deny conflicts;
+%tokentype char;
+%start S;
+
+// The same suffix can require a different reduction for each prefix.
+S: 'a' A 'd' | 'b' A 'e' | 'a' B 'e' | 'b' B 'd';
+A: 'c' %dprec 2;
+B: 'c' %dprec 1;

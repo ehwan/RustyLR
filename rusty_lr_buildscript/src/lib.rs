@@ -1190,7 +1190,8 @@ impl Builder {
             if !self.is_executable
                 && matches!(
                     warning,
-                    rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
+                    rusty_lr_parser::error::Warning::DeprecatedDirective { .. }
+                        | rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
                         | rusty_lr_parser::error::Warning::ListAllocator { .. }
                         | rusty_lr_parser::error::Warning::BindingShadow { .. }
                 )

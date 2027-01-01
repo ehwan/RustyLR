@@ -554,9 +554,19 @@ test("grammar analysis exposes state numbers and precedence decisions before par
   assert((await RustyLR.state(examples[0].grammar, report.states - 1)).startsWith("State "));
   await assert.rejects(RustyLR.state(examples[0].grammar, report.states));
   const calculator = await RustyLR.analyze(fixture("example/calculator/src/parser.rustylr"));
-  assert.equal(calculator.algorithm, "LALR(1)");
+  assert.equal(calculator.algorithm, "LR(1)");
   assert(calculator.diagnostics.some(d => d.message.includes("resolved")));
   await assert.rejects(RustyLR.analyze("%start S; S: Missing;"));
+});
+
+test("a retired directive warns without changing the table", async () => {
+  const grammar = fixture("example/diagnostics/context-priority.rustylr");
+  const plain = await RustyLR.analyze(grammar);
+  const legacy = await RustyLR.analyze(grammar.replace("%%", "%%\n%lalr;"));
+  assert.equal(legacy.algorithm, plain.algorithm);
+  assert.equal(legacy.states, plain.states);
+  assert.equal(legacy.diagnostics.filter(d => d.level === "warning" && d.message.includes("%lalr")).length, 1);
+  assert.equal(plain.diagnostics.filter(d => d.level === "warning").length, 0);
 });
 
 test("state views preserve LR item positions, transitions and the exact generator listing", async () => {

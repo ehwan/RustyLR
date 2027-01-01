@@ -21,6 +21,12 @@ the direct interpreter reads a goto required by a reduction and decodes zero as
 state zero without a push. When the interpreter shares storage with DFS, zero
 must mean a miss, so the checker rejects a non-pushing goto to state zero.
 
+Wide batch dispatch can mask a [guarded reduction](README.md#lookahead-merging)
+with zero. The direct table retains the original word. On a miss the driver
+checks the continuation and commits the forced reductions up to the shift. The checker
+verifies the guard coordinates and column offsets. The masking and resumption
+code runs outside Lean and has [generated parser tests](../benchmark/tests/lookahead_guards.rs).
+
 Lean proves the field extraction identities for targets, shifts, reductions and
 folds under their width bounds. It also proves that two logical conflicts
 accepted for one DFS cell agree on shift preference. The remaining checks run

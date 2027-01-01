@@ -116,27 +116,25 @@ fn ambiguities_beyond_the_display_limit_are_attributed_to_their_lookahead() {
         S: A 'a' | B 'a' | A 'b' | B 'b' | A 'c' | B 'c' | A 'd' | B 'd'
           | C 'd' 'x' | D 'd' 'y';
         A: 'p'; B: 'p'; C: 'q'; D: 'q';";
-    for mode in ["", "%lalr;"] {
-        let d = analyze(&text.replace("%%", &format!("%% {mode}")));
-        let group = d
-            .iter()
-            .find(|d| d.severity == Some(DiagnosticSeverity::ERROR))
-            .unwrap();
-        assert!(!group.message.contains("case 4"));
-        assert!(
-            group
-                .message
-                .contains("other lookaheads remain, including confirmed ambiguity")
-        );
-        let hint = d
-            .iter()
-            .find(|d| d.severity == Some(DiagnosticSeverity::HINT))
-            .unwrap();
-        assert_eq!(
-            preview(hint),
-            "1 conflict group and part of 1 more, including confirmed ambiguity in 1 (exception to %deny ambiguity)"
-        );
-    }
+    let d = analyze(text);
+    let group = d
+        .iter()
+        .find(|d| d.severity == Some(DiagnosticSeverity::ERROR))
+        .unwrap();
+    assert!(!group.message.contains("case 4"));
+    assert!(
+        group
+            .message
+            .contains("other lookaheads remain, including confirmed ambiguity")
+    );
+    let hint = d
+        .iter()
+        .find(|d| d.severity == Some(DiagnosticSeverity::HINT))
+        .unwrap();
+    assert_eq!(
+        preview(hint),
+        "1 conflict group and part of 1 more, including confirmed ambiguity in 1 (exception to %deny ambiguity)"
+    );
 }
 
 #[test]
@@ -208,20 +206,10 @@ fn merged_class_names_can_also_match_a_user_token() {
 }
 
 #[test]
-fn recovery_and_lalr_merge_do_not_imply_ambiguity() {
-    for (text, expected) in [
-        (
-            include_str!("../../../../example/diagnostics/recovery.rustylr"),
-            "1 conflict group",
-        ),
-        (
-            include_str!("../../../../example/diagnostics/lalr.rustylr"),
-            "part of 1 conflict group",
-        ),
-    ] {
-        let d = analyze(&text.replace("%%", "%% %deny ambiguity;"));
-        assert_eq!(preview(&d[0]), expected);
-    }
+fn recovery_does_not_imply_ambiguity() {
+    let text = include_str!("../../../../example/diagnostics/recovery.rustylr");
+    let d = analyze(&text.replace("%%", "%% %deny ambiguity;"));
+    assert_eq!(preview(&d[0]), "1 conflict group");
 }
 
 #[test]

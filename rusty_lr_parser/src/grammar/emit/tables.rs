@@ -10,7 +10,7 @@ use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
 
-use crate::grammar::{Grammar, ResolvedTableLayout};
+use crate::grammar::{Grammar, ResolvedTableLayout, StateRow};
 use crate::parser::args::TableLayout;
 
 enum Cell<'a> {
@@ -171,6 +171,25 @@ impl Grammar {
     // Decide before serialization so --analyze can explain the exact same
     // tables without constructing a token stream.
     pub(super) fn table_plan(&self) -> TablePlan {
+        self.plan_for(&self.states, self.resolved_layout)
+    }
+
+    pub(in crate::grammar) fn packed_lookup_bytes(
+        &self,
+        states: &[StateRow],
+        layout: ResolvedTableLayout,
+        flat: usize,
+    ) -> usize {
+        let plan = self.plan_for(states, layout);
+        let packed = states.len() * (4 * plan.width + 2 * plan.nt_width);
+        match plan.packed {
+            PackedTables::Shared => packed,
+            PackedTables::Separate(_) => packed + flat,
+            PackedTables::Disabled(_) => flat,
+        }
+    }
+
+    fn plan_for(&self, states: &[StateRow], layout: ResolvedTableLayout) -> TablePlan {
         let mut max_reduce_rules = 1;
         let mut has_conflicts = false;
         let mut lossless_gotos = true;
@@ -178,7 +197,7 @@ impl Grammar {
         let mut term_shifts = 0;
         let mut nonterm_shifts = 0;
         let mut reduction_words = 0;
-        for state in &self.states {
+        for state in states {
             term_shifts += state.shift_goto_map_term.len();
             nonterm_shifts += state.shift_goto_map_nonterm.len();
             // Each folded shift stores its offset and its packed fold.
@@ -209,7 +228,7 @@ impl Grammar {
         // Limit both static storage and const evaluation work. A shift uses
         // 15 bits for its state and 15 for the fold tag. A reduction uses
         // 9 for length, 10 for LHS and 12 for its production index.
-        let num_states = self.states.len();
+        let num_states = states.len();
         let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
         let nt_width = self.nonterminals.len();
         use PackedTables::{Disabled, Separate, Shared};
@@ -250,9 +269,7 @@ impl Grammar {
             Separate("error recovery")
         } else if !lossless_gotos {
             Separate("goto zero would be lost")
-        } else if self.layout != TableLayout::Auto
-            && self.resolved_layout != ResolvedTableLayout::DirectDense
-        {
+        } else if self.layout != TableLayout::Auto && layout != ResolvedTableLayout::DirectDense {
             Separate("explicit layout")
         } else {
             Shared

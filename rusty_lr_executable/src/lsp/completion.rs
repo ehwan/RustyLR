@@ -22,7 +22,6 @@ pub(crate) const DIRECTIVES: &[&str] = &[
     "%left",
     "%right",
     "%precedence",
-    "%lalr",
     "%optimize",
     "%allow",
     "%deny",
@@ -462,6 +461,7 @@ fn add_allow_target_items(
 
 #[derive(Clone, Copy)]
 enum AllowTargetKind {
+    Global,
     NonTerminal,
     Terminal,
     Symbol,
@@ -487,6 +487,7 @@ impl AllowTargetKind {
 
 fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
     match diagnostic {
+        "deprecated_directive" => AllowTargetKind::Global,
         "nonterm_unreachable"
         | "nonterm_unproductive"
         | "ambiguous_repetition"
@@ -1217,11 +1218,8 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         "%dprec" => format!(
             "Assigns a production priority. When reductions compete, only those with the highest priority remain.\n\nExample:\n\n```rustylr\nExpr : Expr star Expr %dprec 2 {{ ... }};\n```\n\n[Rule priority]({SYNTAX_URL}#rule-priority)"
         ),
-        "%lalr" => format!(
-            "Generates LALR(1) parsing tables instead of the default LR construction.\n\nExample:\n\n```rustylr\n%lalr;\n```\n\n[LALR parser generation]({SYNTAX_URL}#lalr-parser-generation)"
-        ),
         "%optimize" | "none" | "balanced" | "size" | "speed" => format!(
-            "Selects none, balanced (default), speed or size.\n\nExample:\n\n```rustylr\n%optimize none;\n```\n\n[Optimization levels]({SYNTAX_URL}#optimization-levels)"
+            "Selects none, balanced (default), speed or size. All optimized modes can share compatible states after conflict resolution.\n\nExample:\n\n```rustylr\n%optimize none;\n```\n\n[Optimization levels]({SYNTAX_URL}#optimization-levels)"
         ),
         "%deny" | "conflicts" | "ambiguity" => format!(
             "Use `%deny conflicts;` to reject unresolved conflicts or `%deny ambiguity;` to reject only confirmed ambiguity. Apply `%allow` to exempt specific conflicts.\n\n[Conflict diagnostics]({SYNTAX_URL}#diagnostic-suppression)"
@@ -1275,6 +1273,11 @@ pub(crate) fn location_documentation(label: &str) -> Option<String> {
 }
 
 pub(crate) fn allow_diagnostic_documentation(name: &str) -> Option<String> {
+    if name == "deprecated_directive" {
+        return Some(format!(
+            "Suppress warnings for obsolete directives with `%allow deprecated_directive;`.\n\n[Diagnostic names]({SYNTAX_URL}#valid-diagnostic-names)"
+        ));
+    }
     if name == "binding_shadow" {
         return Some(format!(
             "Warn when an alternative binds the same name explicitly more than once. Use distinct names or suppress the warning for a nonterminal with `%allow binding_shadow(Pair);`.\n\n[Named variables]({SYNTAX_URL}#named-variables)"

@@ -10,6 +10,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
 | [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
+| [Merging resolved LR states](#merging-resolved-lr-states) | Checked partial merging kept the priority split and reduced 334 states to 94. An unchecked union revived a discarded path. |
 | [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
 | [Navigating large Playground trees](#navigating-large-playground-trees) | Center the current root. Compare branch choices on their shared path, since the last restore can belong to a later split. |
 | [Editing large Playground grammars](#editing-large-playground-grammars) | Render visible lines and handle a single very long line separately. A keyboard jump must consume Enter before focusing the source. |
@@ -65,6 +66,14 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 **2026-12-30.** Following transitive callers marked every conflict as potentially affected in 77–97% of the cases studied. Following only direct references missed a newly ambiguous input. In the [`pqbx` example](../rusty_lr_executable/README.md#track-newly-confirmed-ambiguities), editing the caller changes which inputs both branches accept while the conflicting reductions stay the same.
 
 **Revisit when** a more selective analysis catches changes in the continuation. Compare its predictions with full before-and-after reports. Keep the distinction between a newly confirmed ambiguity and one the bounded search has yet to find.
+
+## Merging resolved LR states
+
+**2027-01-01 · automatic merging.** [Generated parsers](../rusty_lr/tests/lookahead_merge.rs) now check the continuation before a widened reduction can run its action. With [16 recursive callers and the priority split](../rusty_lr_parser/src/grammar/verification/tests.rs), balanced, speed and size kept 94 states and agreed with the 334-state control on all 1,034 inputs, including failure indices and expected tokens. An unchecked core union used 93 states and lost `ace` and `bcd`. The JSON example went from 98 states to 80. Results, recovery spans and live expected symbols agreed on 2,149 inputs.
+
+Looking farther ahead cannot recover the caller when two prefixes have the same remaining input. The [stack check](../verification/README.md#lookahead-merging) keeps the current token fixed. A witness for an expected nonterminal cannot restart at an intermediate goto. Checking every reduction in the driver slowed whitespace-heavy JSON considerably. Testing the exposed caller before collapsing the ignored suffix restored the fast path. Measure guard costs separately from state counts. Semantic merges, arbitrary action effects on impossible paths and globally minimal partitions remain outside the guarantee.
+
+With the same checkout and only adoption of this pass toggled, [four release layouts](../benchmark/README.md#reading-a-layout-comparison) gave 0.993× across 84 cases and 0.981× across the 24 cases whose tables shrank. JSON went from 120 states to 102 at 1.046×. The large DSL went from 838 to 592 at 0.930× and the calculator with locations went from 30 to 26 at 0.884×. The latter two slowed down at every offset. A trial using a spare length bit on short productions cut calculator instruction counts by 2–3% but changed direction across offsets. Can an estimate of guard cost improve automatic selection without requiring representative inputs?
 
 ## Shared packed parse forests
 
@@ -139,7 +148,7 @@ Batch `error_recovery/periodic_errors` took 13.73% longer in the initial 12 pair
 
 ## Verifying LR table transformations
 
-**2026-12-31 · `8aa56c5b`.** The grammar `Root : 'a' 'x' 'z' | 'b' 'y' 'z';` went from 10 rows to 10 after minimization and 8 after chain compression. The old size check still passed when minimization was disabled. The [recursive fixture](../rusty_lr_parser/src/grammar/verification/tests.rs) exercises pruning, minimization and compression separately. It went from 43 to 39 to 35 to 33 rows for LR and from 41 to 37 to 35 to 33 for LALR.
+**2026-12-31 · `8aa56c5b`.** The grammar `Root : 'a' 'x' 'z' | 'b' 'y' 'z';` went from 10 rows to 10 after minimization and 8 after chain compression. The old size check still passed when minimization was disabled. The [recursive fixture](../rusty_lr_parser/src/grammar/verification/tests.rs) exercises pruning, minimization and compression separately. It went from 43 to 39 to 35 to 33 rows.
 
 The [integrated verifier](../CONTRIBUTING.md#verify-lr-table-transformations) reconstructs row maps independently of the optimizer. The new test caught a deliberately skipped minimization pass. Flipping the first ordinary shift’s `push` bit after minimization also failed verification at the affected row. Extending this method to earlier rewrites needs a relation for changed production identities, stack shapes and observable action effects. Row correspondence alone cannot justify eliminating a reduction that can return `Err`.
 
@@ -244,8 +253,7 @@ As an independent check, enumerate trees with one to four leaves. Use
 with `&`, with or without a leading `!`. The semantic action distinguishes
 the atoms and grouping and ignores optional prefixes. For all 120 strings,
 the multiset of successful values agreed with all 714 derivations in each
-of four parsers (greedy and lazy, each in unoptimized LR and optimized
-LALR). Repeat with a second start symbol for `Sum` and with a common
+of four parsers (greedy and lazy, each with two table construction settings). Repeat with a second start symbol for `Sum` and with a common
 start that also reaches an unsafe occurrence of the same optional. Across
 1,920 parses, adding these rules preserved the expression order. Every
 two-chunk split preserved each parser's own result order.

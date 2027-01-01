@@ -24,6 +24,8 @@ pub(super) enum StatePass {
     Prune,
     /// Surjection with a singleton root class.
     Minimize,
+    /// A quotient after adding only unshiftable reductions.
+    Merge,
     /// Bijection after expanding chain states into logical rows.
     Compress,
 }
@@ -127,11 +129,36 @@ impl StateCertificate {
 impl Grammar {
     fn tables(&self) -> Vec<Value> {
         let certs = &self.state_certificates;
-        certs
+        let mut records: Vec<_> = certs
             .iter()
             .enumerate()
             .map(|(i, c)| c.record(certs.get(i + 1).map_or(&self.states, |next| &next.input)))
-            .collect()
+            .collect();
+        if let Some(pair) = certs
+            .windows(2)
+            .find(|pair| pair[0].pass == StatePass::Merge)
+        {
+            // Keep both ends of the final renaming independently visible.
+            // A seed names an original LR row, a guard a physical row.
+            let merge = &pair[0];
+            let mut seeds = Vec::new();
+            for (i, (input, pos)) in merge.input.iter().zip(&merge.image).enumerate() {
+                let Some(pos) = pos else { continue };
+                for (t, _) in &pair[1].input[pos.state].reduce_map {
+                    if let Term::Terminal(k) = *t {
+                        if !input.reduce_map.iter().any(|e| e.0 == *t) {
+                            seeds.push((i, k));
+                        }
+                    }
+                }
+            }
+            records.push(json!(["guards", {
+                "planned": self.lookahead_savings != 0,
+                "seeds": seeds,
+                "cells": self.lookahead_guards,
+            }]));
+        }
+        records
     }
 
     pub(super) fn clear_encoding(&self) {
@@ -207,6 +234,20 @@ impl Grammar {
         run_checker(path, false, &text)?;
         Ok(text)
     }
+}
+
+#[cfg(all(test, feature = "verification-tests"))]
+pub(super) fn check_merge(
+    input: &[Row],
+    output: &[Row],
+    rules: &[(usize, usize)],
+) -> Result<(), String> {
+    let certificate = StateCertificate {
+        pass: StatePass::Merge,
+        image: propose_image(input, output),
+        input: input.to_vec(),
+    };
+    check_fragments(&[json!(["merge", [rules, certificate.record(output)[1]]])])
 }
 
 #[cfg(all(test, feature = "verification-tests"))]

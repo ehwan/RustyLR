@@ -131,9 +131,11 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
     for warning in &grammar.warnings {
         if matches!(
             warning,
-            rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
+            rusty_lr_parser::error::Warning::DeprecatedDirective { .. }
+                | rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
                 | rusty_lr_parser::error::Warning::ListAllocator { .. }
         ) {
+            // An obsolete directive should remain a warning under deny(warnings).
             // Invalid Rust types can stop compilation before rustc runs deprecated
             // lints. Report the suggestion during expansion in both macros.
             if !grammar.is_warning_allowed(warning) {

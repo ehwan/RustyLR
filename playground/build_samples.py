@@ -17,7 +17,7 @@ inputs = {
     "diagnostics/contexts": "1pqby",
     "diagnostics/end-of-input": "p" + "b" * 10,
     "diagnostics/grouped": "pbcy",
-    "diagnostics/lalr": "ace",
+    "diagnostics/context-priority": "ace",
     "diagnostics/multiple": "2pbcy",
     "diagnostics/order": "gaaaa",
     "diagnostics/others": "num num <Others>",
