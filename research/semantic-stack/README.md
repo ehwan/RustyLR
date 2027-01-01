@@ -203,7 +203,10 @@ together. The corpus check uses the same Lean function. Only the Pair
 fixture independently follows the incoming unit paths and decodes actual
 Rust declarations. Neither check evaluates Rust action bodies.
 
-Keep the version 3 file format unchanged. Before widening the guarantee,
+Keep stack plans in the test fragment. The corpus and the complete
+checker share the [generator header](../../verification/RustyLR/GeneratorHeader.lean)
+so both readers accept the classifier evidence in version 4.
+Before widening the guarantee,
 connect alias assignments and helper inputs to their original occurrences,
 relate the private accumulators to list values, and check the [runtime's
 unit location handoff](../../rusty_lr_core/src/parser/nondeterministic/dfs.rs).

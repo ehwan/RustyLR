@@ -240,7 +240,13 @@ mod locations {
 
     #[test]
     fn empty_set_is_distinct_from_unavailable() {
+        use rusty_lr::parser::terminalclass::TerminalClass;
         let mut ctx = SContext::new();
+        ctx.feed_location(b'a', 2..3).unwrap();
+        assert!(TerminalClasses::EMPTY_FALLBACK.is_some());
+        assert!(ctx.expected_token().0.is_empty());
+        assert!(!ctx.can_accept() && !(0..=u8::MAX).any(|b| ctx.can_feed(&b)));
+        ctx.reset();
         let err = ctx
             .parse_with_locations([(b'a', 2..3), (b'!', 4..6)])
             .unwrap_err()

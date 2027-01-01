@@ -9,6 +9,7 @@ export LEAN_PATH="$PWD/.lake/build/lib/lean"
 cargo run --quiet --manifest-path "$study/Cargo.toml" | lean --run "$study/Replay.lean"
 
 if [[ ${1:-} == --corpus ]]; then
+    lake build RustyLR.GeneratorHeader
     evidence="$CARGO_TARGET_DIR/plans.jsonl"
     (
         cd ..

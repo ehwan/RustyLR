@@ -1,7 +1,7 @@
 //! Serialization shared by the generator and the source-only inspector.
 //! This module can also run without the native checker or generation hooks.
 
-use super::{Grammar, TerminalClass, optimize::evidence::snapshot};
+use super::{Grammar, TerminalClass, TerminalName, optimize::evidence::snapshot};
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::{state::IntermediateState, table::FoldAction};
 use serde_json::{Value, json};
@@ -85,7 +85,35 @@ pub(super) fn row(state: &Row) -> Value {
 
 impl Grammar {
     /// Format shared by generation, the native checker and the source inspector.
-    pub const CERTIFICATE_VERSION: u64 = 3;
+    pub const CERTIFICATE_VERSION: u64 = 4;
+
+    // Source identities precede class merging. The LUT and match arms use
+    // final classes. A custom pattern is identified by its declaration index.
+    fn certificate_classifier(&self) -> Value {
+        let mut ranges = Vec::new();
+        let mut lut = Vec::new();
+        let mut arms = Vec::new();
+        let mut patterns = Vec::new();
+        if self.is_u8 || self.is_char {
+            for terminal in &self.terminals {
+                if let TerminalName::CharRange(lo, hi) = &terminal.name {
+                    ranges.push((*lo as u32, *hi as u32));
+                }
+            }
+            lut = self.terminal_lut();
+            if self.is_char {
+                for class in 0..self.terminal_classes.len() {
+                    arms.extend(self.non_ascii_ranges(class).map(|range| (range, class)));
+                }
+            }
+        } else {
+            patterns.extend(self.pattern_classes());
+        }
+        json!({
+            "ranges": ranges, "lut": lut, "arms": arms, "patterns": patterns,
+            "fallback": self.other_terminal_class_id, "empty": self.empty_fallback(),
+        })
+    }
 
     // Capture the same declarations at the input and at emission. The
     // checker can then distinguish a change to policy from a valid veto.
@@ -117,7 +145,7 @@ impl Grammar {
             .collect();
         json!({
             "optimized": self.optimize, "final": requirements(self), "used": used,
-            "lr": self.certificate_policy(),
+            "lr": self.certificate_policy(), "classifier": self.certificate_classifier(),
         })
     }
 

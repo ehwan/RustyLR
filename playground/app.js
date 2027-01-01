@@ -1661,7 +1661,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
   if (!analysis.open) analysis.showModal();
   analysis.scrollTop = 0;
   if (certificate) {
-    $("analysisSummary").textContent = "Compare this grammar and its final LR table with a generator v3 certificate from rustylr --emit-certificate.";
+    $("analysisSummary").textContent = "Compare this grammar and its final LR table with a generator v4 certificate from rustylr --emit-certificate.";
     return;
   }
   try {

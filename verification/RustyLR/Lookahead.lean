@@ -246,7 +246,7 @@ theorem no_added_plan (ok : closed m seeds dead = true) {s : Seed}
         (Bool.and_eq_true_iff.mp seed).2 _ (pop.target go))
     exact blocked ok mem tail
 
-private theorem entry {rows : Array State} {q t id}
+theorem entry {rows : Array State} {q t id}
     (h : id ∈ enabled (rows[q]?.getD default) t) : (q,t,id) ∈ entries rows := by
   have lt : q < rows.size := by
     apply Classical.byContradiction
@@ -260,7 +260,7 @@ private theorem entry {rows : Array State} {q t id}
       ⟨d,mem,List.mem_map.mpr ⟨id,yes,by simp [eq_of_beq eq]⟩⟩⟩
   · contradiction
 
-private theorem oldCell (keep : retained m = true) {q t id} (h : id ∈ m.old q t) :
+theorem oldCell (keep : retained m = true) {q t id} (h : id ∈ m.old q t) :
     m.old q t = m.ids q t :=
   eq_of_beq (List.all_eq_true.mp (Bool.and_eq_true_iff.mp keep).1
     (q,t,id) (entry (rows := m.before) h))
@@ -622,7 +622,7 @@ theorem check_sound {rules w} (ok : check rules w = .ok ()) :
       (∀ input stack final, Run model false input stack final ↔ Run model true input stack final) ∧
       (∀ q stack nt trace,
         (∃ t, Report model false t nt q stack trace) ↔
-        (∃ t, Report model true t nt q stack trace)) := by
+        (∃ t, Report model true t nt q stack trace)) ∧ retained model = true := by
   unfold check at ok
   cases h : prepare rules w with
   | error e => simp [h, bind, Except.bind] at ok
@@ -640,7 +640,7 @@ theorem check_sound {rules w} (ok : check rules w = .ok ()) :
         have checked := Bool.and_eq_true_iff.mp hchecks.2
         exact ⟨model,rfl,fun _ _ _ _ _ => same_choices hchecks.1,
           same_plans checked.1 hchecks.1,same_runs checked.1 hchecks.1,
-          same_reports checked.1 hchecks.1 checked.2⟩
+          same_reports checked.1 hchecks.1 checked.2,hchecks.1⟩
       · contradiction
 
 /-- Recognition in the expanded syntax table, without semantic actions

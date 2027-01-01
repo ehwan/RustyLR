@@ -236,7 +236,7 @@ Try **Ambiguous arithmetic**. The optimizer can group `+` and `*` into one token
 
 ## Inspect a certificate
 
-Follow [Build and replay](../verification/README.md#build-and-replay) to generate `target/certificates/calculator.json` with `--emit-certificate`. In the browser, choose **Examples → Calculator**, then **Optimize → Inspect certificate → Open JSON**. In the [CLI](../rusty_lr_executable/README.md#debug-a-grammar-interactively), use `playground --inspect-certificate` on the same grammar. Both read one generator v3 document up to 4 MiB.
+Follow [Build and replay](../verification/README.md#build-and-replay) to generate `target/certificates/calculator.json` with `--emit-certificate`. In the browser, choose **Examples → Calculator**, then **Optimize → Inspect certificate → Open JSON**. In the [CLI](../rusty_lr_executable/README.md#debug-a-grammar-interactively), use `playground --inspect-certificate` on the same grammar. Both read one generator v4 document up to 4 MiB.
 
 The inspector compares the final grammar snapshot, including action text, the LR table supplied to the encoder and the packing strategy. It checks record order and that consecutive table snapshots connect. Auto chooses `none` for an unoptimized certificate and `balanced` otherwise. Select `speed` or `size` explicitly for those builds. Different settings can produce identical snapshots. Use the same generator revision if a snapshot differs.
 

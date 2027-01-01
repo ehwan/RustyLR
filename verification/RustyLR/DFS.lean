@@ -228,7 +228,7 @@ theorem Runs.thenRun {a b c xs ys} (left : Runs t w a xs b) (right : Runs t w b 
     rw [List.append_assoc]
     exact .step j js (ih right)
 
-private theorem choose_all (t : Machine) (w : Window) (c : Config) (n : Nat)
+theorem choose_all (t : Machine) (w : Window) (c : Config) (n : Nat)
     (ms : List Move) (cursor : Cursor) (repr : expose cursor = ms)
     (visit : ∀ m ∈ ms, ∀ older, Runs t w (.visit (child t c m) :: older)
       (paths t n (child t c m)) older) (older : List Job) :

@@ -1,20 +1,14 @@
+import RustyLR.GeneratorHeader
 import RustyLR.Stack
 
 /- Run the same plan checker as the generator tests against each grammar
    and optimization mode. Replay.lean also exercises incoming unit edges. -/
 open Lean RustyLR
 
-structure Header where
-  optimized : Bool
-  final : Values.Snapshot
-  used : Array Bool
-  lr : LR.Policy
-  deriving FromJson, ToJson
-
 structure Case where
   path : String
   mode : String
-  header : Header
+  header : GeneratorHeader
   table : Array Encoding.State
   stack : SemanticStack.Report
   deriving FromJson, ToJson

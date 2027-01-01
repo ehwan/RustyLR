@@ -56,7 +56,7 @@ phase. No comparison of ranks across different tokens is needed.
   and erased ranks. A cycle requiring two different pending tokens passes.
 
 The proof concerns the supplied [encoding](../../verification/Encoding.md).
-The driver reads the last record of a v3 certificate, checks its encoding
+The driver reads the last record of a v3 or v4 certificate, checks its encoding
 and uses [Tables.expand](../../verification/RustyLR/Tables.lean) for chain
 positions. The CLI and the integrated depth check both verify the complete
 file, including any [ambiguity evidence](../../verification/README.md#ambiguity-replay).
@@ -228,7 +228,10 @@ python3 -B research/stack-depth/check.py target/debug/rustylr --corpus
 Omit `--corpus` for the 19 focused fixtures. The extra 14 tables cover
 the calculator, JSON, RustyLR and 11 benchmark grammars. The script checks
 the integrated output, compares K, tries a rejected grammar and exercises
-the generated Rust contexts. For a previously verified v3 file, use
+the generated Rust contexts. Add `--static-only` to skip compiling and
+running those contexts. The generator and complete checker require v4.
+The independent encoding study can also read the original v3 files,
+which have the same final encoding. For a previously verified file, use
 `(cd verification && lake env lean --run ../research/stack-depth/Depth.lean /absolute/path/parser.json)`.
 
 For the optional native cost comparison on Linux, reuse the checker

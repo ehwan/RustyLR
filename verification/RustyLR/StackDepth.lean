@@ -189,9 +189,10 @@ private theorem Fits.expose {q xs n b ys} (fit : Fits r t a cap (q :: xs))
       · exact .inl low
       · exact .inr ⟨base,le,by rw [weight]; omega⟩
 
--- Reserve one shift plus the lookahead-specific number of distinct
--- marks for every remaining class, even on a path that ends in failure.
-private def cost (r : Ranking) (t : Table) : List Nat → Nat
+/-- Reserve one shift plus the lookahead-specific number of distinct
+    marks for every remaining class, even on a path that ends in failure.
+    Unlike the ordinary input bound, this also covers explicit error probes. -/
+def cost (r : Ranking) (t : Table) : List Nat → Nat
   | [] => 0
   | a :: rest => (levels r t a).length + 1 + cost r t rest
 
@@ -216,7 +217,7 @@ private theorem Ready.bound {c : Config} (h : Ready r t cap c) :
     rw [eq,cost]
     omega
 
-private theorem path_bound (ok : r.checks t = true) {root : Config} (valid : r.Valid root.stack)
+theorem path_bound (ok : r.checks t = true) {root : Config} (valid : r.Valid root.stack)
     {c} (p : Prefix t.machine root c) :
     c.stack.length ≤ root.stack.length + cost r t root.input := by
   have aux : r.Valid c.stack ∧ ∃ cap, cap + cost r t c.input =
