@@ -1,6 +1,6 @@
 # Checking semantic stack bindings
 
-**2027-01-01 · base `89e5f49a` · Generator test integration.** Exchanging
+**2027-01-01 · base `40b95f1a` · Generator test integration.** Exchanging
 two generated reads can preserve the [grammar and value demand](../README.md#verifying-lr-table-transformations),
 the LR rows and every Rust type. The generator now uses a shared plan for
 tagged stack reads and writes. [Generator tests](../../verification/README.md#tagged-stack-plans)
@@ -148,16 +148,20 @@ ordinary parsing.
 The [comparison](examples/emission.rs) uses 34 repository grammars and
 `pair.rustylr`, each at `balanced`, `none`, `speed` and `size` with the default
 table layout. All 140 ordinary `emit_compiletime().to_string()` outputs
-matched the saved pre-change bytes. Collecting plans left all 140 outputs
-identical too. This compares 11,740,001 bytes of unformatted generated
-Rust. It does not compare compiler spans, executables or CLI formatting.
+matched the unmodified generator at `40b95f1a` byte for byte. Collecting
+plans left all 140 outputs identical too. This compares 11,740,803 bytes
+of unformatted generated Rust. It does not compare compiler spans,
+executables or CLI formatting.
 
 The script prints the SHA-256 of the ordinary stream. For this corpus it
-was `8cbce94b05da48e13ca5ebae305861d9ffeadf045ce8e82ac03ba44c27d5965c`
+was `31cbc0d23b0fe082d038424436227bc90a7da930d7aa0c47a7f7138779366872`
 both before and after. In sorted path order each record starts with the
 relative path, mode and byte length separated by spaces, then a newline
 and exactly those bytes. The pre-change run used the same inputs and
-skipped the observer. The digest is a dated comparison point.
+skipped the observer. The digest is a dated comparison point. Updating the
+base from `89e5f49a` changed the output for [order](../../example/diagnostics/order.rustylr)
+and [work-limits](../../example/diagnostics/work-limits.rustylr) in all
+four modes. Both generators agreed when compared on the same base.
 
 [Corpus.lean](Corpus.lean) checks the same report as the generator tests.
 It replays all 140 collections, including empty ones, and deletes each
