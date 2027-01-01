@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="discovery.css">
   <link rel="stylesheet" href="diagnostics.css">
   <link rel="stylesheet" href="states.css">
+  <link rel="stylesheet" href="replay-diff.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -30,6 +31,7 @@
   <script defer src="discovery.js"></script>
   <script defer src="diagnostics.js"></script>
   <script defer src="states.js"></script>
+  <script defer src="replay-diff.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -331,7 +333,7 @@
       <div id="compareMode" role="group" aria-label="Optimization view">
         <button id="compareInput">Input replay</button>
         <button id="compareTables">Tables</button>
-        <button id="compareCertificate">Verification</button>
+        <button id="compareCertificate">Inspect certificate</button>
       </div>
       <div class="picker" id="modePicker" hidden>
         <select id="replayMode" aria-label="Replay input mode">
@@ -342,7 +344,7 @@
         </select>
         <i data-icon="down"></i>
       </div>
-      <label for="optimizationLevel">Compare <code>none</code> with</label>
+      <label for="optimizationLevel"><span>Compare</span><code>none</code> vs</label>
       <div class="picker">
         <select id="optimizationLevel">
           <option>balanced</option>
@@ -373,15 +375,20 @@
       <a href="https://github.com/ehwan/RustyLR/blob/main/verification/README.md#build-and-replay" target="_blank" rel="noopener noreferrer">Generate and verify a certificate ↗</a>
     </section>
     <section id="replay" aria-label="Side-by-side syntax replay" hidden>
+      <div id="replayCompare" role="group" aria-label="First recorded differences"></div>
+      <div id="changeDetails" hidden>
+        <span id="changeLabel" role="status"></span>
+        <span id="changeTargets"></span>
+        <div>
+          <button id="changePrev" title="Previous difference" aria-label="Previous difference"><i data-icon="prev"></i></button>
+          <button id="changeNext" title="Next difference" aria-label="Next difference"><i data-icon="next"></i></button>
+          <button id="changeClose" title="Close differences" aria-label="Close differences"><i data-icon="close"></i></button>
+        </div>
+      </div>
       <div id="replayEvents">
         <label for="eventPicker">Jump to event</label>
         <select id="eventPicker"></select>
       </div>
-      <details id="modeEvents">
-        <summary>Compare token-by-token and batch decisions</summary>
-        <div id="modePaths" aria-live="polite"></div>
-      </details>
-      <div id="replayTracks" aria-live="polite"></div>
       <div id="replayControls">
         <button id="replayFirst" aria-label="Go to first frame" title="First frame"><i data-icon="first"></i></button>
         <button id="replayPrev" aria-label="Previous frame" title="Previous frame"><i data-icon="prev"></i></button>
@@ -398,8 +405,22 @@
           <i data-icon="down"></i>
         </div>
       </div>
-      <div id="replayLog" role="group" aria-label="Jump to a nearby frame"></div>
-      <p class="hint">A dash holds one side while the other advances. Prune explains a skipped choice. The highlighted token blocks it. Tied branches can change order across builds. Comparison replay skips Rust actions and recovery.</p>
+      <div id="replayTracks" aria-label="Recorded steps" role="group"></div>
+      <span id="replayAnnouncement" role="status"></span>
+      <details id="modeEvents">
+        <summary>Compare token-by-token and batch decisions</summary>
+        <div id="modePaths" aria-live="polite"></div>
+      </details>
+      <details id="nearbyFrames">
+        <summary>Nearby frames</summary>
+        <div id="replayLog" role="group" aria-label="Jump to a nearby frame"></div>
+      </details>
+      <details id="replayHelp">
+        <summary>How the comparison works</summary>
+        <p class="hint">Actions compare Shift, Reduce and Fold labels and input positions on aligned frames. A hold means only the other side advanced. A Prune marks a skipped choice and highlights the blocking token.</p>
+        <p class="hint">Search events compare the order and input positions of Fork, Prune and Restore, including choice counts, blocked positions and saved checkpoints. Frame numbers can differ. Tied branches can also change order across builds.</p>
+        <p class="hint">Outcomes compare recorded Accept and Reject events and their input positions in order. Matching labels or counts cannot prove equal trees, Rust values or execution speed. Only All paths has a matching tree for Inspect step.</p>
+      </details>
     </section>
     <div id="tableSummary"></div>
     <form id="inspectState" hidden>
@@ -509,9 +530,10 @@
     <details name="guideSection" id="optimizeGuide">
       <summary>Optimization and replay<i data-icon="down"></i></summary>
       <p><strong>Table</strong> reruns the current input using the selected optimization. <strong>Auto</strong> follows <code>%optimize</code> and defaults to <code>balanced</code>. Choose <code>none</code> to compare. A <strong>Fold</strong> builds a list during a shift. A <strong>Bypass</strong> skips a forced reduction. An <strong>Inlined</strong> rule appears at its use in the enclosing production. These source links add no parser steps.</p>
-      <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. In <strong>Backtracking</strong>, watch the left side rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token. Choose <strong>Tables</strong> to inspect each build. With <strong>All paths</strong>, use <strong>Inspect step</strong> on either track to open that step in the tree.</p>
+      <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. Select a highlighted category to visit the first difference, then use the arrows to move between differences. Choose <strong>Tables</strong> to inspect each build. With <strong>All paths</strong>, use <strong>Inspect step</strong> on either track to open that step in the tree with recovery off.</p>
+      <p>In <strong>Backtracking</strong>, watch the unoptimized track rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token.</p>
       <p>Choose <strong>List folding</strong> and switch to <strong>Batch lookahead</strong>. Compare <code>balanced</code> with <code>size</code> to see when an item joins the list through a Fold. <strong>First result</strong> models <code>parse()</code> and stops at the first successful path.</p>
-      <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
+      <p>Under <strong>Optimize → Inspect certificate</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
     </details>
     <details name="guideSection" id="filesGuide">
       <summary>Files, sharing and shortcuts<i data-icon="down"></i></summary>

@@ -1,0 +1,88 @@
+/* Keep the comparison controls within reach when a stack or a rule is long. */
+#analysisSummary .replayPolicy { display: inline-block; margin-right: 14px; color: #334d72 }
+#analysisSummary .planningPolicy { display: block; margin-top: 4px }
+#replayCompare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; scroll-margin-top: 6px }
+#replayCompare > * {
+  display: flex; align-items: start; flex-direction: column; gap: 2px; text-align: left;
+  background: #f2f5f9; color: #445775; border-radius: 8px; border: 1px solid transparent;
+  font-size: 13px; font-weight: 400; padding: 7px 12px; line-height: 1.35;
+}
+#replayCompare button { background: var(--peach); color: #91330e; border-color: #ebaf97 }
+#replayCompare button:hover, #replayCompare button[aria-pressed=true] { border-color: currentColor; box-shadow: inset 0 0 0 1px }
+#changeDetails, #changeDetails div, #changeTargets { display: flex; align-items: center; flex-wrap: wrap; gap: 4px }
+#changeDetails { color: #314866; font-size: 13px; padding-bottom: 5px }
+#changeDetails div { margin-left: auto }
+#changeTargets { gap: 8px; padding-left: 6px }
+#changeTargets button { padding-inline: 7px; border: 1px solid #c8d4e3 }
+#changeTargets [aria-current] { background: #e5efff; border-color: #4672af }
+#replayEvents { margin-bottom: 0 }
+#replayEvents select { min-height: 32px }
+#replayControls { position: sticky; top: 0; z-index: 1; background: white; padding: 9px 0; margin: 0 }
+#replayTracks { margin: 0 0 8px; scroll-margin-block-start: 86px }
+#replayTracks .operation code { white-space: pre-wrap; overflow-wrap: anywhere }
+#replayTracks [tabindex], #replayLog button { scroll-margin-block-start: 86px }
+#replayTracks [tabindex="0"]:focus-visible { outline-offset: 1px }
+#replayAnnouncement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+#analysis #replay details { border-top: 1px solid var(--line) }
+#replay #replayHelp p { margin: 3px 0 12px; line-height: 1.5 }
+#analysis #compareMode { max-width: 100% }
+#compareMode button { padding-inline: 8px }
+@media (max-width: 760px) {
+  #compareMode { width: 100% }
+  #compareMode button { flex: 1; padding-inline: 4px }
+  #compareLevel { gap: 6px; margin-top: 10px }
+  #replayCompare { gap: 4px }
+  #replayCompare > * { padding: 6px 8px }
+  #changeTargets:not(:empty) { padding: 0 }
+}
+@media (max-width: 600px) {
+  #analysis #analysisSummary { margin: 8px 0 }
+  #compareLevel label span { display: none }
+  #analysis #compareLevel { display: grid; grid-template-columns: minmax(0,1fr) auto auto }
+  #analysis #compareLevel label { grid-column: 2; font-size: 13px }
+  #compareMode { grid-column: 1/-1 }
+  #analysis #modePicker { min-width: 0 }
+  #analysis #modePicker select { width: 100%; min-width: 0; padding-inline: 7px 22px; font-size: 13px }
+  #compareMode button { flex: 1 0 auto; font-size: 13px }
+  #analysisSummary .replayPolicy { display: block }
+  #replayCompare > * { padding: 6px; font-size: 12px }
+  #changeLabel { order: 1; flex-basis: 100% }
+  #changeDetails div { flex-wrap: nowrap }
+  #replayTracks { grid-template-columns: minmax(0,1fr); gap: 7px }
+  #replayTracks article {
+    grid-template-rows: auto; grid-row: auto;
+    grid-template-columns: auto minmax(0,1fr); column-gap: 6px; padding: 7px 9px;
+  }
+  #replayTracks :is(.row,.totals,.operation,.cursor) { grid-column: 1/-1 }
+  #replayTracks .totals { margin: 1px 0 6px; line-height: 1.35 }
+  #replayTracks .cursor { margin: 6px 0 0 }
+  #replayTracks .operation { min-height: 36px; line-height: 1.5 }
+  #replayTracks .operation code { display: inline; margin: 0 0 0 7px }
+  #replayTracks small { align-self: center; margin: 0 }
+  #replayTracks .row { gap: 3px; flex-wrap: wrap }
+  #replayLog button { grid-template-columns: 25px minmax(0,1fr); gap: 3px; padding: 6px }
+  #replayLog button span { grid-row: span 2 }
+  #replayLog code { white-space: pre-wrap; overflow-wrap: anywhere }
+  #replayLog code::before { content: attr(data-level) " · "; color: #4a5871 }
+}
+@media (min-width: 350px) and (max-width: 440px) {
+  #analysis .dialogShare { float: right; padding-inline: 7px; margin-right: 38px }
+  #analysis #analysisTitle { font-size: 17px; min-height: 32px; gap: 4px }
+}
+@media (max-width: 405px) {
+  #compareMode button { flex: 1 0 0; min-height: 39px; padding-inline: 1px }
+  #compareMode #compareTables { flex: .7 }
+  #compareMode #compareCertificate { flex: 1.25 }
+  #replayEvents select { flex-basis: 100px }
+  #analysis #replayEvents { gap: 5px }
+}
+@media (max-width: 350px) {
+  #analysis #modePicker { grid-column: 1/-1 }
+  #analysis #modePicker select { font-size: 14px }
+}
+@media (max-width: 600px) and (max-height: 710px) {
+  #analysis { max-height: 96dvh }
+}
+@media (forced-colors: active) {
+  #replayCompare [aria-pressed=true], #changeTargets [aria-current] { outline: 2px solid Highlight }
+}

@@ -1273,12 +1273,17 @@ function replayColumn(track, side, animate) {
   if (!replayData.planning) {
     const inspect = element("button", "inspectReplay", "Inspect step");
     inspect.setAttribute("aria-label", "Inspect step " + (index + 1) + " on the " + track.level + " table");
+    const selectedStart = replayData.start;
     inspect.onclick = async () => {
       analysis.close();
       $("treeLevel").value = track.level;
       $("bindingToggle").setAttribute("aria-expanded", "true");
       // Replay skips recovery. Keep exactly the same sequence of steps.
       if (await run(undefined, false)) {
+        if (!ReplayDiff.matches(trace, selectedStart, track, index)) {
+          Navigation.notice("The replay step changed. Showing the full syntax trace with recovery off.");
+          return;
+        }
         jumpTo(index);
         timeline.focus();
       }
@@ -1311,6 +1316,10 @@ function replayColumn(track, side, animate) {
   const stack = element("div", "pile");
   if (!row.stack.length) stack.append("Empty");
   for (const n of row.stack) stack.append(element("code", "", visible(track.symbols[n])));
+  for (const [part, name] of [[tape,"Input"], [stack,"Stack"], [action,"Action"]]) {
+    part.setAttribute("role","group");
+    part.setAttribute("aria-label", track.level + " · " + name);
+  }
   panel.append(heading, totals, action, state, element("small", "", "Input · " + row.pos), tape,
     element("small", "", "Stack · " + row.stack.length), stack);
   $("replayTracks").append(panel);
@@ -1325,11 +1334,15 @@ function replayColumn(track, side, animate) {
 
 function centerReplay() {
   for (const field of $("replayTracks").querySelectorAll(".tape, .pile")) {
-    const focus = field.querySelector(".evidence") ?? field.querySelector(".ahead");
-    field.scrollLeft = focus ? focus.offsetLeft - (field.clientWidth - focus.offsetWidth) / 2 : field.scrollWidth;
+    const focus = field.querySelector(".evidence") ?? field.querySelector(".ahead") ?? field.lastElementChild;
+    if (focus) field.scrollLeft = focus.offsetLeft - Math.max(0, (field.clientWidth - focus.offsetWidth) / 2);
+    field.tabIndex = field.scrollWidth > field.clientWidth ? 0 : -1;
   }
+  for (const action of $("replayTracks").querySelectorAll(".operation"))
+    action.tabIndex = action.scrollHeight > action.clientHeight ? 0 : -1;
 }
 new ResizeObserver(centerReplay).observe($("replayTracks"));
+for (const id of ["replayTracks", "replayLog"]) $(id).addEventListener("focusin", pauseReplay);
 
 function drawReplay(at, animate = false) {
   const { frames, before, after } = replayData;
@@ -1341,6 +1354,7 @@ function drawReplay(at, animate = false) {
   paths.querySelector("[aria-current]")?.removeAttribute("aria-current");
   paths.querySelector('[data-frame="' + replayData.planning?.mode + '-' + frame + '"]')?.setAttribute("aria-current", "step");
   $("replayFrame").textContent = (frame + 1) + " / " + frames.length;
+  ReplayDiff.mark(frame);
   replayTime.setAttribute("aria-valuetext", "Frame " + $("replayFrame").textContent);
   $("replayFirst").disabled = $("replayPrev").disabled = frame === 0;
   $("replayNext").disabled = frame === frames.length - 1;
@@ -1359,6 +1373,7 @@ function drawReplay(at, animate = false) {
       const idx = frames[i][col], op = track.steps[idx];
       const label = i && frames[i - 1][col] === idx ? "—" : op.kind + " " + op.detail;
       const text = element("code", op.kind, label);
+      text.dataset.level = track.level;
       text.title = label;
       link.append(text);
     }
@@ -1370,6 +1385,9 @@ function drawReplay(at, animate = false) {
 function seekReplay(at) {
   pauseReplay();
   drawReplay(at, at === frame + 1);
+  $("replayAnnouncement").textContent = "Frame " + (frame + 1) + " · " +
+    [...$("replayTracks").querySelectorAll("article")].map(row =>
+      row.querySelector(".row strong").textContent + " " + row.querySelector(".operation strong").textContent).join(" · ");
 }
 function playReplay(feed) {
   if (replayTimer) return pauseReplay();
@@ -1423,16 +1441,18 @@ $("modeEvents").ontoggle = async () => {
         if (!at || data.frames[at-1][1] === i || !isDecision(op)) continue;
         const button = element("button", ["Prune","Restore","Reject"].includes(op.kind) ? "change" : "");
         button.dataset.frame = mode + "-" + at;
-        button.append(element("small", "", "Frame " + (at+1)), element("span", "", op.kind));
+        button.append(element("small", "", "Frame " + (at+1) + " "), element("span", "", op.kind));
         const label = op.kind + " " + op.detail + " at token " + op.pos;
         button.title = label;
-        button.setAttribute("aria-label", mode + " frame " + (at+1) + ", " + label);
+        button.setAttribute("aria-label", "Frame " + (at+1) + " " + label + " · " + mode);
         if (data === replayData && frame === at) button.setAttribute("aria-current", "step");
         button.onclick = () => {
           pauseReplay();
           $("replayMode").value = mode;
           if (data !== replayData) renderReplay(data);
           seekReplay(at);
+          replayTime.focus({preventScroll:true});
+          $("replayTracks").scrollIntoView({block:"start"});
         };
         row.append(button);
       }
@@ -1446,6 +1466,7 @@ $("modeEvents").ontoggle = async () => {
 
 function renderReplay(data) {
   replayData = data;
+  ReplayDiff.setup(data);
   const events = $("eventPicker");
   events.replaceChildren(new Option("Select a frame", ""));
   for (const [at, indices] of data.frames.entries()) {
@@ -1464,14 +1485,16 @@ function renderReplay(data) {
     }
   }
   const plan = data.planning;
-  const policy = !plan ? "Each column follows its own LR table."
+  const policy = !plan ? ""
     : plan.mode === "incremental" ? "Plan reductions with the current token only."
     : plan.window ? "Check up to " + plan.window + " following tokens at a fork."
     : "The error token disables future lookahead.";
-  $("analysisSummary").textContent = "Syntax replay · " + data.start + " · " + data.tokens.length
-    + (data.tokens.length === 1 ? " token" : " tokens") + " · " + policy
-    + (plan?.mode === "first" ? " Stop at the first match." : "")
-    + (plan?.merges ? " Merge actions are skipped. Preview stops at reductions." : "");
+  $("analysisSummary").replaceChildren(
+    element("strong", "replayPolicy", "Recovery off · Rust actions off"),
+    element("span", "", "Start " + data.start + " · " + data.tokens.length + (data.tokens.length === 1 ? " token" : " tokens")));
+  if (plan) $("analysisSummary").append(element("span", "planningPolicy", policy
+    + (plan.mode === "first" ? " Stop at the first match." : "")
+    + (plan.merges ? " Merge actions are skipped. Preview stops at reductions." : "")));
   $("replay").hidden = false;
   replayTime.max = data.frames.length - 1;
   drawReplay(0);
@@ -1549,6 +1572,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
   $("stateNumber").labels[0].textContent = pre ? "Analysis state" : "LR state";
   pauseReplay();
   replayData = null;
+  $("replayAnnouncement").textContent = "";
   $("modeEvents").open = false;
   $("modePaths").replaceChildren();
   $("replay").hidden = true;

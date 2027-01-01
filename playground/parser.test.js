@@ -5,6 +5,7 @@ const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const Playground = require("./parser.js");
 const Dependencies = require("./dependencies.js");
+const ReplayDiff = require("./replay-diff.js");
 const Editor = require("./editor.js");
 const { Bindings } = require("./bindings.js");
 const { choiceStep, tracks } = Playground;
@@ -649,6 +650,46 @@ test("Optimization groups competing actions with their own table's state numbers
   assert.deepEqual(repeated.decisions[0].actions, ["reduce S -> 'a'", "reduce S -> 'a'"]);
   await assert.rejects(RustyLR.optimization(grammar, "unknown"));
   await assert.rejects(RustyLR.state(grammar, report.after.states, report.level), /does not exist/);
+});
+
+test("a held frame and an inserted event do not multiply subsequent differences", () => {
+  const start = {kind:"Start", pos:0};
+  const fork = pos => ({kind:"Fork", pos, detail:"2 choices", checkpoints:1});
+  const restore = {kind:"Restore", pos:1, checkpoints:0, detail:"Step 3 · Choice 2"};
+  const end = {kind:"Reject", pos:3};
+  const data = {
+    before:{level:"none", steps:[start, fork(0), fork(1), restore, end]},
+    after:{level:"speed", steps:[start, fork(1), {...restore, detail:"Step 2 · Choice 2"}, end]},
+    frames:[[0,0],[1,0],[2,1],[3,1],[3,2],[4,3]],
+  };
+  assert.deepEqual(ReplayDiff.compare(data), {
+    actions:[], search:[{reason:"Unpaired Fork on none", frames:[1,undefined]}], outcomes:[],
+  });
+  data.before.steps[1] = {kind:"Restore", pos:2};
+  data.before.steps[2] = {kind:"Fork", pos:2, detail:"3 choices", checkpoints:1};
+  data.after.steps[1] = data.before.steps[1];
+  data.after.steps[2].checkpoints = 1;
+  data.after.steps[3] = {kind:"Accept", pos:3};
+  const diff = ReplayDiff.compare(data);
+  assert.deepEqual(diff.search.map(change => change.frames), [[2,undefined],[3,4]]);
+  assert.deepEqual(diff.outcomes, [{reason:"Reject / Accept", frames:[5,5]}]);
+});
+
+test("replay differences keep the same-table tree check separate from presentation", async () => {
+  const source = "%start S; S: $sep('a', ',', +);", input = "a,a,a";
+  const replay = await RustyLR.replay(source, input);
+  const {actions, search, outcomes} = ReplayDiff.compare(replay);
+  assert.ok(actions.length > 0);
+  assert.deepEqual([search, outcomes], [[],[]]);
+  const trace = await parse(source, input, replay.start, replay.after.level);
+  trace.recovery = false;
+  const matches = () => ReplayDiff.matches(trace, replay.start, replay.after, 0);
+  assert.ok(matches());
+  trace.recovery = true;
+  assert.ok(!matches());
+  trace.recovery = false;
+  trace.steps.at(-1).state++;
+  assert.ok(!matches());
 });
 
 test("paired playback rewinds offsets when a compressed chain rejects mid-token sequence", async () => {
