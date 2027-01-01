@@ -314,6 +314,63 @@
     "grammar": "%%\n%tokentype char;\n%location std::ops::Range<usize>;\n%error &'static str;\n%start Pair;\n\nPair((i32, usize, usize, usize, usize)): lhs=Atom sep=Skip rhs=Atom {\n    (lhs as i32 - rhs as i32, @lhs.start, @sep.start, @rhs.start, @$.end)\n};\nSkip: Atom! | '-'!;\nAtom(char): Digit | 'a' 'x'!;\nDigit(char): ['0'-'9'] | ch='z' {\n    assert_eq!(@ch, *@$);\n    if @ch.start == 7 { return Err(\"rejected digit\"); }\n    ch\n};\n"
   },
   {
+    "id": "research/unambiguity/balance",
+    "name": "Balance",
+    "group": "Repository",
+    "path": "research/unambiguity/balance.rustylr",
+    "input": "paabb",
+    "grammar": "%%\n%optimize none;\n%tokentype char;\n%start S;\n\n// After p, equal counts and strictly more b tokens are disjoint.\n// No finite automaton separates these two families of suffixes.\nS: A Match | B Match Extra;\nA: 'p';\nB: 'p';\nMatch: 'a' Match 'b' | 'a' 'b';\nExtra: 'b' Extra | 'b';\n"
+  },
+  {
+    "id": "research/unambiguity/callers",
+    "name": "Callers",
+    "group": "Repository",
+    "path": "research/unambiguity/callers.rustylr",
+    "input": "rpbx",
+    "grammar": "%%\n%optimize none;\n%tokentype char;\n%start S;\n\n// The same successful suffix selects opposite reductions in the two callers.\nS: 'l' A 'b' 'x' | 'l' B 'b' 'y'\n | 'r' A 'b' 'y' | 'r' B 'b' 'x';\nA: 'p';\nB: 'p';\n"
+  },
+  {
+    "id": "research/unambiguity/hidden",
+    "name": "Hidden",
+    "group": "Repository",
+    "path": "research/unambiguity/hidden.rustylr",
+    "input": "p",
+    "grammar": "%%\n%optimize none;\n%tokentype char;\n%start S;\n%allow reduce_reduce_conflict($);\n\n// Two successful EOF reductions return the same value.\nS(u8): A {{ 7 }} | B {{ 7 }};\nA: 'p';\nB: 'p';\n"
+  },
+  {
+    "id": "research/unambiguity/merged",
+    "name": "Merged",
+    "group": "Repository",
+    "path": "research/unambiguity/merged.rustylr",
+    "input": "pkuvw101y",
+    "grammar": "%%\n%tokentype char;\n%start S;\n\n// The winning reduction is determined by x or y after arbitrarily many digits.\n// A reduction between the conflict and R allows lookahead merging in R.\nS: A G R 'x' | B H R 'y';\nR: '0' R | '1' R | '0' | '1';\nA: 'p' 'k';\nB: 'p' 'k';\nG: 'u' 'v' 'w';\nH: 'u' 'v' 'w';\n"
+  },
+  {
+    "id": "research/unambiguity/nested",
+    "name": "Nested",
+    "group": "Repository",
+    "path": "research/unambiguity/nested.rustylr",
+    "input": "aaapbbbx",
+    "grammar": "%%\n%optimize none;\n%tokentype char;\n%start S;\n\nS: A 'x' | B 'y';\nA: 'a' A 'b' | 'p';\nB: 'a' B 'b' | 'p';\n"
+  },
+  {
+    "id": "research/unambiguity/optimized",
+    "name": "Optimized",
+    "group": "Repository",
+    "path": "research/unambiguity/optimized.rustylr",
+    "input": "fe,e;",
+    "grammar": "%%\n%tokentype char;\n%start S;\n%start Fork;\n\nS: 'a' R 'x' | 'b' R 'y' | \"null\" | 'f' $sep('e', ',', +) ';';\nR: '0' R | '1' R | '0' | '1';\n\nFork: A 'u' 'v' 'x' | B 'u' 'v' 'y';\nA: 'p' 'k';\nB: 'p' 'k';\n",
+    "start": "S"
+  },
+  {
+    "id": "research/unambiguity/unreachable",
+    "name": "Unreachable",
+    "group": "Repository",
+    "path": "research/unambiguity/unreachable.rustylr",
+    "input": "px",
+    "grammar": "%%\n%optimize none;\n%tokentype char;\n%start S;\n\n// Low's goto exists, but the only reduction that could use it loses on x.\nS: High 'x' | Low 'x' Tail;\nHigh: 'p' %dprec 1;\nLow: 'p';\nTail: A | B;\nA: 'q';\nB: 'q';\n"
+  },
+  {
     "id": "scripts/compatibility/grammar",
     "name": "Compatibility",
     "group": "Repository",
@@ -329,5 +386,14 @@
     "input": "number plus",
     "grammar": "use crate::Token;\n\n%%\n%tokentype Token;\n%token plus Token::Plus;\n%token zero Token::Num(0);\n%token reserved Token::Num(1);\n%token number Token::Num(_);\n%token late Token::Num(2);\n%start Single;\n%start Pair;\n%start Any;\n%start Except;\n\nOther: plus | number;\nSingle(&'static str)\n    : Other { \"other\" }\n    | zero  { \"zero\" }\n    | late  { \"late\" }\n    ;\nPair(&'static str)\n    : Other Other { \"pair\" }\n    | zero { \"zero\" }\n    ;\nAny(Token): .;\nExcept(Token): [^plus number];\n",
     "start": "Pair"
+  },
+  {
+    "id": "verification/examples/unique",
+    "name": "Unique",
+    "group": "Repository",
+    "path": "verification/examples/unique.rustylr",
+    "input": "aaapbbby",
+    "grammar": "%%\n%tokentype char;\n%start S;\n%start Choice;\n%start Series;\n\n// After p the next k tokens can agree for every k.\nS: A 'x' | B 'y';\nA: 'a' A 'b' | 'p';\nB: 'a' B 'b' | 'p';\n\n// The digit classes merge. Some reductions on x and y share a row.\nChoice: L U Digits 'x' | M V Digits 'y';\nL: 'p' 'k';\nM: 'p' 'k';\nU: 'u' 'v' 'w';\nV: 'u' 'v' 'w';\nDigits: '0' Digits | '1' Digits | '0' | '1';\n\n// Rotate both recursive lists, fold separated tokens and inline a unit.\nSeries: 's' $sep(Item, ',', +) ';' | 'f' $sep('e', ',', +) ';' | 't' Unit 'q';\nItem: '(' $sep(Item, '|', +) ')' | 'p';\nUnit: 'w';\n",
+    "start": "S"
   }
 ]

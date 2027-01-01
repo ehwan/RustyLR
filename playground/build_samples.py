@@ -43,8 +43,16 @@ inputs = {
     "benchmark/token_lang": "drop_kw if_kw exists view ident semi",
     "parser": "percent start ident semicolon ident colon char_literal semicolon",
     "research/semantic-stack/pair": "932",
+    "research/unambiguity/balance": "paabb",
+    "research/unambiguity/callers": "rpbx",
+    "research/unambiguity/hidden": "p",
+    "research/unambiguity/merged": "pkuvw101y",
+    "research/unambiguity/nested": "aaapbbbx",
+    "research/unambiguity/optimized": "fe,e;",
+    "research/unambiguity/unreachable": "px",
     "scripts/compatibility/grammar": "a",
     "scripts/grammar-diff/tests/token_order": "number plus",
+    "verification/examples/unique": "aaapbbby",
 }
 
 
@@ -72,6 +80,8 @@ def entry(path):
                   input=inputs.get(key, ""), grammar=(root / path).read_text(encoding="utf-8"))
     if key == "scripts/grammar-diff/tests/token_order":
         record["start"] = "Pair"
+    elif key in ("research/unambiguity/optimized", "verification/examples/unique"):
+        record["start"] = "S"
     elif key == "benchmark/c_ambig_glr":
         # Strict relies on Rust name resolution. Show both syntactic readings.
         record["start"] = "Program"

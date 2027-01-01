@@ -1,0 +1,12 @@
+%%
+%optimize none;
+%tokentype char;
+%start S;
+
+// Low's goto exists, but the only reduction that could use it loses on x.
+S: High 'x' | Low 'x' Tail;
+High: 'p' %dprec 1;
+Low: 'p';
+Tail: A | B;
+A: 'q';
+B: 'q';

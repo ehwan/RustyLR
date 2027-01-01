@@ -140,8 +140,8 @@ impl Grammar {
         // A reduction can replace a single stack symbol X by Y iff Y -> X beta
         // and beta can be built above X without shifting. A terminal X can never
         // be recreated by reductions. Only consider nonterminal first symbols.
-        // With %optimize none, gotos for unproductive symbols may remain in the
-        // automaton, but no finite reduction sequence can put them on a stack.
+        // Unproductive symbols can remain with %optimize none or to preserve
+        // priority. No finite reduction sequence can put them on a stack.
         let productive = self.productive_nonterminals();
         let mut candidates = vec![Vec::new(); nullable.len()];
         let mut id = 0;

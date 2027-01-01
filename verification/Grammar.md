@@ -174,7 +174,7 @@ rows. Before reachability pruning, row numbers stay fixed.
 
 ## Syntax recognition
 
-For a complete certificate, [validate_sound](Main.lean) connects two
+For a complete certificate, [validate_sound](RustyLR/Generator.lean) connects two
 statements about the same declared starts and original token identities.
 Both quantify over **all finite words**, including the empty word.
 
@@ -292,7 +292,9 @@ layouts or optimizations. This result concerns whether **some** syntax
 path succeeds. It does not equate parse trees, multiplicities or tied
 choices across grammar rewrites. The [ordered path proof](README.md#ordered-syntax-paths)
 starts at the ordered builder rows of one translation. It covers
-multiplicity and early stopping there.
+multiplicity and early stopping there. The optional [uniqueness proof](Uniqueness.md)
+adds a comparison across two builds. It proves that both eventually
+enumerate the same number of syntactic successes, either zero or one.
 
 ## Proof boundary
 
