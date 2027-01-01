@@ -119,22 +119,24 @@ rusty_lr = {{ path = {json.dumps(str(ROOT / "rusty_lr"))}, default-features = fa
 mod parser;
 fn main() {
     for item in parser::EContext::new().parse_all_with_witness("x-x-x-x").unwrap() {
-        println!("{}", item.unwrap().witness);
+        let answer = item.unwrap();
+        println!("[{},{}]", answer.witness, answer.value);
     }
     for item in parser::SContext::new().parse_all_with_witness("w!").unwrap() {
         let answer = item.unwrap();
         assert_eq!(answer.value, 7);
-        println!("{}", answer.witness);
+        println!("[{},{}]", answer.witness, answer.value);
     }
     for item in parser::TContext::new().parse_all_with_witness("λ").unwrap() {
-        println!("{}", item.unwrap().witness);
+        println!("[{},null]", item.unwrap().witness);
     }
 }
 """, encoding="utf8")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
     result = run("cargo", "run", "--quiet", "--offline", "--manifest-path", app / "Cargo.toml",
                  env=dict(os.environ, CARGO_TARGET_DIR=str(target)))
-    paths = [json.loads(line) for line in result.stdout.splitlines()]
+    answers = [json.loads(line) for line in result.stdout.splitlines()]
+    paths = [path for path, _ in answers]
     assert [p["start"] for p in paths] == [0] * 5 + [1] * 2 + [2] * 2, paths
     assert [p["slots"] for p in paths[5:]] == [[1], [2], [0], [1]], paths
     assert len({tuple(p["slots"]) for p in paths[:5]}) == 5, paths
@@ -148,10 +150,14 @@ fn main() {
     i = save(app / "input.json", dict(start=1, kind="char", tokens=list(map(ord, "w!"))))
     run(CHECKER, "--check-first", cert, i, save(app / "b.json", paths[5]), reject=True)
     run(CHECKER, "--check-all", cert, i, save(app / "bc.json", paths[5:7]), reject=True)
+    from actions import runtime_values
+    runtime_values(app, cert, answers)
 
 
 def main(cli, tmp):
     runtime(cli, tmp)
+    from actions import locations
+    locations(cli, tmp, emit)
     subprocess.run(["lake", "env", "lean", "PathTests.lean"], cwd=HERE, check=True)
     word = dict(start=0, kind="char", tokens=[ord("λ")])
     first = dict(version=1, start=0, slots=[0])
