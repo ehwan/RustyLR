@@ -65,7 +65,10 @@ def runtime_objects(work, cxx):
             extra = [f"-I{mi}/include", f"-I{mi}/src", "-DMI_SHARED_LIB", "-DMI_SHARED_LIB_EXPORT",
                      "-DMI_WIN_NOREDIRECT", "-DMI_MAX_ALIGN_SIZE=8", "-DMI_SECURE=0", "-O3",
                      "-ftls-model=local-exec"]
-        if path.name == "openssl.cpp":
+        elif WINDOWS and path == src / "runtime/io.cpp":
+            # Keep windows.h from loading Winsock 1 before libuv's Winsock 2.
+            extra = ["-DWIN32_LEAN_AND_MEAN"]
+        elif path.name == "openssl.cpp":
             # Only this translation unit uses upstream's no-OpenSSL branch.
             # The two version queries return zero. No TLS library is linked.
             extra = ["-DLEAN_EMSCRIPTEN"]
@@ -103,6 +106,13 @@ def build_checker(work, project, output):
     if b"1.53.0\0" not in (lib / "libuv.a").read_bytes():
         raise ValueError("Review the version and notices of the SDK's libuv")
     objects = generated_objects(project) + runtime_objects(work, cxx)
+    if WINDOWS:
+        # Lean's generated main reads char **argv as UTF-8. Set the process
+        # code page before the CRT converts the UTF-16 command line to argv.
+        manifest = work / "manifest.obj"
+        subprocess.run([work / LLVM / "bin/llvm-windres.exe", "-O", "coff", "-i", "-", "-o", manifest],
+                       cwd=project.parent / "scripts/dist", input=b'1 24 "checker.manifest"\n', check=True)
+        objects.append(manifest)
     archives = [lib / "lean" / f"lib{name}.a" for name in ("Lean", "Std", "Init")]
     archives.append(lib / "libuv.a")
     args = [*objects, "-Wl,--gc-sections", "-Wl,--start-group", *archives, "-Wl,--end-group",

@@ -12,7 +12,9 @@ user's machine. See [installation and search order](../../verification/README.md
 
 Windows builds target the [UCRT ABI](https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html).
 A consuming Cargo project can use MSVC. The workflow tests this combination.
-Windows 11 x64 and Ubuntu 22.04 x86-64 are the local test platforms. The Windows
+Windows 11 x64 and Ubuntu 22.04 x86-64 are the local test platforms. For direct
+certificate paths, the checker sets the [process UTF-8 code page](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page)
+via an embedded manifest (Windows 10 version 1903 or newer). The Windows
 executables are unsigned. Other architectures, musl and macOS need separate review.
 
 ## Build without publishing

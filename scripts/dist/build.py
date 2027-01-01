@@ -97,6 +97,14 @@ def archive_and_test(bundle, source, work):
     env = dict(os.environ, RUSTYLR_CHECKER=str(installed / f"rustylr-check{EXE}"))
     subprocess.run([sys.executable, "-B", source / "verification/check.py", installed / f"rustylr{EXE}"],
                    cwd=source, env=env, check=True)
+    if WINDOWS:
+        # CLI replay uses stdin, so also exercise a direct non-ASCII filename.
+        certificate = work / "한글 \U0001f4c4.json"
+        subprocess.run([installed / "rustylr.exe", "--emit-certificate", certificate,
+                        source / "example/calculator/src/parser.rustylr", work / "parser.rs"],
+                       env=env, stdout=subprocess.DEVNULL, check=True)
+        subprocess.run([installed / "rustylr-check.exe", "--stack-depth", certificate],
+                       env=env, check=True)
     # A Cargo consumer on Windows can use MSVC even though the released
     # executables use LLVM-MinGW. They exchange JSON over a pipe.
     host = "x86_64-pc-windows-msvc" if WINDOWS else TARGET
