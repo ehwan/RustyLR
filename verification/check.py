@@ -492,6 +492,44 @@ def early_mutations(records, calculator, sparse, optional, chain, inline, ties, 
     print(f"Rejected {count} early-stage mutations")
 
 
+def ambiguity_replay(cli, tmp):
+    """Exercise the normal generator and the standalone checker on a real diagnostic."""
+    grammar = ROOT / "example/diagnostics/multiple.rustylr"
+    cert = tmp / "ambiguity.json"
+    args = cli, grammar, tmp / "ambiguity.rs"
+    run(*args, "--emit-certificate", cert)
+    if os.name == "posix":
+        # Ordinary generation must check these same bytes without an export flag.
+        capture = tmp / "ordinary.json"
+        probe = tmp / "observe-checker"
+        probe.write_text('#!/bin/sh\ncat > "$CAPTURE"\nexec "$CHECKER" "$@" < "$CAPTURE"\n')
+        probe.chmod(0o755)
+        run(*args, env=dict(os.environ, RUSTYLR_CHECKER=str(probe),
+                            CAPTURE=str(capture), CHECKER=str(CHECKER)))
+        if capture.read_bytes() != cert.read_bytes():
+            raise RuntimeError("Ordinary generation checked different ambiguity evidence")
+    run(CHECKER, cert)
+    run(*args, "--verify-certificate", cert)
+    records = json.loads(cert.read_bytes())
+    sites, runs = dict(records)["ambiguities"]
+    if len(sites) != 1 or len(runs) != 1:
+        raise RuntimeError("Expected one ambiguity among the four conflict examples")
+    inspection = run(cli, "playground", grammar, "--inspect-certificate", cert)
+    if b"Ambiguity witnesses" not in inspection.stdout:
+        raise RuntimeError("Certificate inspector missed the reported witness")
+    bad = deepcopy(records)
+    dict(bad)["ambiguities"][1][0]["right"].pop()
+    reject_at(bad, "invalid ambiguity evidence")
+    bad = deepcopy(records)
+    dict(bad)["ambiguities"][1].clear()
+    reject_at(bad, "incomplete ambiguity evidence")
+    # Only a fresh build can tell that the entire claim was omitted.
+    stripped = [r for r in records if r[0] != "ambiguities"]
+    cert.write_text(json.dumps(stripped, separators=(",", ":"), ensure_ascii=False))
+    if b"Certificate differs" not in run(*args, "--verify-certificate", cert, reject=True).stderr:
+        raise RuntimeError("Missing ambiguity did not fail replay against the grammar")
+
+
 def generation_policy(cli, tmp):
     """Optional absence must be distinguishable from a failed or required check."""
     grammar = ROOT / "example/calculator/src/parser.rustylr"
@@ -500,8 +538,10 @@ def generation_policy(cli, tmp):
     missing = dict(os.environ, RUSTYLR_CHECKER=str(tmp / "absent"))
     args = cli, grammar, parser
     skipped = b"RustyLR skipped verification"
-    if run(*args, env=missing).stderr.count(skipped) != 1:
-        raise RuntimeError("expected one warning for generation without a checker")
+    warning = run(*args, env=missing).stderr
+    if (warning.count(skipped) != 1 or b"PATH" not in warning
+            or b"README.md#verification-with-lean" not in warning):
+        raise RuntimeError("expected one warning with a link to the checker setup")
     run(*args, "--check", env=missing)
     original = parser.read_bytes()
     cert.write_bytes(b"previous")
@@ -665,6 +705,7 @@ Never: 't' Never;
 
 def main(cli, tmp):
     generation_policy(cli, tmp)
+    ambiguity_replay(cli, tmp)
     empty_set_mutations(cli, tmp)
     class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.

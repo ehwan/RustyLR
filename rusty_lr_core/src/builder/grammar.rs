@@ -106,6 +106,9 @@ pub struct Grammar<Term, NonTerm> {
     /// unresolved conflict reports before display sampling. Replaced on each
     /// build. Missing evidence does not establish unambiguity.
     pub confirmed_ambiguities: Option<Vec<super::ConfirmedAmbiguity<Term>>>,
+    #[cfg(feature = "verification")]
+    #[doc(hidden)]
+    pub ambiguity_evidence: Option<super::AmbiguityEvidence<Term>>,
     /// Set to `Some(Default::default())` to retain every reduce/reduce
     /// lookahead with a confirmed ambiguity per diagnostic group, including
     /// confirmations omitted from the display sample. Replaced on each build.
@@ -131,6 +134,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             rules_map: Default::default(),
             expand_cache: Default::default(),
             confirmed_ambiguities: None,
+            #[cfg(feature = "verification")]
+            ambiguity_evidence: None,
             reduce_ambiguities: None,
             diagnostic_usage: None,
 
@@ -848,7 +853,13 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 }
             }
         }
+        #[cfg(feature = "verification")]
+        let evidence = analysis.evidence.take();
         self.confirmed_ambiguities = analysis.into_confirmed();
+        #[cfg(feature = "verification")]
+        {
+            self.ambiguity_evidence = evidence;
+        }
         self.reduce_ambiguities = ambiguities;
         self.diagnostic_usage = usage;
     }
@@ -865,6 +876,11 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     {
         if let Some(confirmed) = &mut self.confirmed_ambiguities {
             confirmed.clear();
+        }
+        #[cfg(feature = "verification")]
+        if let Some(evidence) = &mut self.ambiguity_evidence {
+            evidence.sites.clear();
+            evidence.runs.clear();
         }
         if let Some(groups) = &mut self.reduce_ambiguities {
             groups.clear();

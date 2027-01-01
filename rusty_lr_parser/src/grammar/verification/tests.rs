@@ -2,6 +2,173 @@ use super::*;
 use crate::grammar::tests::build_full;
 use quote::quote;
 
+// Collect the two independent lists actually sent to the checker. Requiring
+// an exact size prevents a disabled hook from satisfying a positive fixture.
+fn witnesses<const N: usize>(g: &Grammar) -> ([Value; N], [Value; N]) {
+    let (sites, runs) = g.ambiguities().unwrap();
+    (sites.try_into().unwrap(), runs.try_into().unwrap())
+}
+
+fn replay(g: &Grammar, sites: &[Value], runs: &[Value]) -> Result<(), String> {
+    check_fragments(&[g.table_fragment(), json!(["ambiguities", [sites, runs]])])
+}
+
+fn reject_replay(g: &Grammar, site: &Value, run: &Value) {
+    let error = replay(g, std::slice::from_ref(site), std::slice::from_ref(run)).unwrap_err();
+    assert!(error.contains("invalid ambiguity evidence"), "{error}");
+}
+
+#[test]
+fn ambiguity_replays_the_held_token_before_the_fork() {
+    let build = |precedence| {
+        build_full(quote! {
+            %optimize none; %tokentype char; %start E; #precedence
+            E: E '-' E | 'n';
+        })
+    };
+    let g = build(quote! {});
+    let ([site], [run]) = witnesses(&g);
+    // The atom before the second minus of n-n-n reduces on that minus.
+    assert_eq!(run["history"].as_array().unwrap().last(), Some(&json!(1)));
+    assert_eq!(site["b"], Value::Null);
+    let corrupt = |edit: fn(&mut Value, &mut Value)| {
+        let (mut p, mut w) = (site.clone(), run.clone());
+        edit(&mut p, &mut w);
+        reject_replay(&g, &p, &w);
+    };
+    corrupt(|_, w| {
+        w["history"].as_array_mut().unwrap().pop();
+    });
+    corrupt(|p, _| p["state"] = json!(0));
+    corrupt(|p, _| p["term"] = json!([2, 0]));
+    corrupt(|_, w| w["start"] = json!(1));
+    corrupt(|p, w| {
+        w["right"] = w["left"].clone();
+        p["b"] = p["a"].clone();
+    });
+    corrupt(|_, w| {
+        for branch in ["left", "right"] {
+            w[branch].as_array_mut().unwrap().pop();
+        }
+    });
+    // A missing shift field must not decode as an explicit null.
+    let mut missing = site.clone();
+    missing.as_object_mut().unwrap().remove("b");
+    assert!(
+        replay(&g, &[missing], std::slice::from_ref(&run))
+            .unwrap_err()
+            .contains("missing certificate fields")
+    );
+
+    let pruned = build(quote! { %left '-'; });
+    let ([], []) = witnesses(&pruned);
+    reject_replay(&pruned, &site, &run);
+
+    let _ = g.emit_compiletime();
+    let records: Vec<Value> = serde_json::from_str(&g.verify_emission().unwrap().unwrap()).unwrap();
+    let i = records.iter().position(|r| r[0] == "early").unwrap();
+    assert_eq!(records[i + 1], json!(["ambiguities", [[site], [run]]]));
+}
+
+#[test]
+fn ambiguity_checks_every_reported_pair_before_display_sampling() {
+    let build = |priority| {
+        build_full(quote! {
+            %optimize none; %tokentype char; %start S;
+            S: A 'b' | B 'b' | C 'b' | D 'b';
+            A: 'p'; B: 'p' #priority; C: 'p'; D: 'p';
+        })
+    };
+    let g = build(quote! {});
+    let (sites, runs) = witnesses::<6>(&g);
+    for (i, site) in sites.iter().enumerate() {
+        assert!(!sites[..i].contains(site));
+    }
+    // A/C and B/C both accept pb. Neither can certify the other's site.
+    assert_eq!(runs[1]["right"], runs[3]["right"]);
+    assert_ne!(sites[1]["a"], sites[3]["a"]);
+    reject_replay(&g, &sites[3], &runs[1]);
+    reject_replay(&g, &sites[1], &runs[3]);
+    assert!(replay(&g, &sites, &runs[..5]).is_err());
+    assert!(replay(&g, &sites[..5], &runs).is_err());
+    assert!(replay(&g, &[], &[]).is_err());
+    let mut duplicates = (sites.clone(), runs.clone());
+    duplicates.0[5] = sites[0].clone();
+    duplicates.1[5] = runs[0].clone();
+    assert!(replay(&g, &duplicates.0, &duplicates.1).is_err());
+
+    let pruned = build(quote! { %dprec 1 });
+    let ([], []) = witnesses(&pruned);
+    reject_replay(&pruned, &sites[3], &runs[3]);
+}
+
+#[test]
+fn ambiguity_shared_shift_records_one_run_pair_per_report() {
+    let mut g = build_full(quote! {
+        %optimize none; %tokentype char; %start S;
+        S: A '+' 'x' | A '+' 'y' | 'p' '+' 'x' | 'p' '+' 'y';
+        A: 'p';
+    });
+    let before = witnesses::<1>(&g);
+    g.builder.confirmed_ambiguities = Some(Vec::new());
+    g.build_grammar();
+    // The second pass also probes each production behind the shift.
+    assert_eq!(g.builder.confirmed_ambiguities.as_ref().unwrap().len(), 2);
+    assert_eq!(witnesses::<1>(&g), before);
+}
+
+#[test]
+#[should_panic(expected = "incomplete ambiguity evidence")]
+fn ambiguity_missing_completion_cannot_skip_verification() {
+    let mut g = build_full(quote! {
+        %optimize none; %tokentype char; %start S;
+        S: A | B; A: 'p'; B: 'p';
+    });
+    g.builder.ambiguity_evidence.as_mut().unwrap().runs.clear();
+    g.verify_translation();
+}
+
+#[test]
+fn ambiguity_completes_a_merge_on_one_common_suffix() {
+    let g = build_full(quote! {
+        %optimize none; %tokentype char; %start S;
+        S: C 'x' 'y' | C 'x' 'y' 'y';
+        C: A | B; A: 'p'; B: 'p';
+    });
+    let (sites, [run]) = witnesses::<1>(&g);
+    // Only x is known at the merge. Both paths must continue to y and EOF.
+    let mut longer = run.clone();
+    let tokens = longer["tokens"].as_array_mut().unwrap();
+    assert_eq!(tokens.len(), 3);
+    tokens.push(tokens[2].clone());
+    for branch in ["left", "right"] {
+        let path = longer[branch].as_array_mut().unwrap();
+        assert_eq!(path.split_off(path.len() - 2), [json!(0), Value::Null]);
+        path.extend([Value::Null, json!(1), Value::Null]);
+    }
+    replay(&g, &sites, std::slice::from_ref(&longer)).unwrap();
+    longer["left"] = run["left"].clone();
+    reject_replay(&g, &sites[0], &longer); // pxy vs pxyy
+}
+
+#[test]
+fn ambiguity_can_fork_on_eof_and_respects_suppression() {
+    let build = |allow| {
+        build_full(quote! {
+            %tokentype char; %start Root; %start S; #allow
+            Root: "other";
+            S: A | B; A: 'p' 'q'; B: 'p' 'q';
+        })
+    };
+    let g = build(quote! {});
+    let ([site], [w]) = witnesses(&g);
+    assert!(g.state_certificates.last().unwrap().input.len() > g.states.len());
+    assert_eq!(w["start"], json!(1));
+    assert_eq!(site["term"], json!([2, 0]));
+    let suppressed = build(quote! { %allow reduce_reduce_conflict($); });
+    let ([], []) = witnesses(&suppressed);
+}
+
 #[test]
 fn rebuilding_keeps_the_first_empty_set_snapshot() {
     let mut g = crate::grammar::tests::build_grammar_only(quote! {

@@ -25,6 +25,6 @@ default = []
 playground-bindings = []
 # The browser can compare snapshots without the native checker.
 certificate-data = ["dep:serde_json"]
-verification = ["certificate-data"]
+verification = ["certificate-data", "rusty_lr_core/verification"]
 # Exercise every intermediate grammar in the generator's own unit tests.
 verification-tests = ["verification"]

@@ -213,6 +213,44 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
         Ok(out)
     }
 
+    // Materialize one common continuation for Lean, preserving the token
+    // already tested at the merge. Keep this work off the diagnostic budget.
+    #[cfg(any(test, feature = "verification"))]
+    pub(super) fn completion(
+        &self,
+        stack: &[usize],
+        follow: Token<T>,
+        mut budget: Budget,
+    ) -> Option<Vec<(Token<T>, Vec<usize>)>> {
+        let mut queue = Steps::new();
+        let mut seen = BTreeSet::new();
+        for step in self.steps(stack, follow, None, None, &mut budget).ok()? {
+            queue.push_back(vec![step]);
+        }
+        while let Some(mut path) = queue.pop_front() {
+            let last = path.last()?;
+            if !last.term.is_eof() {
+                if !seen.insert(last.stack.clone()) {
+                    continue;
+                }
+                let mut ends = self
+                    .steps(&last.stack, Token::Eof, None, None, &mut budget)
+                    .ok()?;
+                let Some(end) = ends.pop() else {
+                    self.extend_trace(&path, &mut queue, &mut budget).ok()?;
+                    continue;
+                };
+                path.push(end);
+            }
+            return Some(
+                path.into_iter()
+                    .map(|s| (s.term, s.reductions.to_vec()))
+                    .collect(),
+            );
+        }
+        None
+    }
+
     fn extend_trace(&self, path: &[Step<T>], queue: &mut Steps<T>, b: &mut Budget) -> Search<()> {
         let top = &path.last().unwrap().stack;
         let state = &self.states[*top.last().unwrap()];
@@ -433,6 +471,25 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_holds_the_follow_and_never_returns_a_partial_trace() {
+        use crate::builder::{Grammar, State};
+        let grammar = Grammar::<Token<char>, char>::new();
+        let mut rows = vec![State::new(); 3];
+        let x = Token::Terminal('x');
+        rows[0].shift_goto_map_term.insert(Token::Eof, 2);
+        rows[0].shift_goto_map_term.insert(x, 1);
+        rows[1].shift_goto_map_term.insert(Token::Eof, 2);
+        let lr = Analysis::new(&grammar, &rows);
+        let before = lr.replay_budget.0;
+        assert_eq!(lr.completion(&[0], x, Budget(1)), None);
+        assert_eq!(
+            lr.completion(&[0], x, Budget(32)),
+            Some(vec![(x, vec![]), (Token::Eof, vec![])])
+        );
+        assert_eq!(lr.replay_budget.0, before);
+    }
 
     #[test]
     fn insertion_requires_a_preserved_boundary() {

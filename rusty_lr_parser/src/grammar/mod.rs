@@ -547,6 +547,10 @@ impl Grammar {
 
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+        #[cfg(feature = "verification")]
+        {
+            self.builder.ambiguity_evidence = self.checker.is_some().then(Default::default);
+        }
         // Only the actual table counts. Optimization probes build other tables.
         self.builder.diagnostic_usage = (!self.precedence_types.is_empty()
             || !self.conflict_exceptions.is_empty())

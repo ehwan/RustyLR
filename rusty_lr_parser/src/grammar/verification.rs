@@ -174,8 +174,7 @@ impl Grammar {
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
-    pub(super) fn verify_translation(&self) {
-        self.clear_encoding();
+    fn table_fragment(&self) -> Value {
         // Analysis can stop here, before code generation. Replay the same
         // state and normalization evidence that accompanies a complete file.
         let evidence = self.evidence.borrow();
@@ -183,11 +182,61 @@ impl Grammar {
             .iter()
             .filter(|r| r[0] == "normalization" || r[0] == "early")
             .collect::<Vec<_>>();
-        check_fragments(&[json!([
+        json!([
             "tables",
             [self.certificate_header(), [stages, self.tables()]]
-        ])])
-        .unwrap_or_else(|e| panic!("table validation failed: {e}"));
+        ])
+    }
+
+    // Collect the reports separately from the accepting runs. Exhausting
+    // the completion budget must not silently remove a reported pair.
+    fn ambiguities(&self) -> Result<(Vec<Value>, Vec<Value>), String> {
+        let evidence = self
+            .builder
+            .ambiguity_evidence
+            .as_ref()
+            .ok_or("missing ambiguity evidence from the builder")?;
+        let sites = evidence
+            .sites
+            .iter()
+            .map(|&(state, t, [a, b])| json!({"state": state, "term": term(t), "a": a, "b": b}))
+            .collect();
+        let runs = evidence
+            .runs
+            .iter()
+            .map(|(input, [left, right])| {
+                let [Term::VirtualStart(start), tokens @ .., Term::Eof] = input.as_slice() else {
+                    return Err("ambiguity evidence lacks the virtual start or EOF");
+                };
+                let tokens = tokens
+                    .iter()
+                    .map(|t| t.to_term().ok_or("invalid ambiguity input token"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                // Include reductions on the held token in the shared history.
+                let n = left.iter().zip(right).take_while(|(x, y)| x == y).count();
+                Ok(json!({
+                    "start": start, "tokens": tokens, "history": &left[..n],
+                    "left": &left[n..], "right": &right[n..]
+                }))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((sites, runs))
+    }
+
+    fn append_ambiguities(&self, records: &mut Vec<Value>) -> Result<(), String> {
+        let (sites, runs) = self.ambiguities()?;
+        if !sites.is_empty() || !runs.is_empty() {
+            records.push(json!(["ambiguities", [sites, runs]]));
+        }
+        Ok(())
+    }
+
+    #[cfg(all(test, feature = "verification-tests"))]
+    pub(super) fn verify_translation(&self) {
+        self.clear_encoding();
+        let mut records = vec![self.table_fragment()];
+        self.append_ambiguities(&mut records).unwrap();
+        check_fragments(&records).unwrap_or_else(|e| panic!("table validation failed: {e}"));
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
@@ -231,6 +280,7 @@ impl Grammar {
         let evidence = self.evidence.borrow();
         let emitted = |r: &&serde_json::Value| r[0] == "encoding" || r[0] == "counted";
         records.extend(evidence.iter().filter(|r| !emitted(r)).cloned());
+        self.append_ambiguities(&mut records)?;
         records.extend(self.tables());
         records.extend(evidence.iter().filter(emitted).cloned());
         let text = serde_json::to_string(&records).map_err(|e| e.to_string())?;
@@ -270,7 +320,7 @@ pub(super) fn find_checker() -> std::io::Result<PathBuf> {
         Error::new(
             ErrorKind::NotFound,
             format!(
-                "{detail} Set RUSTYLR_CHECKER to the absolute path of rustylr-check or install it on PATH."
+                "{detail} See https://github.com/ehwan/RustyLR/blob/main/README.md#verification-with-lean"
             ),
         )
     };
@@ -285,7 +335,10 @@ pub(super) fn find_checker() -> std::io::Result<PathBuf> {
         return if path.try_exists()? {
             Ok(path)
         } else {
-            Err(missing(&format!("No checker at {}.", path.display())))
+            Err(missing(&format!(
+                "No rustylr-check at {}. Update RUSTYLR_CHECKER or unset it to search PATH.",
+                path.display()
+            )))
         };
     }
     let name = format!("rustylr-check{}", std::env::consts::EXE_SUFFIX);
@@ -306,7 +359,9 @@ pub(super) fn find_checker() -> std::io::Result<PathBuf> {
             }
         }
     }
-    Err(missing("Could not find rustylr-check."))
+    Err(missing(
+        "Could not find rustylr-check. Build it and add it to PATH.",
+    ))
 }
 
 fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {

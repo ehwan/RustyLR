@@ -25,4 +25,6 @@ source = ["dep:unicode-width"]
 std = ["arrayvec/std", "rustc-hash/std"]
 builder = ["std"]
 diagnostic-replay = ["builder"]
+# Enable opt-in evidence collection for verified parser generation.
+verification = ["builder"]
 tree = ["std", "dep:termtree"]

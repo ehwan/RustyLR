@@ -135,6 +135,9 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
         &mut self,
         augmented: N,
         stack: &Stack,
+        #[cfg(feature = "verification")] mut evidence: Option<
+            &mut crate::builder::AmbiguityEvidence<Token<T>>,
+        >,
         [left, right]: [impl DoubleEndedIterator<Item = &'t DerivationTree<Token<T>, N>>; 2],
         allowed: impl Fn(Token<T>) -> bool,
         mut capture: impl FnMut(Vec<Token<T>>, [Vec<Option<usize>>; 2], usize),
@@ -177,6 +180,30 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
                 // Retain context only after a successful proof. Bound the optional
                 // work separately so display limits cannot affect the search.
                 let mut save = |this: &Self| {
+                    let path = |actions: &[Action<T>]| {
+                        actions
+                            .iter()
+                            .map(|act| match act {
+                                Action::Shift(_) => None,
+                                Action::Reduce(id) => Some(*id),
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    #[cfg(feature = "verification")]
+                    if let Some(out) = &mut evidence
+                        && let Some(suffix) = this.completion(stack, t, Budget(CANDIDATE_WORK))
+                    {
+                        let mut input: Vec<_> = a.iter().filter_map(word).collect();
+                        let mut paths = [path(&a), path(&c)];
+                        for (token, ids) in suffix {
+                            input.push(token);
+                            for branch in &mut paths {
+                                branch.extend(ids.iter().copied().map(Some));
+                                branch.push(None);
+                            }
+                        }
+                        out.runs.push((input, paths));
+                    }
                     if !cfg!(feature = "diagnostic-replay") || a.len() + c.len() > 2048 {
                         return;
                     }
@@ -194,15 +221,6 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
                         input.get(pos).copied().unwrap_or(Token::Eof),
                     ) else {
                         return;
-                    };
-                    let path = |actions: &[Action<T>]| {
-                        actions
-                            .iter()
-                            .map(|act| match act {
-                                Action::Shift(_) => None,
-                                Action::Reduce(id) => Some(*id),
-                            })
-                            .collect()
                     };
                     capture(input, [path(&a), path(&c)], *prefix.last().unwrap());
                 };
