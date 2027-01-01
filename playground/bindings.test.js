@@ -18,7 +18,10 @@ const brief = rows => rows.map(r => [r.label, r.span, r.raw]);
 
 test("the inspection request preserves every unoptimized node and DFS event", async () => {
   for (const { grammar: source, input } of [...examples, ...require("./guided.json")]) {
-    const { origins, explicit_location, single_items, cells, ...base } = await engine.raw({ op: "bindings", source, input });
+    const { origins, explicit_location, single_items, cells, classes, ...base } = await engine.raw({ op: "bindings", source, input });
+    assert.equal(classes.length, base.chars.length);
+    for (const [i, [, key]] of Object.entries(cells ?? {}))
+      assert.equal(key, String(classes[base.steps[i].pos] ?? "eof"));
     assert.deepEqual(base, await engine.raw({ op: "parse", source, input }));
     assert.deepEqual(Object.keys(cells ?? {}).map(Number),
       base.steps.flatMap((s,i) => s.type === "fork" && s.on_error == null ? [i] : []));

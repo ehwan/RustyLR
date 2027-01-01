@@ -558,6 +558,34 @@ test("grammar analysis exposes state numbers and precedence decisions before par
   await assert.rejects(RustyLR.analyze("%start S; S: Missing;"));
 });
 
+test("state views preserve LR item positions, transitions and the exact generator listing", async () => {
+  const grammar = "%start S; S: | 'a';";
+  for (const analysis of [false, true]) {
+    const row = await RustyLR.stateView(grammar, 1, "none", analysis);
+    assert.equal(row.raw, await RustyLR.state(grammar, 1, "none", analysis));
+    const empty = row.items.find(item => !item.rhs.length);
+    assert.equal(empty.dot, 0);
+    assert.equal(empty.source, "S");
+    assert.equal(row.items.find(i => i.rhs.includes("eof")).source, null);
+    assert.equal(row.cells.find(c => c.key === "eof").reductions[0].id, empty.id);
+    for (const edge of [row.cells.find(c => c.shift).shift, ...row.gotos]) {
+      const next = await RustyLR.stateView(grammar, edge.target, "none", analysis);
+      assert.ok(next.from.includes(1));
+    }
+    assert.deepEqual(row.from, [0]);
+    await assert.rejects(RustyLR.stateView(grammar, 10000, "none", analysis), /does not exist/);
+  }
+  const chain = "%start S; S: 'a' 'b' 'c' 'd' 'e' 'f';";
+  const row = await RustyLR.stateView(chain, 2, "balanced");
+  assert.equal(row.raw, await RustyLR.state(chain, 2, "balanced"));
+  assert.match(row.chain.symbol, /'b' .* 'f'/);
+  const target = await RustyLR.stateView(chain, row.chain.target, "balanced");
+  assert.ok(target.from.includes(2));
+  const raw = await RustyLR.stateView(chain, 2, "balanced", true);
+  assert.equal(raw.chain, null);
+  assert.ok(raw.cells.some(c => c.shift?.symbol === "'b'"));
+});
+
 test("Context includes all arrivals at a prefix regardless of the remaining input", async () => {
   const { grammar } = examples[1];
   for (const input of ["ab", "abx", "aby", "abz"]) {

@@ -128,6 +128,8 @@
   }
 
   const state = (source, index, level = "none", analysis = false) => raw({op: "state", source, index, level, analysis});
+  const stateView = (source, index, level = "none", analysis = false) =>
+    raw({op:"stateview", source, index, level, analysis});
   const optimization = (source, level = "balanced") => raw({op: "optimization", source, level});
   const analyze = (source, level, interactive = false) => raw({op: "analyze", source, level, interactive});
   const samples = () => raw({op: "samples"});
@@ -138,6 +140,6 @@
   const parse = (source, input, start, level = "none") => traceFor(source, input, start, level, false);
   const recover = (source, input, start, level = "none") => traceFor(source, input, start, level, true);
   const outline = source => raw({op:"outline", source});
-  globalThis.RustyLR = {recover, certificate, raw, parse, diagram, outline, state, analyze, optimization, samples, replay};
+  globalThis.RustyLR = {recover, certificate, raw, parse, diagram, outline, state, stateView, analyze, optimization, samples, replay};
   if (typeof module !== "undefined") module.exports = globalThis.RustyLR;
 })();

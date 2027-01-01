@@ -442,6 +442,7 @@ pub(super) fn inspect(
         single_items: std::collections::BTreeMap<usize, (usize, usize)>,
         #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         cells: std::collections::BTreeMap<usize, (usize, String)>,
+        classes: Vec<usize>,
         origins: Vec<Origin>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         recovery_unavailable: bool,
@@ -469,17 +470,21 @@ pub(super) fn inspect(
     // production the stack belongs to. Leave multi-item states to Context.
     let mut single_items = std::collections::BTreeMap::new();
     let mut cells = std::collections::BTreeMap::new();
+    let classes = super::timeline::classify(&project.grammar, input)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
     if trace.branches.len() > 1 {
-        use super::timeline::{Event, classify};
+        use super::timeline::Event;
         use rusty_lr_core::TerminalSymbol;
-        let tokens = classify(&project.grammar, input)?;
         for (i, step) in trace.steps.iter().enumerate() {
             if let Event::Fork { on_error: None, .. } = &step.event
                 && let Some(analysis) = project.grammar.analysis_index(step.state)
             {
-                let term = tokens
+                let term = classes
                     .get(step.pos)
-                    .map_or(TerminalSymbol::Eof, |(id, _)| TerminalSymbol::Terminal(*id));
+                    .copied()
+                    .map_or(TerminalSymbol::Eof, TerminalSymbol::Terminal);
                 cells.insert(i, (analysis, term.to_string()));
             }
             let state = &project.grammar.states[step.state];
@@ -493,6 +498,7 @@ pub(super) fn inspect(
         bypasses: bypasses(&project, &trace, input)?,
         single_items,
         cells,
+        classes,
         trace,
         level: match selected {
             Optimization::None => None,

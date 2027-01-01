@@ -27,7 +27,7 @@ function compareLookahead(report, initial, select, inspect, close) {
     const bounded = result.kind === "bounded";
     const verdict = bounded ? "k ≤ " + result.tokens : infinite ? "No fixed bound" : "Unknown";
     state.textContent = "Inspect analysis state " + selection.state;
-    state.onclick = () => inspect(selection.state);
+    state.onclick = () => inspect(selection.state, state);
     for (const [i, b] of [...choices.children].entries())
       b.setAttribute("aria-pressed", String(report.lookahead[i] === pair));
 

@@ -1,0 +1,58 @@
+/* All neighboring states belong to the same generator table as this row. */
+#analysis.showState > :is(#reports, #tableChanges, #tableSummary, #analysisSummary),
+#analysis.showState #lookahead > :not(.pairTitle) { display: none }
+#analysis #analysisState {
+  max-height: none; background: white; border: 1px solid #cedaea; padding: 15px;
+  font: inherit; font-size: 14px; overflow: visible;
+}
+.lrActions p { margin: 5px 0; color: #963311; font-size: 14px }
+#stateStatus { color: #904019; font-size: 14px; margin: 10px 0 }
+#stateStatus:empty { display: none }
+#inspectState #stateReturn, #exploreState {
+  background: white; color: #204372; border: 1px solid #c6d4ea;
+  font-size: 13px; padding-inline: 8px;
+}
+#stateReturn { margin-left: auto }
+#exploreState { margin-block: 0 8px }
+#inspectState #stateReturn:hover, #exploreState:hover { background: #eaf2fc }
+#analysisState .lrHeading { display: flex; gap: 6px 10px; justify-content: space-between; flex-wrap: wrap; align-items: center }
+#analysisState h3 { font-size: 17px; margin: 0 }
+#analysisState button { color: #1b4f90; font-size: 13px; padding: 3px 7px; text-align: left; overflow-wrap: anywhere }
+#analysisState .stateLink, .lrBack, .lrFilter { border: 1px solid #c5d5e9; background: white }
+#analysisState button:hover { background: #eaf2fc }
+#analysisState code { font-size: 13px; background: transparent; white-space: pre-wrap; overflow-wrap: anywhere }
+.lrActions {
+  padding: 12px; margin: 10px 0; background: #f2f6fc; border-radius: 9px;
+  display: grid; grid-template-columns: minmax(135px,30%) minmax(0,1fr); gap: 8px 16px;
+}
+.lrActions label { font-size: 13px; flex-direction: column; align-items: start; gap: 3px }
+.lrActions .picker { width: 100% }
+.lrActions .picker svg { position: absolute; top: 8px; right: 7px; pointer-events: none }
+#analysisState select { font-size: 13px; text-overflow: ellipsis; padding-left: 8px }
+.cellEffects ol { margin: 0; padding-left: 22px; color: #203755 }
+.cellEffects li { padding: 3px 0 3px 2px }
+.cellEffects li:only-child { list-style: none; margin-left: -22px }
+.cellEffects li::marker { color: #516684; font-size: 13px }
+.lrEdge { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; min-width: 0 }
+.lrEdge .stateLink { white-space: pre-wrap }
+.lrItems { margin: 12px 0 }
+.lrItems ul { margin: 6px 0 0; padding: 0; list-style: none; max-height: max(155px,30dvh); overflow: auto; color: #4d607c }
+.lrItems li { margin: 3px 0; border-left: 3px solid #e0e7f3; background: #f7f9fc; padding: 5px 8px; border-radius: 3px }
+.lrItems .lrMatch { border-color: #dd633e; background: #fff6f0; color: #24344a }
+#analysisState .lrSource { display: inline; min-height: 27px; min-width: 0; padding: 0 2px; text-decoration: underline; font: inherit }
+.lrDot { color: #b53915; font: bold 18px/1 var(--mono); vertical-align: -1px }
+.lrNeighbors { margin: 10px 0; font-size: 13px }
+.lrNeighbors > div { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px }
+.lrNeighbors > div { max-height: 22dvh; overflow: auto; padding: 4px }
+#analysisState .rawReport { margin-top: 12px }
+#analysisState pre { font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere }
+@media (max-width: 600px) {
+  #analysis #analysisState { padding: 10px }
+  #inspectState { padding: 8px; gap: 6px }
+  #inspectState #stateNumber { width: 72px }
+  #analysisState h3 { font-size: 16px }
+  .lrActions { padding: 8px; grid-template-columns: minmax(0,1fr); gap: 6px }
+  .lrActions label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 10px }
+  #analysisState .stateLink, #exploreState { min-height: 35px }
+  .lrItems li { padding: 4px 6px }
+}

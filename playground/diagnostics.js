@@ -50,12 +50,12 @@ const Diagnostics = (() => {
     return "Lookahead unknown";
   }
 
-  function reportText(message, open) {
+  function reportText(message, open, title = "Original report", label = "Copy report") {
     const section = element("details", "rawReport");
     section.open = open;
     const text = element("pre", "", message);
     text.tabIndex = 0;
-    const copy = element("button", "", "Copy report");
+    const copy = element("button", "", label);
     const status = element("span");
     status.setAttribute("role", "status");
     copy.onclick = async () => {
@@ -66,12 +66,12 @@ const Diagnostics = (() => {
         section.open = true;
         text.focus();
         document.getSelection().selectAllChildren(text);
-        status.textContent = "Report selected. Use Copy.";
+        status.textContent = "Text selected. Use Copy.";
       }
     };
     const controls = element("div", "reportCopy");
     controls.append(copy, status);
-    section.append(element("summary", "", "Original report"), controls, text);
+    section.append(element("summary", "", title), controls, text);
     return section;
   }
 
@@ -207,6 +207,6 @@ const Diagnostics = (() => {
       if (selectPair(first)) body.querySelector(".compareLookahead").click();
     };
   }
-  return {render, visits, cases};
+  return {render, visits, cases, reportText};
 })();
 if (typeof module !== "undefined") module.exports = Diagnostics;

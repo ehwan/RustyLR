@@ -342,6 +342,12 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             #[serde(default)]
             analysis: bool,
         },
+        StateView {
+            source: String,
+            index: usize,
+            level: String,
+            analysis: bool,
+        },
     }
     let run = || match serde_json::from_slice(bytes).map_err(|e| e.to_string())? {
         Request::Certificate {
@@ -397,6 +403,19 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             mode,
         )?),
         Request::Optimization { source, level } => json(&Project::compare(&source, &level)?),
+        Request::StateView {
+            source,
+            index,
+            level,
+            analysis,
+        } => {
+            let project = Project::build_with_state(
+                arguments(&source)?,
+                level.parse()?,
+                analysis.then_some(index),
+            )?;
+            state::view(&project.grammar, index, analysis)
+        }
         Request::State {
             source,
             index,
