@@ -9,6 +9,8 @@ mod query;
 #[cfg(feature = "verification-tests")]
 #[doc(hidden)]
 pub mod verification;
+#[cfg(feature = "witness")]
+pub(super) mod witness;
 
 use super::storage::copy_vec;
 
@@ -126,6 +128,9 @@ enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
 #[derive(Clone)]
 struct Checkpoint<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
     node: NodeId,
+
+    #[cfg(feature = "witness")]
+    choice_prefix: usize,
 
     /// Logical token index in the input stream where this checkpoint resumes.
     ///
@@ -370,6 +375,9 @@ pub struct Context<
     /// Stack of DFS backtracking checkpoints in reverse exploration order.
     checkpoints: Vec<Checkpoint<StateIndex, Data::Location, MAX_REDUCE_RULES>, Data::Allocator>,
 
+    #[cfg(feature = "witness")]
+    recording: Option<witness::Recording<Data::Allocator>>,
+
     /// Ring buffer of accepted tokens from `buffer_start_index` up to `next_input_index`.
     ///
     /// Kept empty whenever no live checkpoint exists so deterministic spans pay zero buffering
@@ -454,6 +462,18 @@ impl<
     Store: StreamStorage<Data>,
 > Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 {
+    #[inline(always)]
+    fn recording_choices(&self) -> bool {
+        #[cfg(feature = "witness")]
+        {
+            P::HAS_CONFLICTS && self.recording.is_some()
+        }
+        #[cfg(not(feature = "witness"))]
+        {
+            false
+        }
+    }
+
     /// Start a parse with the default `Global` allocator.
     ///
     /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
@@ -665,6 +685,10 @@ impl<
     }
     #[inline(always)]
     fn reset_inner<R: StackAllocation>(&mut self) -> Result<(), R::Error> {
+        #[cfg(feature = "witness")]
+        {
+            self.recording = None;
+        }
         self.columns = Store::default();
         self.active = None;
         self.checkpoints.clear();
@@ -721,6 +745,10 @@ impl<
     #[cold]
     #[inline(never)]
     fn abandon(&mut self) {
+        #[cfg(feature = "witness")]
+        {
+            self.recording = None;
+        }
         self.active = None;
         self.columns = Store::default();
         self.checkpoints.clear();
@@ -742,6 +770,8 @@ impl<
             pool: NodePool::new_in(allocator),
             active: None,
             checkpoints: Vec::new_in(allocator),
+            #[cfg(feature = "witness")]
+            recording: None,
             input_buffer: ReplayBuffer::new_in(allocator),
             buffer_start_index: 0,
             next_input_index: 0,
@@ -849,6 +879,14 @@ impl<
             columns.snapshot(&top.state_stack, &mut top.data_stack)?;
         }
         copy.active = self.active.clone();
+        #[cfg(feature = "witness")]
+        {
+            copy.recording = self
+                .recording
+                .as_ref()
+                .map(witness::Recording::try_copy)
+                .transpose()?;
+        }
         copy.checkpoints =
             crate::parser::allocation::copy_list(&self.checkpoints, |cp| Ok(cp.clone()))?;
         copy.input_buffer = self.input_buffer.try_copy()?;
@@ -1614,6 +1652,8 @@ impl<
         let mut remaining_reduces = ArrayVec::new();
         remaining_reduces.push(second);
         self.checkpoints.push_checked(Checkpoint {
+            #[cfg(feature = "witness")]
+            choice_prefix: self.choice_prefix(),
             node,
             input_index: index,
             kind: CheckpointKind::PendingActions {
@@ -1653,6 +1693,8 @@ impl<
         }
 
         self.checkpoints.push_checked(Checkpoint {
+            #[cfg(feature = "witness")]
+            choice_prefix: self.choice_prefix(),
             node,
             input_index: index,
             kind: CheckpointKind::PendingActions {
@@ -1722,6 +1764,8 @@ impl<
 
         self.pool.pin_node(node);
         self.checkpoints.push_checked(Checkpoint {
+            #[cfg(feature = "witness")]
+            choice_prefix: self.choice_prefix(),
             node,
             input_index,
             kind,
@@ -1786,9 +1830,13 @@ impl<
                             FeedPath::Plan(id) => id,
                         }
                     };
-                    if Data::HAS_MERGES {
+                    // Keep each surviving action visible to the recorder, even
+                    // when planning removed all its siblings.
+                    if Data::HAS_MERGES || self.recording_choices() {
                         let plan = self.feed_plan_container.plans[plan_id];
                         let Some(first) = plan.first_reduction() else {
+                            #[cfg(feature = "witness")]
+                            self.record_choice(node, class, None)?;
                             return Ok((
                                 node,
                                 plan.shift.unwrap(),
@@ -1835,6 +1883,8 @@ impl<
                     can_reuse_node,
                     next_plan,
                 } => {
+                    #[cfg(feature = "witness")]
+                    self.record_choice(node, class, Some(rule_index))?;
                     match Self::execute_reduce(
                         &mut self.pool,
                         self.tables,
@@ -1882,6 +1932,8 @@ impl<
                     }
                 }
                 StepEntry::ResumeShift(target, offset, fold) => {
+                    #[cfg(feature = "witness")]
+                    self.record_choice(node, class, None)?;
                     return Ok((node, target, offset, fold));
                 }
             }
@@ -1952,7 +2004,7 @@ impl<
             }
         }
         let forced = match entry {
-            StepEntry::ResumeShift(shift, offset, fold) => {
+            StepEntry::ResumeShift(shift, offset, fold) if !self.recording_choices() => {
                 Some(DirectAction::Shift(shift, offset, fold))
             }
             StepEntry::Fresh if P::HAS_CONFLICTS => {
@@ -2701,6 +2753,10 @@ impl<
         cp_idx: usize,
     ) -> AllocResult<ResumePlan<StateIndex, Data::Location>> {
         debug_assert_eq!(cp_idx + 1, self.checkpoints.len());
+        #[cfg(feature = "witness")]
+        if let Some(recording) = &mut self.recording {
+            recording.resume(self.checkpoints[cp_idx].choice_prefix);
+        }
         #[cfg(feature = "verification-tests")]
         let before = self.before_resume(cp_idx);
         let plan = match &mut self.checkpoints[cp_idx].kind {
@@ -4546,6 +4602,7 @@ impl<
             && !P::ERROR_USED
             && !Data::HAS_MERGES
             && Data::ELIDE_NOOP_LOCATION_STACK
+            && !self.recording_choices()
         {
             if let Some(ref direct) = P::DIRECT {
                 let node = active.node;
@@ -4969,6 +5026,8 @@ impl<
             }
             self.pool.pin_node(branch.node);
             self.checkpoints.push_checked(Checkpoint {
+                #[cfg(feature = "witness")]
+                choice_prefix: 0,
                 node: branch.node,
                 input_index: target_idx,
                 kind: CheckpointKind::PanicRecovery,
@@ -5327,19 +5386,20 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
-        let result = self.accept_all_with_eof_inner(eof);
+        let result = self.accept_all_with_eof_inner(eof, |_, value| Ok(value));
         if matches!(result, Err(Failure::Allocation(_))) {
             self.abandon();
         }
         result
     }
     #[inline(always)]
-    fn accept_all_with_eof_inner(
+    fn accept_all_with_eof_inner<T, F>(
         &mut self,
         eof: Option<Data::Location>,
+        capture: F,
     ) -> Result<
-        impl Iterator<Item = AllocResult<Start::StartType>>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
+        impl Iterator<Item = AllocResult<T>>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store, T, F>,
         Failure<
             ParseError<
                 Data::Term,
@@ -5351,6 +5411,7 @@ impl<
         >,
     >
     where
+        F: Fn(&mut Self, Start::StartType) -> AllocResult<T>,
         Data: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -5358,6 +5419,7 @@ impl<
         self.restore_columns()?;
         let branch = self.accept_first(eof.as_ref())?;
         let first = self.finish_branch(branch)?;
+        let first = capture(self, first)?;
         // Keep the iterator small and avoid allocating for the common single-path case.
         let mut search = if self.checkpoints.is_empty() {
             self.pool.clear();
@@ -5376,7 +5438,9 @@ impl<
         Ok(
             core::iter::once(Ok(first)).chain(core::iter::from_fn(move || {
                 let ctx = search.as_mut()?;
-                let result = ctx.next_result(eof.as_ref());
+                let result = ctx
+                    .next_result(eof.as_ref())
+                    .and_then(|next| next.map(|value| capture(ctx, value)).transpose());
                 if ctx.checkpoints.is_empty() || !matches!(result, Ok(Some(_))) {
                     search = None;
                 }
@@ -5572,6 +5636,8 @@ where
             pool: self.pool.clone(),
             active: self.active.clone(),
             checkpoints: self.checkpoints.clone(),
+            #[cfg(feature = "witness")]
+            recording: self.recording.clone(),
             input_buffer: self.input_buffer.clone(),
             buffer_start_index: self.buffer_start_index,
             next_input_index: self.next_input_index,
@@ -6112,6 +6178,25 @@ mod tests {
         fn __rusty_lr_version() -> (usize, usize, usize) {
             crate::versions::COMPATIBLE_RUSTY_LR_VERSION
         }
+    }
+
+    #[cfg(feature = "witness")]
+    #[test]
+    fn witness_indices_count_the_shift_in_its_preferred_position() {
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new();
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new();
+        let reduced = rf
+            .parse_all_with_witness("aaaa")
+            .unwrap()
+            .map(|r| r.unwrap().witness.slots)
+            .collect::<Vec<_>>();
+        let shifted = sf
+            .parse_all_with_witness("aaaa")
+            .unwrap()
+            .map(|r| r.unwrap().witness.slots)
+            .collect::<Vec<_>>();
+        assert_eq!(reduced, [vec![0], vec![1, 0], vec![1, 1, 0]]);
+        assert_eq!(shifted, [vec![0, 0, 1], vec![0, 1], vec![1]]);
     }
 
     #[test]

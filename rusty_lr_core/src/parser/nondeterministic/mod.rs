@@ -7,6 +7,8 @@ pub(crate) mod storage;
 /// Alias of [`DfsContext`].
 pub use dfs::Context;
 pub use dfs::Context as DfsContext;
+#[cfg(feature = "witness")]
+pub use dfs::witness::{ParseWitness, WitnessError, Witnessed};
 pub use error::ParseError;
 pub use error::ParseErrorBranch;
 pub use node::Node;

@@ -7,7 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, HERE, run
+from check import CHECKER, HERE, ROOT, run
 
 
 def save(path, data):
@@ -34,7 +34,68 @@ def check_path(tmp, cert, request, witness, *options, error=None):
         assert not result.stdout and error.encode() in result.stderr, result
 
 
+def runtime(cli, tmp):
+    """Build the exact emitted Rust file and check every path, including EOF forks."""
+    app = tmp / "path-client"
+    app.mkdir()
+    (app / "Cargo.toml").write_text(f"""[workspace]
+[package]
+name = "path-client"
+version = "0.0.0"
+edition = "2024"
+[[bin]]
+name = "path-client"
+path = "main.rs"
+[dependencies]
+rusty_lr = {{ path = {json.dumps(str(ROOT / "rusty_lr"))}, default-features = false, features = ["witness"] }}
+""")
+    cert = emit(cli, app, "parser", """
+        %tokentype char;
+        %start E;
+        %start S;
+        %start T;
+        %error &'static str;
+        E(i32): l=E '-' r=E { l - r } | 'x' {{1}};
+        S(u8): A '!' {{0}} | B '!' {{7}} | C '!' {{7}};
+        A: c='w' { if c == 'w' { return Err("reject"); } };
+        B: 'w';
+        C: 'w';
+        T: U | V;
+        U: 'λ';
+        V: 'λ';
+    """)
+    (app / "main.rs").write_text("""
+mod parser;
+fn main() {
+    for item in parser::EContext::new().parse_all_with_witness("x-x-x-x").unwrap() {
+        println!("{}", item.unwrap().witness);
+    }
+    for item in parser::SContext::new().parse_all_with_witness("w!").unwrap() {
+        let answer = item.unwrap();
+        assert_eq!(answer.value, 7);
+        println!("{}", answer.witness);
+    }
+    for item in parser::TContext::new().parse_all_with_witness("λ").unwrap() {
+        println!("{}", item.unwrap().witness);
+    }
+}
+""", encoding="utf8")
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+    result = run("cargo", "run", "--quiet", "--offline", "--manifest-path", app / "Cargo.toml",
+                 env=dict(os.environ, CARGO_TARGET_DIR=str(target)))
+    paths = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [p["start"] for p in paths] == [0] * 5 + [1] * 2 + [2] * 2, paths
+    assert [p["slots"] for p in paths[5:]] == [[1], [2], [0], [1]], paths
+    assert len({tuple(p["slots"]) for p in paths[:5]}) == 5, paths
+    for p in paths:
+        start = p["start"]
+        word = ("x-x-x-x", "w!", "λ")[start]
+        check_path(app, cert, dict(start=start, kind="char", tokens=list(map(ord, word))), p)
+    print("Checked nine witnesses from a generated Rust parser")
+
+
 def main(cli, tmp):
+    runtime(cli, tmp)
     subprocess.run(["lake", "env", "lean", "PathTests.lean"], cwd=HERE, check=True)
     word = dict(start=0, kind="char", tokens=[ord("λ")])
     first = dict(version=1, start=0, slots=[0])

@@ -216,6 +216,56 @@ fn separate_conflict_keeps_lazy_order_rejection_and_duplicates() {
     }
 }
 
+#[cfg(feature = "witness")]
+#[test]
+fn witnesses_follow_live_actions_without_replaying_rust() {
+    use rusty_lr::parser::nondeterministic::WitnessError;
+    let mut ctx = alternatives::SContext::new();
+    let mut first_only = ctx.parse_all_with_witness("w!").unwrap();
+    assert_eq!(CALLS.take(), ['A', 'B']);
+    let first = first_only.next().unwrap().unwrap();
+    assert_eq!(first.value, 7);
+    assert_eq!(
+        first.witness.to_string(),
+        r#"{"version":1,"start":0,"slots":[1]}"#
+    );
+    drop(first_only);
+    assert!(CALLS.take().is_empty());
+
+    let word = "w!01234567";
+    for split in 0..=word.len() {
+        ctx.reset();
+        ctx.begin_witness().unwrap();
+        let (prefix, suffix) = word.split_at(split);
+        ctx.feed_many(prefix).unwrap();
+        ctx.feed_many("").unwrap();
+        let mut answers = ctx.parse_all_with_witness(suffix).unwrap();
+        ctx.reset();
+        let first = answers.next().unwrap().unwrap();
+        assert_eq!(first.value, 7);
+        assert_eq!(first.witness.slots, [1]);
+        assert_eq!(CALLS.take(), ['A', 'B'], "split at {split}");
+        let second = answers.next().unwrap().unwrap();
+        assert_eq!(second.value, 7);
+        assert_eq!(second.witness.slots, [2]);
+        assert_eq!(CALLS.take(), ['C']);
+        assert!(answers.next().is_none());
+    }
+    ctx.feed('w').unwrap();
+    assert!(matches!(
+        ctx.begin_witness(),
+        Err(WitnessError::MissingPrefix)
+    ));
+    assert!(matches!(
+        recovered::SContext::new().begin_witness(),
+        Err(WitnessError::Recovery)
+    ));
+    assert!(matches!(
+        semantic_merge::SContext::new().begin_witness(),
+        Err(WitnessError::Merge)
+    ));
+}
+
 mod nullable {
     rusty_lr::lr1! {
         %tokentype char;

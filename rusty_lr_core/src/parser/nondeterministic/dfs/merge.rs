@@ -196,6 +196,8 @@ where
             self.checkpoints.insert(
                 slot,
                 Checkpoint {
+                    #[cfg(feature = "witness")]
+                    choice_prefix: 0, // A merged value has no single path.
                     node: branch.node,
                     input_index: pos,
                     kind,

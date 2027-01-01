@@ -24,6 +24,21 @@ RustyLR honors [explicit priorities](SYNTAX.md#rule-priority) and [greedy or laz
 
 A batch may skip failed paths visible to an incremental parser. Read-ahead, action counts, checkpoint counts and failure histories may differ. See the [diagnostic contract](SYNTAX.md#reporting-failures) for the guarantees on reported branches.
 
+### Recording syntax witnesses
+
+Enable the optional `witness` feature on `rusty_lr` to collect a checkable path alongside each ordinary Rust result. It works with `no_std` and the context's allocator. Use [the same generated build and an independent input](verification/Paths.md) to check a path with Lean.
+
+```rust
+let mut parser = parser::NameContext::new();
+let result = parser.parse_with_witness("archive.tar.gz")?;
+println!("{}", result.witness);
+let (stem, extension) = result.value;
+```
+
+Use `parse_all_with_witness(input)` for a lazy iterator. For chunks or explicit token locations call `begin_witness()` before feeding anything and finish with `accept_with_witness()` or `accept_all_with_witness()`. The `accept_location_with_witness` and `accept_all_location_with_witness` variants take an EOF location. Reset clears recording. Each answer owns its choices, including after the context is reset or the iterator dropped.
+
+Recording follows the existing [result contract](#result-order). It can change which fast paths run. No callback runs again to reconstruct evidence. A witness only identifies a successful syntax path, even when an action rejected earlier alternatives. The single-path API refuses grammars using the recovery token or `%merge`.
+
 ## Profile a generated parser
 
 Enable the optional `profile` feature on `rusty_lr` in a diagnostic build. It enables `std`. With the feature disabled the runtime has no profiling calls or counters.

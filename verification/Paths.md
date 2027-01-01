@@ -39,6 +39,20 @@ against the source and generated file. Select the exact build whose choices
 you want to check. A witness can work on multiple inputs or builds when its
 choices are legal on each. It does not authenticate a file or an execution.
 
+## Recording in Rust
+
+Enable [runtime recording](../RUNTIME.md#recording-syntax-witnesses) to produce
+the witness file directly. Only the chosen slots are stored. A checkpoint
+saves the length before the fork. Resumption discards the abandoned suffix
+and searches strictly after the slot previously tried, even for equal rule
+IDs. Look up the original row when committing the move, since prediction
+may already have removed some or all of its siblings. Queries add no choices.
+
+The recorder shares a single vector between nested live prefixes. Producing
+an answer copies the vector while more work is pending and moves it on the
+last branch. A failure to allocate a copy is a search failure. Never treat
+an iterator error or a caller's early stop as evidence of exhaustion.
+
 ## Evidence and limits
 
 The [checker](RustyLR/Path.lean) validates the complete version 4 generator

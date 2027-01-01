@@ -85,6 +85,35 @@ fn failure<E>(e: Failure<E>) -> AllocationError {
     }
 }
 
+#[cfg(feature = "witness")]
+#[test]
+fn witness_allocations_follow_the_search_failure_contract() {
+    use rusty_lr::parser::nondeterministic::WitnessError;
+    inject(|| {
+        let mut ctx = ambiguous::SContext::try_new_in(Budget(47))?;
+        let mut answers = ctx
+            .parse_all_with_witness("x+x+x+x")
+            .map_err(|err| match err {
+                WitnessError::Parse(e) => failure(e),
+                _ => panic!("unsupported witness"),
+            })?;
+        let mut paths = Vec::new();
+        while let Some(answer) = answers.next() {
+            if answer.is_err() {
+                assert!(answers.next().is_none());
+            }
+            let answer = answer?;
+            assert_eq!(answer.value, 4);
+            assert_eq!(*answer.witness.slots.allocator(), Budget(47));
+            paths.push(answer.witness.slots);
+        }
+        paths.sort();
+        paths.dedup();
+        assert_eq!(paths.len(), 5);
+        Ok(())
+    });
+}
+
 #[test]
 fn constructor_choice_only_affects_initial_allocation() {
     // A conflict grammar reserves its node pool before allocating the stacks.

@@ -289,6 +289,8 @@ impl<
         self.pool.pin_node(node);
         branch.node = trial;
         self.checkpoints.push_checked(Checkpoint {
+            #[cfg(feature = "witness")]
+            choice_prefix: 0, // Recording uses the planned fork.
             node,
             input_index: self.next_input_index,
             kind: CheckpointKind::PendingActions {
