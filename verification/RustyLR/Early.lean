@@ -318,12 +318,12 @@ def checkOrder (rs : Rules) (initial : Nat) (ids : Words) : Except String Bool :
   return shiftFirst native markers
 
 def check (opt : Bool) (t : Normalization.Trace) (e : Evidence) (folded : Array State) :
-    Check := do
+    Except String Normalization.Stages := do
   let g := t.target
   let rs := productions g.ir
   unless rs.map builderRule == e.raw.rules do throw "LR builder received a different grammar"
   unless e.raw.states.size == e.raw.items.size do throw "missing item sets"
-  let blocked ← Normalization.check opt t (contexts e.raw)
+  let stages ← Normalization.check opt t (contexts e.raw)
   for row in e.raw.states do
     let mut first := #[]
     for r in row.reductions do
@@ -333,6 +333,7 @@ def check (opt : Bool) (t : Normalization.Trace) (e : Evidence) (folded : Array 
       if shift then first := first.push r.term
     unless row.preferences == first do throw "inconsistent preference list"
   checkBypass g rs opt e
-  checkFolds g rs blocked opt e.bypassed folded
+  checkFolds g rs stages.blocked opt e.bypassed folded
+  return stages
 
 end RustyLR.Early

@@ -147,11 +147,7 @@ private def reachable (rows : Array Physical) : Array Bool := Id.run do
         queue := queue.push dst
   return seen
 
-def prepare (w : Witness) : Except String (Table × Table × Image) := do
-  unless #["Prune", "Minimize", "Compress"].contains w.pass &&
-      w.image.size == w.input.size do throw "invalid pass or map domain"
-  let (_, a) ← expand w.input false
-  let (base, b) ← expand w.output (w.pass == "Compress")
+private def buildImage (w : Witness) (base : Array Nat) (b : Table) : Except String Image := do
   let seen := reachable w.input
   let mut f := #[]
   let mut covered := Array.replicate b.size false
@@ -168,7 +164,14 @@ def prepare (w : Witness) : Except String (Table × Table × Image) := do
       covered := covered.set! j true
       f := f.push (some j)
   unless covered.all id do throw "unmapped output"
-  return (a,b,f)
+  return f
+
+def prepare (w : Witness) : Except String (Table × Table × Image) := do
+  unless #["Prune", "Minimize", "Compress"].contains w.pass &&
+      w.image.size == w.input.size do throw "invalid pass or map domain"
+  let (_, a) ← expand w.input false
+  let (base, b) ← expand w.output (w.pass == "Compress")
+  return (a,b, ← buildImage w base b)
 
 def check (w : Witness) : Except String Unit := do
   let (a,b,f) ← prepare w
@@ -189,5 +192,45 @@ theorem check_sound {w : Witness} (ok : check w = .ok ()) :
     cases hrows : checkRows a b f with
     | true => rfl
     | false => simp [h, bind, Except.bind, hrows, throw] at ok
+
+/-- Recover the exact expanded tables used by a pass so consecutive
+    simulations share the intermediate table definitionally. -/
+private theorem expanded {w : Witness} {a b f} (ok : prepare w = .ok (a,b,f)) :
+    ∃ x y, expand w.input false = .ok (x,a) ∧
+      expand w.output (w.pass == "Compress") = .ok (y,b) := by
+  unfold prepare at ok
+  split at ok <;> try contradiction
+  cases left : expand w.input false with
+  | error e => simp [left,bind,Except.bind] at ok
+  | ok l =>
+    cases right : expand w.output (w.pass == "Compress") with
+    | error e => simp [left,right,bind,Except.bind] at ok
+    | ok r =>
+      cases im : buildImage w r.1 r.2 with
+      | error e => simp [left,right,im,bind,Except.bind] at ok
+      | ok image =>
+        simp [left,right,im,bind,Except.bind,pure,Except.pure] at ok
+        exact ⟨l.1,r.1,by rw [← ok.1], by rw [← ok.2.1]⟩
+
+/-- An exact quotient followed by compression preserves every labelled
+    walk, including missing edges. Both maps act only on destinations. -/
+def Correspond (u v : Witness) (output : Array Physical) : Prop :=
+  ∃ a b c x y f g, prepare u = .ok (a,b,f) ∧ prepare v = .ok (b,c,g) ∧
+    expand u.input false = .ok (x,a) ∧ expand output true = .ok (y,c) ∧
+    ∀ path, walk c 0 path = ((walk a 0 path).map (translate f)).map (translate g)
+
+theorem compose {u v : Witness} (first : check u = .ok ()) (last : check v = .ok ())
+    (minimize : u.pass = "Minimize") (compress : v.pass = "Compress")
+    (link : u.output = v.input) : Correspond u v v.output := by
+  obtain ⟨a,b,f,ha,left⟩ := check_sound first
+  obtain ⟨b',c,g,hc,right⟩ := check_sound last
+  obtain ⟨x,_,src,middle⟩ := expanded ha
+  obtain ⟨_,y,middle',dst⟩ := expanded hc
+  simp only [minimize,link,show ("Minimize" == "Compress") = false from rfl] at middle
+  rw [middle'] at middle
+  have eq := (Prod.mk.inj (Except.ok.inj middle)).2
+  subst b'
+  exact ⟨a,b,c,x,y,f,g,ha,hc,src,by simpa [compress] using dst,
+    fun path => by rw [right,left]⟩
 
 end RustyLR.Tables

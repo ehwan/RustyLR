@@ -19,6 +19,12 @@ structure Shift where
   fold : Words
   deriving FromJson, ToJson, DecidableEq, Inhabited
 
+/-- Appending keeps the existing list frame and removes only separators. -/
+def Shift.append (e : Shift) : Option Nat :=
+  match e.fold with
+  | #[2,_,n] | #[3,_,n] => some n
+  | _ => none
+
 structure Goto where
   nt : Nat
   dst : Nat
@@ -166,6 +172,8 @@ structure Edge where
   push : Bool
   fold : Nat
   tag : Nat
+  -- Keep the source stack effect independent of the packed fold decoder.
+  append : Option Nat
 
 inductive Action where
   | goto (d : Edge)
@@ -206,7 +214,7 @@ def logical (p : Payload) : Check Logical := do
       if word != 0 then folds := (folds.push shiftIndex).push word
       let tag := if word == 0 then 1 else folds.size
       shiftIndex := shiftIndex + 1
-      row := row.insert key (.shift ⟨sh.dst,sh.push,word,tag⟩)
+      row := row.insert key (.shift ⟨sh.dst,sh.push,word,tag,sh.append⟩)
     for r in state.reductions do
       let key ← discriminant s r.term
       unless key < 32768 && !r.rules.isEmpty &&
@@ -221,19 +229,42 @@ def logical (p : Payload) : Check Logical := do
       unless g.nt < s.nonterms && g.nt < 32768 && g.dst < s.states.size &&
           g.dst < 65536 && !nts.contains g.nt &&
           g.fold == #[0,0,0] do throw "invalid goto"
-      nts := nts.insert g.nt (.goto ⟨g.dst,g.push,0,0⟩)
+      nts := nts.insert g.nt (.goto ⟨g.dst,g.push,0,0,none⟩)
     if let some c := state.chain then
       unless row.isEmpty && nts.isEmpty && c.steps.size >= 2 && c.steps.size < 65536 &&
           c.dst < s.states.size && c.dst < 65536 && terms.size < 65536 do throw "invalid chain"
       chains := chains ++ #[terms.size,c.dst,c.steps.size]
       for (t,push) in c.steps do
         let key ← discriminant s t
-        unless key < 32768 do throw "chain key overflow"
+        unless t.1 == 0 && key < 32768 do throw "invalid chain terminal"
         steps := steps.push (target key push)
     terms := terms.push row.toArray
     gotos := gotos.push nts.toArray
   unless chains == p.chains && steps == p.steps do throw "chain mismatch"
   return ⟨terms,gotos,folds⟩
+
+def directWord (s : Source) (shared : Bool) (a : Action) : Check Nat := do
+  match a with
+  | .shift e => return shiftWord e.tag e.dst e.push
+  | .reduce #[rule] =>
+    let some (lhs,len) := s.rules[rule]? | throw "invalid packed rule"
+    return reduceWord lhs len rule
+  | .goto _ => throw "unexpected terminal goto"
+  | _ => if shared then throw "shared table lost a conflict" else return 0
+
+/-- Packed evidence omits zero words. Compare the next stored pair and
+    advance only on a nonzero word. A final count excludes extra pairs. -/
+def packedCell (slot word : Nat) (next : Option (Nat × Nat)) : Bool :=
+  if word == 0 then next.map Prod.fst != some slot else next == some (slot,word)
+
+theorem packedCell_sound {slot word : Nat} {next : Option (Nat × Nat)}
+    (ok : packedCell slot word next = true) :
+    (word = 0 → ∀ w, next ≠ some (slot,w)) ∧ (word ≠ 0 → next = some (slot,word)) := by
+  constructor
+  · intro zero w here
+    simp [packedCell,zero,here] at ok
+  · intro nz
+    simpa [packedCell,nz] using ok
 
 /-- Compare exactly the nonzero slots, so both spurious and missing actions
     fail without expanding a large dense table of misses. Zero at a conflict
@@ -243,28 +274,26 @@ def checkDirect (p : Payload) (m : Logical) (d : Direct) : Check Unit := do
       p.source.rules.size ≤ 4096 && p.lengths.all (· < 512) &&
       d.folds == m.folds && d.folds.size < 32768 do throw "direct packing bounds or folds"
   let shared := p.flat.isNone
-  let mut actions := #[]
-  let mut gotos := #[]
+  let mut actions := 0
+  let mut gotos := 0
   for i in [:m.terms.size] do
     for (k,a) in m.terms[i]! do
-      let w ← match a with
-        | .shift e => pure (shiftWord e.tag e.dst e.push)
-        | .reduce #[rule] =>
-          let some (lhs,len) := p.source.rules[rule]? | throw "invalid packed rule"
-          pure (reduceWord lhs len rule)
-        | .goto _ => throw "unexpected terminal goto"
-        | _ => if shared then throw "shared table lost a conflict" else pure 0
-      if w != 0 then actions := actions.push (i * p.width + k,w)
+      let w ← directWord p.source shared a
+      unless packedCell (i * p.width + k) w d.actions[actions]? do
+        throw s!"packed actions mismatch at {i}/{k}"
+      if w != 0 then actions := actions + 1
     for (k,a) in m.gotos[i]! do
       let .goto e := a | throw "unexpected nonterminal action"
       let w := target e.dst e.push
       -- Separate DFS tables retain membership. The direct interpreter
       -- reads only a goto already required by a reduction, where zero
       -- decodes as destination zero and push=false.
-      if w != 0 then gotos := gotos.push (i * p.ntWidth + k,w)
+      unless packedCell (i * p.ntWidth + k) w d.gotos[gotos]? do
+        throw s!"packed gotos mismatch at {i}/{k}"
+      if w != 0 then gotos := gotos + 1
       else if shared then throw "shared table lost goto zero"
-  unless d.actions == actions do throw "packed actions mismatch"
-  unless d.gotos == gotos do throw "packed gotos mismatch"
+  unless d.actions.size == actions do throw "packed actions mismatch"
+  unless d.gotos.size == gotos do throw "packed gotos mismatch"
 
 /-- The reduction tag, all three fields and the criterion for eliding
     a pending goto are independent in the fixed-lookahead encoding. -/
@@ -446,8 +475,7 @@ def checkShiftBlock (p : Payload) (m : Logical) (block : Words) : Check Unit := 
       unless !e.push && e.fold == 0 && e.dst == q - (q-first) % width + (k-low) do
         throw "wrong block shift"
 
-def verify (p : Payload) : Check Unit := do
-  let m ← logical p
+def verifyLayout (p : Payload) (m : Logical) : Check Unit := do
   unless p.hasShiftBlock?.getD false == p.shiftBlock?.isSome do throw "shift block mismatch"
   if let some block := p.shiftBlock? then checkShiftBlock p m block
   let layout := (p.flat.isSome, p.direct.isSome)
@@ -465,6 +493,9 @@ def verify (p : Payload) : Check Unit := do
     unless f.ranks.isSome == f.ranked do throw "rank index presence mismatch"
     checkRows m.terms f.terms f p.width f.stride f.ranks
     checkRows m.gotos f.gotos f p.ntWidth f.ntStride none
+
+def verify (p : Payload) : Check Unit := do
+  verifyLayout p (← logical p)
 
 end RustyLR.Encoding
 

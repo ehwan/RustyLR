@@ -31,7 +31,7 @@ assert_eq!(args, ["x", "y"]);
 
 ## Verification with Lean
 
-The CLI can [export a certificate](verification/README.md#build-and-replay) for each parser it generates. The [Lean checker](verification/README.md#what-is-checked) replays grammar rewrites and checks LR table optimizations and encoding. It covers every recorded row, including rows your tests never reach.
+The CLI can [export a certificate](verification/README.md#build-and-replay) for each parser it generates. The [Lean checker](verification/README.md#what-is-checked) reconstructs the LR tables and checks that optimization preserves [syntax acceptance and rejection](verification/Grammar.md#syntax-recognition) under the declared conflict policy. It verifies [DFS order and termination](verification/README.md#ordered-syntax-paths) for each start and every finite input. These guarantees cover syntax before user actions and recovery.
 
 When installed, the checker runs automatically during CLI generation. Use `--require-verification` in CI to fail if it is missing. The generated parser needs no checker and `parse()` does no extra work.
 

@@ -1,7 +1,10 @@
 import RustyLR.Counted
-import RustyLR.Lookahead
+import RustyLR.DFSTables
 import RustyLR.Early
-import RustyLR.Tables
+import RustyLR.GrammarPath
+import RustyLR.LR
+import RustyLR.MergeOrder
+import RustyLR.Policy
 import RustyLR.Values
 
 open Lean RustyLR
@@ -15,11 +18,23 @@ def decode {α : Type} [FromJson α] [ToJson α] (v : Json) : Except String α :
 
 abbrev Records := Array (String × Json)
 
-def checkGrammarPasses (input changes output : Json) : Except String Values.Snapshot := do
+structure Rewrites where
+  original : Values.Snapshot
+  trace : GrammarEvidence.Trace
+  result : Values.Snapshot
+
+def checkGrammarPasses (input changes output : Json)
+    (policy : Option LR.Policy) : Except String Rewrites := do
   let (a,b) ← decode input
   Values.check a b
   let t : GrammarEvidence.Trace ← decode changes
   GrammarEvidence.replay t
+  if let some p := policy then
+    unless t.lr.levels == p.levels do throw "changed terminal precedence"
+    unless t.lr.otherToken == p.otherToken do throw "changed fallback terminal"
+    unless t.lr == p do throw "changed conflict policy"
+    unless GrammarEvidence.initialClasses a.ir do throw "invalid initial terminal partition"
+    unless GrammarEvidence.productiveStarts a.ir a.starts do throw "unproductive original start"
   let (c,d) ← decode output
   Values.check c d
   unless a.tokenType == t.tokenType && a.tokenType == d.tokenType && a.tokenBoxed == d.tokenBoxed && b.ir == t.source && t.output == c.ir do throw "disconnected grammar evidence"
@@ -32,12 +47,13 @@ def checkGrammarPasses (input changes output : Json) : Except String Values.Snap
     let some starts := names stage | throw "missing start"
     let merges := (stage.ir.nts.filter (fun (n : GrammarEvidence.Nonterminal) => n.merge.isSome)).map GrammarEvidence.Nonterminal.name
     unless (starts ++ merges).qsort (· < ·) == t.roots do throw "changed protected roots"
-  return d
+  return ⟨a,t,d⟩
 
 structure Header where
   optimized : Bool
   final : Values.Snapshot
   used : Array Bool
+  lr : LR.Policy
   deriving FromJson, ToJson
 
 def productionShapes (final : Values.Snapshot) : Array (Nat × Nat) := Id.run do
@@ -46,80 +62,106 @@ def productionShapes (final : Values.Snapshot) : Array (Nat × Nat) := Id.run do
     for prod in final.ir.nts[n]!.rules do rules := rules.push (n,prod.rhs.size)
   return rules
 
-def passes (optimized merged : Bool) :=
-  if !optimized then #["Prune"]
-  else if merged then #["Prune","Minimize","Merge","Compress"]
-  else #["Prune","Minimize","Compress"]
+private def tableRecord (record : String × Json) (pass : String) :
+    Except String Tables.Witness := do
+  let ("table",v) := record | throw "missing table"
+  let w : Tables.Witness ← decode v
+  unless w.pass == pass do throw s!"expected {pass}"
+  return w
 
-structure Guards where
-  planned : Bool
-  seeds : Array (Nat × Nat)
-  cells : Array (Nat × Nat)
-  deriving FromJson, ToJson
+structure Assembly where
+  builder : LR.Builder
+  stages : Normalization.Stages
+  rows : Array Encoding.State
+  route : DFS.Route
 
+/-- Ordinary passes can be checked here. Keep a merge and its compression
+    together for one check against the rules and rows of the encoding. -/
 def checkTables (header : Header) (stages records : Records)
-    (before : Option Values.Snapshot := none) : Except String (Array Encoding.State) := do
-  let ⟨optimized,final,used⟩ := header
+    (before : Option Values.Snapshot) : Except String Assembly := do
+  let optimized := header.optimized
+  let final := header.final
   let #[("normalization",n),("early",e)] := stages | throw "missing normalization or early states"
   let t : Normalization.Trace ← decode n
+  unless t.lr == header.lr do throw "changed normalization policy"
   if let some source := before then
     unless t.source == source do throw "disconnected normalization"
   let early : Early.Evidence ← decode e
-  let combined := optimized && records.size == 5
-  let required := passes optimized combined
-  unless records.size == required.size + (if combined then 1 else 0) do
+  let builder : LR.Builder := ⟨optimized,header.lr,t,early.raw⟩
+  unless (if optimized then records.size == 3 || records.size == 5 else records.size == 1) do
     throw "wrong number of table passes"
-  let mut last := none
-  let mut merged := none
-  for pass in required, record in records do
-    let ("table",v) := record | throw "missing table"
-    let w : Tables.Witness ← decode v
-    unless w.pass == pass do throw s!"expected {pass}"
-    if let some rows := last then
-      unless rows == w.input do throw "disconnected table witnesses"
-    else
-      Early.check optimized t early w.input
-      Early.finish t.target final optimized used w.output
-    if pass == "Merge" then
-      if final.ir.nts.any (·.merge.isSome) then throw "lookahead merge with semantic merges"
-      Lookahead.check (productionShapes final) w
-      merged := some w
-    else
-      Tables.check w
-      if let some proposal := merged then
-        let some ("guards",data) := records.back? | throw "missing lookahead guards"
-        let guards : Guards ← decode data
-        Lookahead.checkGuards proposal w guards.planned guards.seeds guards.cells
-    last := some w.output
-  let some rows := last | throw "missing tables"
-  return rows
+  let prune ← tableRecord records[0]! "Prune"
+  let changes ← Early.check optimized t early prune.input
+  Early.finish t.target final optimized header.used prune.output
+  Tables.check prune
+  let route : DFS.Route := ⟨early.bypassed,prune.input,[prune.image],none⟩
+  unless optimized do return ⟨builder,changes,prune.output,route⟩
+  let minimized ← tableRecord records[1]! "Minimize"
+  unless prune.output == minimized.input do throw "disconnected table witnesses"
+  Tables.check minimized
+  let route := {route with ordinary := [prune.image,minimized.image]}
+  if records.size == 3 then
+    let last ← tableRecord records[2]! "Compress"
+    unless minimized.output == last.input do throw "disconnected table witnesses"
+    Tables.check last
+    return ⟨builder,changes,last.output,{route with ordinary := route.ordinary ++ [last.image]}⟩
+  if final.ir.nts.any (·.merge.isSome) then throw "lookahead merge with semantic merges"
+  let proposal ← tableRecord records[2]! "Merge"
+  unless minimized.output == proposal.input do throw "disconnected table witnesses"
+  let last ← tableRecord records[3]! "Compress"
+  let ("guards",data) := records[4]! | throw "missing lookahead guards"
+  return ⟨builder,changes,last.output,{route with sharing := some ⟨proposal,last,← decode data⟩}⟩
+
+private def checkSharing (merged : Option Lookahead.Sharing)
+    (rules : Array (Nat × Nat)) (output : Array Encoding.State) : Except String Unit :=
+  match merged with
+  | none => .ok ()
+  | some s => s.verify rules output
+
+private theorem sharing_sound {merged : Option Lookahead.Sharing} {p : Encoding.Payload}
+    (ok : checkSharing merged p.source.rules p.source.states = .ok ()) :
+    ∀ s ∈ merged, s.Valid p.source := by
+  cases merged with
+  | none => simp
+  | some s =>
+    intro x h
+    obtain rfl := Option.some.inj h
+    exact Lookahead.Sharing.sound ok
 
 structure Emission where
+  original : Values.Snapshot
+  declared : LR.Policy
+  transformations : List Language.Step
+  builder : LR.Builder
   grammar : Values.Snapshot
+  route : DFS.Route
   payload : Encoding.Payload
   counted : Option Counted.Plan
 
 /-- Normalization may expand optional cycles or rotate a repetition.
     Use the actual post-normalization grammar to check production numbers
     and arities in every layout, including completely unoptimized builds. -/
-def emission (header : Header) (before : Option Values.Snapshot) (records : Records) :
+def emission (header : Header) (before : Option Rewrites) (records : Records) :
     Except String Emission := do
   let final := header.final
   let some ("encoding", payload) := records.back? | throw "missing encoding"
   let p : Encoding.Payload ← decode payload
   let source := p.source
-  unless source.rules == productionShapes final && source.starts == final.starts.size &&
-      source.terminals == final.ir.classes.size && source.nonterms == final.ir.nts.size do
-    throw "grammar and production metadata disagree"
   let mut tables := records.extract 2 (records.size-1)
-  let mut counted := none
+  let mut counted : Option Counted.Plan := none
   if let some ("counted", data) := tables.back? then
     unless header.optimized && tables.size == 4 do throw "wrong counted passes"
     counted := some (← decode data)
     tables := tables.pop
-  let rows ← checkTables header (records.extract 0 2) tables before
-  unless rows == source.states do throw "encoding a different LR table"
-  return ⟨final,p,counted⟩
+  let ⟨builder,stages,rows,route⟩ ← checkTables header (records.extract 0 2) tables (before.map (·.result))
+  let (original,path) := match before with
+    | none => (builder.trace.source,#[])
+    | some r => (r.original,Language.rewrites r.original r.result r.trace)
+  let path := path ++ Language.normalize builder.trace stages
+  -- Sharing.verify compares the compression output directly to source.states.
+  if route.sharing.isNone && rows != source.states then throw "encoding a different LR table"
+  let declared := (before.map (fun (r : Rewrites) => r.trace.lr)).getD builder.trace.lr
+  return ⟨original,declared,path.toList,builder,final,route,p,counted⟩
 
 /-- Internal hooks are also used for grammars that never reach emission. -/
 def fragment (records : Records) : Except String Unit := do
@@ -130,14 +172,20 @@ def fragment (records : Records) : Except String Unit := do
   | #[("rewrite",r)] =>
     let #[("values",i), ("grammar",g), ("values",o)] ← decode (α := Records) r
       | throw "missing optimization evidence"
-    let _ ← checkGrammarPasses i g o
+    let r ← checkGrammarPasses i g o none
+    Language.verify (Language.view r.original) (Language.view r.result)
+      (Language.rewrites r.original r.result r.trace).toList
   | #[("table",v)] => Tables.check (← decode v)
   | #[("merge",v)] =>
     let (rules,w) ← decode v
     Lookahead.check rules w
   | #[("tables",v)] =>
     let (header, stages, rows) ← decode v
-    let _ ← checkTables header stages rows
+    let ⟨builder,changes,output,route⟩ ← checkTables header stages rows none
+    Language.verify (Language.view builder.trace.source) (Language.view header.final)
+      (Language.normalize builder.trace changes).toList
+    checkSharing route.sharing (productionShapes header.final) output
+    LR.checkBuilder builder
   | #[("encoding",v)] =>
     let p : Encoding.Payload ← decode v
     -- A counted layout also needs the private productions and the row map.
@@ -145,38 +193,132 @@ def fragment (records : Records) : Except String Unit := do
     Encoding.verify p
   | _ => throw "unknown verification fragment"
 
-/-- Check one complete versioned envelope. The LR construction itself
-    remains trusted. Cross-check the metadata at its boundary. -/
+/-- Check one complete versioned envelope, including all LR trials. -/
 def validatedPayload (records : Records) : Except String Emission := do
-  unless records[0]? == some ("version", toJson 2) do throw "unsupported generator certificate version"
+  unless records[0]? == some ("version", toJson 3) do throw "unsupported generator certificate version"
   let some ("generator", raw) := records[1]? | throw "missing generator header"
   let header : Header ← decode raw
-  if header.optimized then
-    let #[("values",i), ("grammar",g), ("values",o)] := records.extract 2 5
+  let empty := match records[2]? with
+    | some ("emptySets",v) => some v
+    | _ => none
+  let i := if empty.isSome then 3 else 2
+  let out ← if header.optimized then do
+    let #[("values",v), ("grammar",g), ("values",o)] := records.extract i (i+3)
       | throw "missing optimization evidence"
-    let before ← checkGrammarPasses i g o
-    emission header (some before) (records.extract 5 records.size)
-  else emission header none (records.extract 2 records.size)
+    let before ← checkGrammarPasses v g o (some header.lr)
+    emission header (some before) (records.extract (i+3) records.size)
+  else emission header none (records.extract i records.size)
+  unless empty.isSome == out.original.ir.hasEmptySets do throw "missing or unexpected empty set evidence"
+  let some raw := empty | return out
+  let a : Values.Snapshot ← decode raw
+  unless a.ir.nts.all (fun n => n.rules.all (fun r =>
+      r.rhs.all (GrammarEvidence.validItem a.ir n))) do throw "invalid empty set reference"
+  unless {a with ir := a.ir.lowerEmptySets} == out.original do throw "empty set lowering mismatch"
+  return {out with original := a,transformations := Language.emptySets a out.original :: out.transformations}
+
+/-- The source and target of the grammar proof are tied to the builder
+    and to the actual rule table used by shifts and reductions. -/
+def Emission.linked (out : Emission) : Bool :=
+  let s := out.payload.source
+  let g := out.grammar
+  out.declared == out.builder.policy && out.builder.trace.lr == out.builder.policy &&
+  Language.view out.builder.trace.target == Language.view g &&
+  out.builder.raw.rules == (Normalization.productions g.ir).map Normalization.builderRule &&
+  s.rules == productionShapes g && s.starts == g.starts.size &&
+  s.terminals == g.ir.classes.size && s.nonterms == g.ir.nts.size &&
+  out.original.starts.size == g.starts.size && out.original.ir.owners.size == g.ir.owners.size
+
+def Emission.Linked (out : Emission) : Prop :=
+  let s := out.payload.source
+  let g := out.grammar
+  out.declared = out.builder.policy ∧ out.builder.trace.lr = out.builder.policy ∧
+  Language.view out.builder.trace.target = Language.view g ∧
+  out.builder.raw.rules = (Normalization.productions g.ir).map Normalization.builderRule ∧
+  s.rules = productionShapes g ∧ s.starts = g.starts.size ∧
+  s.terminals = g.ir.classes.size ∧ s.nonterms = g.ir.nts.size ∧
+  out.original.starts.size = g.starts.size ∧ out.original.ir.owners.size = g.ir.owners.size
+
+theorem Emission.linked_sound {out : Emission} (ok : out.linked = true) : out.Linked := by
+  simp only [linked,Bool.and_eq_true,beq_iff_eq,and_assoc] at ok
+  exact ok
+
+def Emission.handles (out : Emission) : Except String Unit :=
+  if Handles.verify out.grammar out.payload.source out.builder.raw then .ok ()
+  else .error "invalid LR handle or start stack"
+
+def Emission.shortcuts (out : Emission) : Except String Unit :=
+  if out.route.shortcuts out.payload.source out.builder.raw.states then .ok ()
+  else .error "unproven forced reductions"
+
+def Emission.check (out : Emission) : Except String Unit := do
+  unless out.linked do throw "grammar and production metadata disagree"
+  Language.verify (Language.view out.original) (Language.view out.grammar) out.transformations
+  Marked.verify out.original out.grammar out.payload.source out.builder
+  checkSharing out.route.sharing out.payload.source.rules out.payload.source.states
+  DFS.verify out.payload
+  out.handles
+  out.shortcuts
+  out.route.checkLayout out.payload
+  Counted.verify out.grammar out.payload out.counted
 
 def validate (records : Records) : Except String Unit :=
   match validatedPayload records with
   | .error e => .error e
-  | .ok out =>
-    match Encoding.verify out.payload with
-    | .error e => .error e
-    | .ok () => Counted.verify out.grammar out.payload out.counted
+  | .ok out => out.check
 
-/-- The same grammar and packed table used to check the ordinary emission
-    are the input to the counted-region equivalence proof. -/
+private theorem join_checks {a : Except String Unit} {b : Unit → Except String Unit} :
+    (a >>= b) = .ok () ↔ a = .ok () ∧ b () = .ok () := by
+  cases a <;> simp [bind,Except.bind]
+
+/-- All of these results use the same emitted grammar and decoded rows.
+    Language checks the unfiltered rewrites. Marked also compares
+    acceptance under the declared conflict policy. The stack simulation
+    crosses shortcuts, quotients, optional widening and compression. -/
 theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
-    ∃ out, validatedPayload records = .ok out ∧ Encoding.verify out.payload = .ok () ∧
+    ∃ out, validatedPayload records = .ok out ∧ out.Linked ∧
+      Language.languages (Language.view out.original) = Language.languages (Language.view out.grammar) ∧
+      Completeness.Valid out.grammar out.payload.source out.builder ∧
+      Encoding.verify out.payload = .ok () ∧ DFS.Ordered out.payload ∧
+      (∀ s ∈ out.route.sharing, s.Valid out.payload.source) ∧ out.route.Realized out.payload ∧
+      DFS.Simulates (DFS.control out.payload.source out.builder.raw.states)
+        (DFS.control out.payload.source out.route.folded) (DFS.letters out.payload.source)
+        (out.route.hidden out.payload.source out.builder.raw.states) ∧
+      out.route.Compiled out.payload out.builder.raw.states ∧
+      Recognition.Valid out.original out.grammar out.payload out.builder ∧
+      Marked.Preserved out.original out.grammar out.payload out.declared ∧
+      DFS.Terminates out.payload.source out.builder.raw.states ∧
+      Handles.Valid out.grammar out.payload.source out.builder.raw ∧
       Counted.Valid out.grammar out.payload out.counted := by
   unfold validate at ok
   split at ok
   · contradiction
-  · split at ok
-    · contradiction
-    · exact ⟨_,by assumption,by assumption,Counted.verify_sound ok⟩
+  rename_i out parsed
+  unfold Emission.check at ok
+  split at ok <;> try contradiction
+  rename_i linked
+  simp only [join_checks] at ok
+  obtain ⟨words,builder,merge,dfs,handles,early,layout,counted⟩ := ok
+  obtain ⟨m,hm,encoding,_⟩ := DFS.verify_sound dfs
+  unfold Emission.handles at handles
+  split at handles <;> try contradiction
+  rename_i handleOK
+  unfold Emission.shortcuts at early
+  split at early <;> try contradiction
+  rename_i shortcuts
+  have shared := sharing_sound (p := out.payload) merge
+  have realized := DFS.Route.realized shared dfs layout
+  have short := DFS.Route.shortcuts_sound shortcuts
+  have ordered := DFS.verified_prefix dfs
+  have same := Language.verify_sound words
+  have sound := Handles.verify_sound handleOK
+  obtain ⟨complete,finite,checked⟩ := Marked.verify_sound builder same sound
+  have compiled := DFS.Route.compiled realized ordered short
+  obtain ⟨policy,_,_,_,_,_,_,_,starts,tokens⟩ := Emission.linked_sound linked
+  have recognition := Recognition.sound starts tokens same sound complete compiled
+  exact ⟨out,parsed,Emission.linked_sound linked,same,complete,
+    by simp [Encoding.verify,hm,bind,Except.bind,encoding],ordered,shared,realized,short,compiled,
+    recognition,by rw [policy]; exact Marked.preserved starts tokens checked recognition,
+    finite,sound,Counted.verify_sound counted⟩
 
 def main (args : List String) : IO UInt32 := do
   let input ← match args with

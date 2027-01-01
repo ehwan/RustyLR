@@ -26,6 +26,80 @@ def reject_at(document, expected):
         raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
 
 
+def dfs_mutations(records):
+    """Preserve table links and layout while changing the initial LR graph."""
+    def fixture():
+        document = deepcopy(records)
+        parts = dict(document)
+        early, table, p = parts["early"], parts["table"], parts["encoding"]
+        # Unoptimized dense fixture with a single identity pruning pass.
+        states = p["source"]["states"]
+        if table["image"] != [[i, 0] for i in range(len(states))] or p["flat"]["stride"] != p["width"]:
+            raise RuntimeError("Expected identity pruning and fixed-stride DFS rows")
+        rows = [early["raw"]["states"], early["bypassed"], table["input"], table["output"], states]
+        cells = {c[0]: c for c in p["flat"]["terms"]["cells"]}
+        return document, rows, cells, p["source"]["terminals"], p["width"]
+
+    def shift(row, term):
+        return next(e for e in row["shifts"] if e["term"] == term)
+
+    # Replace the first virtual start with an error shift in its own slot.
+    doc, copies, cells, n, _ = fixture()
+    for rows in copies:
+        shift(rows[0], [3, 0])["term"] = [1, 0]
+    cells[n + 2][0] = n
+    reject_at(doc, "LR shifts at state 0")
+
+    # Exchange two destinations to keep both reachable. EOF from the
+    # first grammar would now enter the second grammar instead of a sink.
+    doc, copies, cells, n, width = fixture()
+    states = copies[-1]
+    start = shift(states[0], [3, 0])["dst"]
+    i = next(g["dst"] for g in states[start]["gotos"]
+             if any(e["term"] == [2, 0] for e in states[g["dst"]]["shifts"]))
+    for rows in copies:
+        a, b = shift(rows[i], [2, 0]), shift(rows[0], [3, 1])
+        a["dst"], b["dst"] = b["dst"], a["dst"]
+    x, y = cells[i * width + n + 1], cells[n + 3]
+    x[2], y[2] = y[2], x[2]
+    reject_at(doc, "LR shifts at state 0")
+
+    # Keep the entire translation consistent, including the physical
+    # slots. Neither stack safety nor matching rule lengths detects a
+    # substituted production with the same lhs and arity.
+    doc, copies, cells, n, width = fixture()
+    raw = dict(doc)["early"]["raw"]
+    first, second = (raw["items"].index([[rule, 2]]) for rule in (1, 2))
+    raw["items"][first], raw["items"][second] = raw["items"][second], raw["items"][first]
+    for rows in copies:
+        x, y = rows[first], rows[second]
+        x["reductions"], y["reductions"] = y["reductions"], x["reductions"]
+    x, y = cells[first * width + n + 1], cells[second * width + n + 1]
+    x[2], y[2] = y[2], x[2]
+    reject_at(doc, "LR items")
+
+    # One lookahead still uses both Bit rules. Dropping its sibling
+    # only on EOF preserves the production usage mask.
+    doc, copies, cells, n, width = fixture()
+    i = next(i for i, row in enumerate(copies[-1]) if any(
+        e["term"] == [2, 0] and e["rules"] == [11, 12] for e in row["reductions"]))
+    for rows in copies:
+        next(e for e in rows[i]["reductions"] if e["term"] == [2, 0])["rules"].pop()
+    cells[i * width + n + 1].pop()
+    reject_at(doc, "LR reductions")
+
+    doc, copies, _, _, _ = fixture()
+    p = dict(doc)["encoding"]
+    cells = {c[0]: c for c in p["flat"]["gotos"]["cells"]}
+    for rows in copies:
+        a, b = rows[start]["gotos"][:2]
+        a["dst"], b["dst"] = b["dst"], a["dst"]
+    x, y = (cells[start * p["ntWidth"] + g["nt"]] for g in (a, b))
+    x[2], y[2] = y[2], x[2]
+    reject_at(doc, "LR gotos")
+    print("Rejected 5 consistently encoded changes to LR rows")
+
+
 def lookahead_mutations(document):
     """Keep the LR tables intact while corrupting evidence for planned cells."""
     guards = dict(document)["guards"]
@@ -50,7 +124,15 @@ def lookahead_mutations(document):
     dict(bad)["guards"]["cells"].append(guards["cells"][0])
     reject_at(bad, "invalid lookahead guard")
     reject_at([r for r in document if r[0] != "guards"], "wrong number of table passes")
-    print("Rejected 7 changes to the lookahead merge evidence")
+    # Neither a disconnected quotient nor a replacement for the final
+    # rows may pass, even with unmodified guard lists and packed words.
+    for side in ("input", "output"):
+        bad = deepcopy(document)
+        compress = next(v for key, v in bad if key == "table" and v["pass"] == "Compress")
+        edge = compress[side][0]["shifts"][0]
+        edge["push"] = not edge["push"]
+        reject_at(bad, "disconnected table witnesses")
+    print("Rejected 9 changes to the lookahead merge evidence")
 
 
 def class_mutations(cli, tmp):
@@ -83,15 +165,147 @@ def class_mutations(cli, tmp):
     print("Rejected 6 changes to the class continuation recipe")
 
 
+def entry_mutations(dense, dead, calculator):
+    """Keep the input, normalized and final symbol snapshots in agreement."""
+    cases = (
+        ("owner", "terminal partition"),
+        ("duplicate", "terminal partition"),
+        ("fallback", "terminal index"),
+        ("empty", "empty class"),
+        ("start", "unproductive start"),
+        ("missing", "missing terminal"),
+        ("mixed", "terminal precedence"),
+        ("alias", "invalid initial terminal partition"),
+        ("permutation", "invalid initial terminal partition"),
+        ("eof", "bad normalization input"),
+        ("helper", "bad normalization input"),
+    )
+    for fault, reason in cases:
+        bad = deepcopy(dead if fault == "start" else dense)
+        policy = dict(bad)["generator"]["lr"]
+        if fault in ("missing", "mixed", "alias"):
+            policy["levels"].append(0 if fault == "mixed" else None)
+            if fault == "mixed":
+                policy["associativity"].append("Left")
+        norm = dict(bad)["normalization"]
+        norm["lr"] = deepcopy(policy)
+        for snapshot in [norm["source"], norm["target"], dict(bad)["generator"]["final"]]:
+            ir = snapshot["ir"]
+            if fault == "owner":
+                ir["owners"][0] = len(ir["classes"])
+            elif fault == "permutation":
+                # A valid partition with two real classes exchanged still
+                # changes the spelling of the initial LR grammar.
+                assert len(ir["classes"]) > 2 and ir["other"] > 1
+                ir["classes"][0], ir["classes"][1] = ir["classes"][1], ir["classes"][0]
+                ir["owners"][0], ir["owners"][1] = ir["owners"][1], ir["owners"][0]
+            elif fault == "duplicate":
+                ir["classes"][0].append(ir["classes"][0][0])
+            elif fault == "fallback":
+                ir["other"] = len(ir["classes"])
+            elif fault == "empty":
+                ir["classes"][0].clear()
+            elif fault == "start":
+                snapshot["starts"][1] = next(i for i, nt in enumerate(ir["nts"]) if nt["name"] == "A")
+            elif fault == "eof":
+                # Code 7 used to decode to EOF just like its canonical code 3.
+                root = next(nt for nt in ir["nts"] if nt["name"] == "Augmented")
+                root["rules"][0]["rhs"][-1]["sym"] = 7
+            elif fault == "helper":
+                ir["nts"][0]["rules"][0]["rhs"][0]["steps"] = [len(ir["helpers"])]
+            else:
+                if fault != "missing":
+                    ir["classes"][0].append(len(ir["owners"]))
+                ir["owners"].append(0)
+        reject_at(bad, reason)
+
+    # Make the raw RHS agree too so the symbol guard has to catch these.
+    for tag, field in [(0, "classes"), (4, "nts"), (3, None)]:
+        bad = deepcopy(dense)
+        norm = dict(bad)["normalization"]
+        index = len(norm["source"]["ir"][field]) if field else 0
+        code = {0: 4 * index + 1, 4: 4 * index, 3: 6}[tag]
+        for snapshot in [norm["source"], norm["target"], dict(bad)["generator"]["final"]]:
+            snapshot["ir"]["nts"][0]["rules"][0]["rhs"][0]["sym"] = code
+        dict(bad)["early"]["raw"]["rules"][0]["rhs"][0] = [tag, index]
+        reject_at(bad, "bad normalization input")
+
+    bad = deepcopy(calculator)
+    dict(bad)["grammar"]["source"]["classes"][0].append(0)
+    reject_at(bad, "terminal partition")
+    bad = deepcopy(calculator)
+    dict(bad)["generator"]["lr"]["otherToken"] += 1
+    reject_at(bad, "changed fallback terminal")
+    print(f"Rejected {len(cases) + 5} terminal partition, symbol and start mutations")
+
+
+def lr_mutations(minimal, calculator, choices):
+    """Exercise reconstruction independently of physical layout checks."""
+    def policy(doc):
+        return dict(doc)["generator"]["lr"]
+
+    def raw(doc):
+        return dict(doc)["early"]["raw"]
+
+    # Both reductions have the same LR(0) core. The two lookahead
+    # columns above bit 63 must still distinguish the two contexts.
+    pairs = [[(d["term"][1], d["rules"]) for d in row["reductions"]]
+             for row in raw(minimal)["states"] if len(row["reductions"]) == 2
+             and all(d["term"][0] == 0 and d["term"][1] >= 64 for d in row["reductions"])]
+    if (len(pairs) != 2 or [k for k, _ in pairs[0]] != [k for k, _ in pairs[1]]
+            or pairs[0][0][1] == pairs[0][1][1]
+            or [ids for _, ids in pairs[0]] != [ids for _, ids in reversed(pairs[1])]):
+        raise RuntimeError("Expected distinct high lookaheads on the same core")
+    bad = deepcopy(minimal)
+    policy(bad)["lalr"] = True
+    reject_at(bad, "missing certificate fields")
+    bad = deepcopy(calculator)
+    if not raw(bad)["resolved"]:
+        raise RuntimeError("Expected precedence resolutions")
+    raw(bad)["resolved"].clear()
+    reject_at(bad, "LR resolved conflicts")
+
+    bad = deepcopy(choices)
+    trials = dict(bad)["normalization"]["choices"]["trials"]
+    # An unsuccessful trial is still part of the proof of marker removal.
+    items = trials[0]["rows"]["cells"][0]["items"]
+    items.append(items[0])
+    reject_at(bad, "LR items")
+
+    for field, value, reason in (
+        ("levels", [], "changed terminal precedence"),
+        ("associativity", ["invalid"], "invalid LR policy"),
+        ("errorLevel", 999999, "unknown precedence level"),
+    ):
+        bad = deepcopy(calculator)
+        policy(bad)[field] = value
+        if field != "levels":
+            for stage in ("grammar", "normalization"):
+                dict(bad)[stage]["lr"][field] = value
+        reject_at(bad, reason)
+    bad = deepcopy(calculator)
+    del policy(bad)["errorLevel"]
+    reject_at(bad, "missing certificate fields")
+    bad = deepcopy(calculator)
+    policy(bad)["associativity"][0] = "Right"
+    reject_at(bad, "changed conflict policy")
+    dict(bad)["grammar"]["lr"]["associativity"][0] = "Right"
+    reject_at(bad, "changed normalization policy")
+    dict(bad)["normalization"]["lr"]["associativity"][0] = "Right"
+    reject_at(bad, "LR state count")
+    bad = deepcopy(minimal)
+    dict(bad)["normalization"]["lr"]["errorLevel"] = 0
+    reject_at(bad, "changed normalization policy")
+    print("Rejected 11 LR policy, closure and resolution mutations")
+
+
 def early_mutations(records, calculator, sparse, optional, chain, inline, ties, choices, nested):
     """Require rejection at the affected stage, before later table checks."""
     count = 0
 
     def reject(document, expected):
         nonlocal count
-        result = run(CHECKER, data=json.dumps(document).encode(), reject=True)
-        if expected not in result.stderr.decode():
-            raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
+        reject_at(document, expected)
         count += 1
 
     # Same arity and input positions, but different meanings. Neither edit
@@ -406,8 +620,52 @@ fn main() {{
         )
 
 
+def empty_set_mutations(cli, tmp):
+    """Losing a terminal set must not erase an unrelated priority winner."""
+    grammar = tmp / "empty-set.rustylr"
+    grammar.write_text("""%%
+%tokentype char;
+%start S;
+%allow empty_terminal_set(Missing);
+%allow nonterm_unproductive(Missing);
+%allow nonterm_unproductive(Never);
+S: Empty 'x' | High 'x' Never | Missing Missing | Missing? 'w';
+Empty: ;
+High: %dprec 1;
+Missing: ['x'] - ['x'];
+Never: 't' Never;
+""")
+    for mode in ["none", "balanced"]:
+        path = tmp / f"empty-set-{mode}.json"
+        run(cli, grammar, tmp / "empty-set.rs", "--optimize", mode,
+            "--require-verification", "--emit-certificate", path)
+        records = json.loads(path.read_bytes())
+        run(CHECKER, path)
+        if records[2][0] != "emptySets":
+            raise RuntimeError("Missing original grammar before empty set lowering")
+        reject_at(records[:2] + records[3:], "missing or unexpected empty set evidence")
+        # Corrupt a deleted production. Even a reference erased by lowering
+        # must refer to an actual symbol in the supplied grammar.
+        bad = deepcopy(records)
+        nts = bad[2][1]["ir"]["nts"]
+        missing = next(n for n in nts if n["name"] == "Missing")
+        missing["rules"][0]["rhs"][0]["sym"] = 4 * len(nts)
+        reject_at(bad, "invalid empty set reference")
+        # Replacing the missing helper by a defined nonterminal makes
+        # this occurrence survive. The next snapshot must agree.
+        missing["rules"][0]["rhs"][0]["sym"] = 4 * next(
+            i for i, n in enumerate(nts) if n["name"] == "Empty")
+        reject_at(bad, "empty set lowering mismatch")
+        after = records[3][1][0] if mode == "balanced" else records[3][1]["source"]
+        never = next(n for n in after["ir"]["nts"] if n["name"] == "Never")
+        if not never["rules"]:
+            raise RuntimeError("Empty set lowering erased a priority competitor")
+    print("Checked mandatory empty set lowering in two modes and rejected six mutations")
+
+
 def main(cli, tmp):
     generation_policy(cli, tmp)
+    empty_set_mutations(cli, tmp)
     class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
     helper = tmp / "inline.rustylr"
@@ -490,8 +748,122 @@ P(u8) : '!' {{ 1 }} | E {{ 2 }};
 S : 'a' R 'd' | 'b' R 'd' | 'b' R | 'c' R 'e';
 R : 'x' R | 'x' | 'x' 'z' R | 'x' 'z' | 'y' R | 'y';
 """)
+    # Keep the syntax fixtures free of user actions. The Lean tests pin
+    # branch-local production order and the split selected by each run.
+    dfs = tmp / "dfs.rustylr"
+    dfs.write_text("""%%
+%tokentype char;
+%start S;
+%start T;
+S: 'p' 'x' | A 'x' | B 'x' | C 'x' | 'z'+ 'z'+ | 'a'+? 'a'+ | 'f' | 'f' | 'f';
+T: Bit Bit | Fail 'x' 'y' 'y';
+Bit: 'x' | 'x';
+Fail: ;
+A: 'p';
+B: 'p';
+C: 'p';
+""")
+    packed = tmp / "packed.rustylr"
+    packed.write_text("""%%
+%tokentype char;
+%start S;
+S: 'a' 'b' 'c' 'd' 'e' $sep('x', ',', +) 'z';
+""")
+    # Unproductive goto cycles exist in the LR graph but cannot be pushed.
+    dead = tmp / "dead.rustylr"
+    dead.write_text("""%%
+%tokentype char;
+%start S;
+%start Empty;
+Empty: ;
+S: 'x' | A | B 'y';
+A: A;
+B: C D;
+C: B;
+D: ;
+""")
+    # Put the discriminating lookaheads above the first machine word.
+    minimal = tmp / "minimal.rustylr"
+    minimal.write_text("""%%
+%tokentype char;
+%start S;
+S: 'a' A 'y' | 'b' B 'y' | 'a' B 'z' | 'b' A 'z'
+ | "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx!#$%&()*";
+A: 'c' %dprec 2;
+B: 'c' %dprec 1;
+""")
+    counted = tmp / "counted.rustylr"
+    counted.write_text("%% %tokentype u8; %start S; S: [b'0'-b'9']{2,128}! b';'!;")
+    # An unrelated conflict provides a planner even for EOF-only sharing.
+    with_fork = tmp / "eof-fork.rustylr"
+    with_fork.write_text(partial.read_text().replace("| 'c' R 'e'", "| '!' | '!'"))
+    real_fork = tmp / "real-fork.rustylr"
+    real_fork.write_text(partial.read_text().replace("'e';", "'e' | 'a' R 'd' | 'a' R 'd';"))
+    equal = tmp / "equal.rustylr"
+    equal.write_text("""%%
+%tokentype char;
+%start S;
+%precedence 'b';
+S: 'p' M 'b' | 'q' M 'c';
+M: 'm' N;
+N: 'a' %prec 'b' | 'a' 'b';
+""")
+    # Both s and t share one class. A change in precedence removes
+    # x t u or x t v and the corresponding s spelling in both callers.
+    # A separate start has no conflict.
+    precedence = tmp / "priority.rustylr"
+    precedence.write_text("""%%
+%tokentype char;
+%start S;
+%start Clear;
+%left 'p';
+%left 's' 't';
+S: 'a' R 'y' | 'b' R 'z' | 'p';
+R: A 't' 'u' | A 's' 'u' | 'x' 't' 'v' | 'x' 's' 'v';
+A: 'x' %prec 'p';
+Clear: 'p';
+""")
+    reversed_levels = tmp / "reversed.rustylr"
+    reversed_levels.write_text(precedence.read_text().replace(
+        "%left 'p';\n%left 's' 't';", "%left 's' 't';\n%left 'p';"))
+    # An unused priority must not force the marked proof for a dead
+    # alternative removed after reachability. The source still declares it.
+    unused_priority = tmp / "unused-priority.rustylr"
+    unused_priority.write_text("""%%
+%tokentype char;
+%start S;
+%allow nonterm_unreachable(Unused);
+%allow nonterm_unproductive(Never);
+S: 'x' | Never;
+Never: Never 'y';
+Unused: 'z' %dprec 1;
+""")
+    # Distinct raw operators at each level collapse into two classes.
+    # Compare policy-qualified languages on original token identities.
+    operators = tmp / "operators.rustylr"
+    operators.write_text("""%%
+%tokentype char;
+%start S;
+%left 'a' 'b';
+%left 'c' 'd';
+S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
+""")
     certificates = {}
     for name, grammar, options in (
+        ("unused-priority", unused_priority, []),
+        ("operators", operators, []),
+        ("priority", precedence, []),
+        ("reversed", reversed_levels, []),
+        ("equal", equal, []),
+        ("eof-fork", with_fork, []),
+        ("real-fork", real_fork, []),
+        ("minimal", minimal, ["--optimize", "none"]),
+        ("counted", counted, []),
+        ("dead_gotos", dead, ["--optimize", "none"]),
+        ("dfs_dense", dfs, ["--optimize", "none", "--layout", "dense"]),
+        ("dfs_sparse", dfs, ["--optimize", "speed", "--layout", "sparse"]),
+        ("dfs_packed", packed, ["--optimize", "speed", "--layout", "dense"]),
+        ("dfs_folded", packed, ["--optimize", "speed", "--layout", "sparse"]),
         ("self", "rusty_lr_parser/src/parser/parser.rustylr", []),
         ("sparse", "example/json/src/parser.rustylr", ["--layout", "sparse"]),
         ("dense", "example/calculator/src/parser.rustylr", ["--layout", "dense"]),
@@ -515,11 +887,67 @@ R : 'x' R | 'x' | 'x' 'z' R | 'x' 'z' | 'y' R | 'y';
         run(*generate, "--verify-certificate", cert)
         certificates[name] = cert
 
+    subprocess.run(["lake", "env", "lean", "--run", "DFSTests.lean",
+                    certificates["dfs_dense"], certificates["dfs_sparse"],
+                    certificates["dfs_packed"], certificates["dfs_folded"],
+                    certificates["real-fork"], certificates["eof-fork"],
+                    certificates["priority"], certificates["reversed"], certificates["choices"],
+                    certificates["operators"]], cwd=HERE, check=True)
+
     # The file checker must reject broken links even when each swapped
     # section would be a perfectly good witness for another grammar.
     def read(name):
         return json.loads(certificates[name].read_bytes())
 
+    dead = dict(read("unused-priority"))
+    kinds = {stage["kind"] for stage in dead["grammar"]["changes"]}
+    if not {"reach", "productive"} <= kinds or dead["early"]["raw"]["resolved"]:
+        raise RuntimeError("Expected both pruning passes and no live priority")
+    # The cross-build theorem requires both translations to start from
+    # the same snapshot, before either liveness pass has run.
+    raw = dict(read("dfs_dense"))["normalization"]
+    fast = read("dfs_sparse")
+    first = next(value[0] for name, value in fast if name == "values")
+    if first != raw["source"] or dict(fast)["grammar"]["lr"] != raw["lr"]:
+        raise RuntimeError("Optimization changed the source of the reference program")
+
+    # Keep the opposite declaration at the source while supplying a
+    # coherent table, conflict policy and layout from the other grammar.
+    a, b = read("priority"), read("reversed")
+    if dict(a)["early"]["raw"]["states"] == dict(b)["early"]["raw"]["states"]:
+        raise RuntimeError("Expected the winner of the live conflict to change")
+    dict(b)["grammar"]["lr"] = dict(a)["grammar"]["lr"]
+    reject_at(b, "changed terminal precedence")
+
+    # With no associativity, pma has a conflict at b. Sharing its row
+    # with qma would widen a plain shift into a choice for that caller.
+    equal = dict(read("equal"))
+
+    def after(rows, prefix):
+        state = 0
+        for term in [[3, 0], *[[0, k] for k in prefix]]:
+            state = next(e["dst"] for e in rows[state]["shifts"] if e["term"] == term)
+        return rows[state]
+
+    for rows in (equal["early"]["raw"]["states"], equal["encoding"]["source"]["states"]):
+        for caller, lookahead in [(4, 1), (5, 2)]:  # classes a b c m p q
+            row = after(rows, [caller, 3, 0])
+            if ([t["term"] for t in row["shifts"]] != [[0, 1]]
+                    or [d["term"] for d in row["reductions"]] != [[0, lookahead]]):
+                raise RuntimeError("Changed an equal-precedence choice in one caller")
+    fork = read("eof-fork")
+    if dict(fork)["guards"] != {"planned": False, "seeds": [], "cells": []}:
+        raise RuntimeError("Expected only EOF lookaheads with an unrelated conflict")
+    dict(fork)["guards"]["planned"] = True
+    reject_at(fork, "spurious lookahead planning")
+    dfs_mutations(read("dfs_dense"))
+    entry_mutations(read("dfs_dense"), read("dead_gotos"), read("dense"))
+    lr_mutations(read("minimal"), read("dense"), read("choices"))
+    # Verify both sides of the counted boundary in a complete certificate.
+    counted_doc = read("counted")
+    reject_at([r for r in counted_doc if r[0] != "counted"], "missing counted witness")
+    dict(counted_doc)["counted"]["actions"][0] ^= 1
+    reject_at(counted_doc, "mismatched counted table")
     original, other = read("self"), read("sparse")
     scanner = read("scanner")
     encoding = dict(scanner)["encoding"]
@@ -533,12 +961,21 @@ R : 'x' R | 'x' | 'x' 'z' R | 'x' 'z' | 'y' R | 'y';
     eager = read("partial")
     if dict(eager)["guards"] != {"planned": False, "seeds": [], "cells": []}:
         raise RuntimeError("Expected an EOF-only quotient")
+    # The snapshot inspector must accept legal EOF-only sharing too.
+    inspect = (cli, "playground", partial, "--json", "--inspect-certificate")
+    report = json.loads(run(*inspect, certificates["partial"]).stdout)
+    if not any(name == "Merge" for name, _ in report["details"]):
+        raise RuntimeError("Missing EOF-only merge in certificate inspector")
     dict(eager)["guards"]["planned"] = True
     reject_at(eager, "unexpected lookahead planning")
+    malformed = tmp / "bad-guards.json"
+    malformed.write_text(json.dumps(eager))
+    if b"Malformed lookahead guards" not in run(*inspect, malformed, reject=True).stderr:
+        raise RuntimeError("Unexpected lookahead guard diagnostic")
     early_mutations(read("patterns"), read("dense"), other, read("optional"), read("chain"),
                     read("inline"), read("ties"), read("choices"), read("nested"))
     invalid = [[], original[1:], original[:-1], original + original[-1:],
-               [["version", 1], *original[1:]], original[2:]]
+               [["version", 1], *original[1:]], [["version", 2], *original[1:]], original[2:]]
     for i in range(1, len(original)):
         invalid.append([*original[:i], other[i], *original[i+1:]])
     damaged = deepcopy(original)

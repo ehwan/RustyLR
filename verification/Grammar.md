@@ -8,6 +8,21 @@ early exit. Equal consecutive snapshots are omitted. The output after
 compaction is mandatory, so truncating the list of changes still leaves a
 target to check.
 
+## Empty terminal sets
+
+A terminal set with no members introduces a helper with no productions.
+In every optimization mode, a separate `emptySets` record then precedes
+the value passes or normalization. It contains the original snapshot.
+The generator removes each production that references an undefined
+symbol and repeats when a caller loses its last alternative. Lean starts
+with all nonterminals defined and computes the greatest fixed point of
+the production equations on booleans. This keeps nullable wrappers and
+unrelated recursive definitions, including those with no finite yield
+that can still win a conflict. Both the exact resulting snapshot and
+the two language inclusions are checked.
+
+## Optimization passes
+
 [The Lean checker](RustyLR/Grammar.lean) replays the following obligations.
 An omitted optimization is allowed. A changed snapshot must justify its
 entire difference from the preceding grammar.
@@ -23,7 +38,9 @@ entire difference from the preceding grammar.
 * **Pruning.** Reachability starts at protected symbols, including the
   declared starts and merge targets. A separate least fixed point computes
   productivity. The checker recomputes the full surviving production list
-  for each pass, including multiplicities.
+  for each pass, including multiplicities. Reachable productions with
+  precedence or positive rule priority disable productivity pruning.
+  Their conflict decisions can depend on an unproductive alternative.
 * **Unit elimination.** Deleted nonterminals identify the proposed
   substitutions. Lean checks single-production, single-symbol shape,
   protection, precedence, ordering and nullable-context cycle guards. It
@@ -105,8 +122,31 @@ shift/reduce preference.
 
 ## Early LR states
 
-[Early.lean](RustyLR/Early.lean) takes the builder's rows as input.
-Before reachability pruning, row numbers stay fixed.
+[LR.lean](RustyLR/LR.lean) independently constructs the automaton from
+the recorded rules and precedence declarations. It checks the terminal
+partition and the fallback index even with optimization disabled.
+`starts_sound` shows that each declared start has a finite derivation.
+The checker validates augmented productions and computes FIRST sets,
+nullability, LR(1) closure and successors. Lookahead masks are arbitrary
+precision. The checker applies rule priority before shift/reduce precedence
+and compares item sets, labelled edges, ordered reductions and resolved
+conflicts for every trial, including discarded marker choices.
+
+The builder can combine equal cores only with matching labelled successors,
+matching common reductions and identical conflicts on shifted terminals.
+For example, with `%precedence 'b';`, `S: 'p' M 'b' | 'q' M 'c';`,
+`M: 'm' N;` and `N: 'a' %prec 'b' | 'a' 'b';`, both contexts can shift
+`b`. Only `pma` should also reduce on `b`. Comparing only the intersection
+of reduction keys would introduce a conflict after `qma`.
+`LR.joined_targets` checks both callers against the combined row.
+A missing reduction on a non-shift terminal can still be filled from
+another caller. A reduction may then precede a syntax error. Reconstruction
+checks the builder's policy and does not prove language or action timing
+equivalence to canonical LR(1). The later
+[lookahead merge](README.md#lookahead-merging) operates on resolved tables.
+
+[Early.lean](RustyLR/Early.lean) checks subsequent transformations of these
+rows. Before reachability pruning, row numbers stay fixed.
 
 * **Local order.** Surviving ordinary reductions in one cell must agree
   on priority. Without markers, check increasing production IDs. In a cell
@@ -115,8 +155,7 @@ Before reachability pruning, row numbers stay fixed.
   check increasing IDs. Recompute the shift preference from explicit
   ordinary preferences when present, otherwise from markers. A reduce-first
   preference wins within the selected group. Later table passes preserve
-  this order. Completeness of the LR closure and priority resolution
-  remain assumptions.
+  this order.
 * **Payloads and bypasses.** Recompute terminal payload demand from LR items.
   Walk each redirected edge through the original predecessor's gotos. Each
   skipped row must force a single unit reduction on every lookahead enabled
@@ -132,6 +171,128 @@ Before reachability pruning, row numbers stay fixed.
   the retained helper list and rewrite the indices on used rules. Compare
   the entire grammar with the generator header. Unused productions keep
   their old indices and have no emitted reduction body.
+
+## Syntax recognition
+
+For a complete certificate, [validate_sound](Main.lean) connects two
+statements about the same declared starts and original token identities.
+Both quantify over **all finite words**, including the empty word.
+
+* [Language.verify_sound](RustyLR/GrammarPath.lean) gives equality of
+  the languages of the first and last grammars before resolving conflicts.
+* [Marked.Preserved](RustyLR/Policy.lean) gives success and failure
+  equivalence between an independently reconstructed reference parser
+  and the decoded ordinary LR program **after** conflict resolution.
+  The reference starts from the first grammar and its declarations.
+  It includes [empty set lowering](#empty-terminal-sets) and mandatory
+  expansion of cyclic optionals, then stops before marker selection.
+  The same reference applies to `%optimize none` and optimized builds.
+
+The distinction matters. Consider a priority that makes an alternative
+with no finite completion win a conflict.
+
+```rustylr
+%tokentype char;
+%start S;
+%allow nonterm_unproductive(Never);
+S: Empty 'x' | High 'x' Never | 'w';
+Empty: ;
+High: %dprec 1;
+Never: 't' Never;
+```
+
+The grammar derives `x`. On lookahead `x`, `High` beats `Empty` and the
+surviving branch cannot finish. The parser must reject `x` and accept
+`w`. Pruning the second alternative would keep the unfiltered language
+unchanged but would incorrectly restore the losing reduction.
+
+### From grammar equations to LR paths
+
+[Language.lean](RustyLR/Language.lean) defines the least solution of
+the production equations and relates it to finite derivations. A terminal
+class denotes its original members. [Interpretation.lean](RustyLR/Interpretation.lean)
+checks inclusions in both directions, allowing an interpretation to inline
+a symbol or to eliminate dead definitions. Each inclusion checks the
+Cartesian coverage of terminal alternatives. [Rotation.lean](RustyLR/Rotation.lean)
+handles the change in recursion direction for nonempty repetition.
+The checked steps cover both value passes, the grammar changes, compaction,
+optional expansion, marker selection and rotation. The proof keeps the
+order of the declared start symbols. Language equality alone discards
+multiplicity.
+
+[Postorder.lean](RustyLR/Postorder.lean) identifies a derivation by its
+shifts and numbered reductions. [Handles.lean](RustyLR/Handles.lean)
+checks stack prefixes to recover such a derivation from each successful
+run of the builder rows. For the converse, [Demands.lean](RustyLR/Demands.lean)
+proposes FIRST sets, nullability and caller lookaheads.
+[Completeness.lean](RustyLR/Completeness.lean) checks closure from every
+entry point. Each required move must exist or be accounted for by a veto
+from LR construction at that row and lookahead. A veto identifies the
+losing shift or the exact losing production, including after renumbering
+the LR cores.
+
+[Recognition.Valid](RustyLR/Recognition.lean) relates these results to
+the decoded table. A successful syntax path requires a derivation of the
+original word. A rejected word of the grammar requires a veto on every
+corresponding final derivation. If the builder resolves no conflicts,
+every original word succeeds.
+
+### Comparing resolved grammars
+
+[Reference.lean](RustyLR/Reference.lean) rebuilds the original LR
+contexts without consulting the optimized rows. The specification uses
+`lowerEmptySets`, `LR.build`, `optionalCycle`, `expandOptional` and
+`filterTakes`. With no empty set or optional cycle, `reference_direct`
+gives the LR construction on the original productions. Otherwise it
+applies the same mandatory transformations as the generator. A cyclic
+intermediate table can offer different conflicts and fail to terminate.
+The intended LR decisions are those
+of the expanded grammar before inserting search preferences. For example,
+the [recursive prefix tests](../rusty_lr/tests/integration/contracts.rs)
+require both optimization modes to reject `!!t&t` at start `E`.
+
+A size guard can refuse an expansion. `reference_sound` proves that a
+successful reconstruction gives the same reference without the guard.
+`reference_origin` ties its vetoes to the LR construction using those
+exact productions. The reference and the ordered builder program both
+undergo the stack, demand and termination checks. If neither construction
+removes a move, the unfiltered language theorem suffices.
+
+If either construction removes a move, [Marked.lean](RustyLR/Marked.lean)
+specializes a nonterminal to its LR caller state. A missing shift removes
+the corresponding alternative. A losing reduction adds a zero-width test
+against the next original token or EOF. [Paint](RustyLR/Paint.lean) and
+[Unpaint](RustyLR/Unpaint.lean) prove the two directions of
+[Instance.realizes](RustyLR/Effective.lean). Erasing the tests in a
+permitted derivation gives exactly a word accepted by that program.
+
+[Pairing.lean](RustyLR/Pairing.lean) proposes common names for these
+equations. It may inline linear definitions or merge equivalent callers.
+[Quotient.lean](RustyLR/Quotient.lean) checks every equation in both
+directions, including each original token and each lookahead test.
+The proof relies on the checked equations, independently of the proposal
+heuristic.
+
+A test can be redundant. For example, a reduction may forbid `x`
+while the following symbol can only start with `y`. If direct matching
+fails, [Refinement.lean](RustyLR/Refinement.lean) splits a variable by
+the token following its yield and the first token visible at its entry.
+[Transitions.lean](RustyLR/Transitions.lean) reads a right side from
+right to left. A token replaces the current lookahead. An allowed test
+leaves it unchanged. [Intersection.lean](RustyLR/Intersection.lean)
+checks both inclusions for all the resulting equations and roots,
+including nullable returns and EOF. The checker rejects incomplete
+products and reports a separate error when the size budget is exceeded.
+These methods are sufficient conditions. Failure to certify a translation
+does not prove that it changes the language.
+
+`Marked.same_acceptance` compares two decoded programs with the same
+original snapshot and policy, even if they use different numbering,
+layouts or optimizations. This result concerns whether **some** syntax
+path succeeds. It does not equate parse trees, multiplicities or tied
+choices across grammar rewrites. The [ordered path proof](README.md#ordered-syntax-paths)
+starts at the ordered builder rows of one translation. It covers
+multiplicity and early stopping there.
 
 ## Proof boundary
 
@@ -156,15 +317,16 @@ actions are executable checks. `continuation_sound` proves that bypassing a forc
 the destination. [Shortcuts.lean](RustyLR/Shortcuts.lean) proves payload
 and extent properties for the unit and fold operations. The other checks
 above are executable validations.
-A proof that the LR context approximation suffices for all DFS and
-recovery behavior remains open.
+The [syntax theorem](#syntax-recognition) also checks the resulting LR
+programs independently of these local conditions. Error recovery and
+the timing of effects on unsuccessful branches require separate tests.
 
 The emitter, snapshot boundaries, original grammar typing, Rust token
 spelling and free-identifier analysis are trusted. For identity actions,
 Lean checks that a required value exists. Rust aliases and coercions require
 rustc. Source positions, diagnostic wording, allocator behavior, macro
-expansion and range coalescing are outside this trace. LR items, conflict
-resolution and the completeness of the submitted contexts are trusted.
+expansion and range coalescing are outside this trace. The LR reconstruction
+uses the supplied declarations and ordered productions as its starting point.
 A trace alone cannot authenticate its source or prove that later code
 generation consumed the recorded output.
 

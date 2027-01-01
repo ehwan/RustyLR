@@ -1,7 +1,7 @@
 //! Compare a local artifact with the active Playground project. Never infer
 //! that a file has passed Lean from its contents or from a matching snapshot.
 
-use super::{Project, arguments};
+use super::{Grammar, Project, arguments};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -9,7 +9,7 @@ pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Serialize)]
 pub struct Inspection {
-    pub title: &'static str,
+    pub title: String,
     pub summary: String,
     pub details: Vec<(String, String)>,
     pub scope: &'static str,
@@ -29,8 +29,11 @@ pub fn inspect(source: &str, level: Option<&str>, document: &str) -> Result<Insp
     if key != "version" {
         return Err("Missing certificate version.".into());
     }
-    if version.as_u64() != Some(2) {
-        return Err("Expected a version 2 generator certificate from --emit-certificate.".into());
+    if version.as_u64() != Some(Grammar::CERTIFICATE_VERSION) {
+        return Err(format!(
+            "Expected a version {} generator certificate from --emit-certificate.",
+            Grammar::CERTIFICATE_VERSION
+        ));
     }
     generator(source, level, records)
 }
@@ -68,23 +71,35 @@ fn generator(
             "Final grammar snapshot differs at {level}. Check the grammar, build options and generator revision."
         ));
     }
+    if records
+        .as_slice()
+        .first()
+        .is_some_and(|(k, _)| k == "emptySets")
+    {
+        let source = take(&mut records, "emptySets")?;
+        if !fields(
+            &source,
+            &[
+                "ir",
+                "starts",
+                "tokenType",
+                "tokenBoxed",
+                "localMerge",
+                "terminals",
+            ],
+        ) {
+            return Err("Malformed empty terminal set record.".into());
+        }
+    }
     if optimized {
         for key in ["values", "grammar", "values"] {
             let payload = take(&mut records, key)?;
             if (key == "values" && !payload.as_array().is_some_and(|a| a.len() == 2))
                 || (key == "grammar"
-                    && !fields(
+                    && (!fields(
                         &payload,
-                        &[
-                            "source",
-                            "output",
-                            "changes",
-                            "roots",
-                            "levels",
-                            "otherToken",
-                            "tokenType",
-                        ],
-                    ))
+                        &["source", "output", "changes", "roots", "tokenType"],
+                    ) || payload["lr"] != header["lr"]))
             {
                 return Err(format!("Malformed {key} record."));
             }
@@ -97,7 +112,9 @@ fn generator(
         ),
         ("early", &["bypassed", "raw"][..]),
     ] {
-        if !fields(&take(&mut records, key)?, required) {
+        let payload = take(&mut records, key)?;
+        if !fields(&payload, required) || (key == "normalization" && payload["lr"] != header["lr"])
+        {
             return Err(format!("Malformed {key} record."));
         }
     }
@@ -144,7 +161,15 @@ fn generator(
     }
     if merged {
         let guards = take(&mut records, "guards")?;
-        if guards["planned"] != true || !guards["seeds"].is_array() || !guards["cells"].is_array() {
+        // EOF is always planned. An EOF-only merge has two empty lists.
+        let (Some(planned), Some(seeds), Some(cells)) = (
+            guards["planned"].as_bool(),
+            guards["seeds"].as_array(),
+            guards["cells"].as_array(),
+        ) else {
+            return Err("Malformed lookahead guards.".into());
+        };
+        if planned == seeds.is_empty() || planned == cells.is_empty() {
             return Err("Malformed lookahead guards.".into());
         }
     }
@@ -225,7 +250,7 @@ fn generator(
     }
     details.push(("Packing".into(), packing.into()));
     Ok(Inspection {
-        title: "Generator certificate · v2",
+        title: format!("Generator certificate · v{}", Grammar::CERTIFICATE_VERSION),
         summary: format!(
             "Final grammar and {} LR states match the {level} build. Multiple levels can share these snapshots.",
             grammar.states.len()

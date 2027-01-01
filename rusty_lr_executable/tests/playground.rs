@@ -503,7 +503,12 @@ fn certificate_inspection_rejects_old_versions_and_malformed_input() {
         )
         .contains("regular certificate file")
     );
-    for contents in [r#"[["version",1]]"#, "[]", r#"[["version",2]]"#] {
+    for contents in [
+        r#"[["version",1]]"#,
+        "[]",
+        r#"[["version",2]]"#,
+        r#"[["version",3]]"#,
+    ] {
         fs::write(&cert, contents).unwrap();
         session("%start S; S: 'a';", &args, "", 1);
     }

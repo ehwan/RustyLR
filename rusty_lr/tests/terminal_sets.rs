@@ -49,3 +49,37 @@ mod disjoint {
         }
     }
 }
+
+macro_rules! empty_set_priority {
+    ($module:ident, $mode:ident) => {
+        mod $module {
+            rusty_lr::lr1! {
+                %tokentype char;
+                %start S;
+                %optimize $mode;
+                %allow empty_terminal_set(Missing);
+                %allow nonterm_unproductive(Missing);
+                %allow nonterm_unproductive(Never);
+                %left '!';
+                S: Empty 'x' | High 'x' Never | '!' 't' | Win '!' Never
+                    | Missing Missing | Missing? 'w';
+                Win: %prec '!';
+                Empty: ;
+                High: %dprec 1;
+                Missing: ['x'] - ['x'];
+                Never: 't' Never;
+            }
+
+            #[test]
+            fn empty_set_pruning_keeps_independent_priority_competitors() {
+                SContext::new().parse("w").unwrap();
+                for input in ["", "x", "xx", "xw", "xt", "!t"] {
+                    assert!(SContext::new().parse(input).is_err(), "{input}");
+                }
+            }
+        }
+    };
+}
+
+empty_set_priority!(unoptimized, none);
+empty_set_priority!(optimized, balanced);

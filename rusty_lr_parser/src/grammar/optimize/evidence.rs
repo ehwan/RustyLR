@@ -139,14 +139,16 @@ pub(in crate::grammar) fn snapshot(g: &Grammar) -> Value {
 #[cfg(feature = "verification")]
 pub(super) struct Trace {
     source: Value,
+    lr: Value,
     changes: Vec<Value>,
 }
 
 #[cfg(feature = "verification")]
 impl Trace {
-    pub(super) fn new(g: &Grammar) -> Self {
+    pub(super) fn new(g: &Grammar, lr: Value) -> Self {
         Self {
             source: snapshot(g),
+            lr,
             changes: Vec::new(),
         }
     }
@@ -176,8 +178,7 @@ impl Trace {
                 "output": snapshot(g),
                 "roots": roots,
                 "tokenType": g.token_typename.to_string(),
-                "otherToken": g.other_terminal_index,
-                "levels": g.terminals.iter().map(|t| t.precedence.as_ref().map(|p| *p.value())).collect::<Vec<_>>()
+                "lr": self.lr,
             }),
         );
     }

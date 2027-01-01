@@ -12,6 +12,7 @@ structure Trace where
   choices : Option Selection
   prior : Option Trial
   target : Values.Snapshot
+  lr : LR.Policy
   deriving FromJson, ToJson
 
 def plain (p : Production) : Bool :=
@@ -30,6 +31,14 @@ private def maySplit (p : Production) (opt : Nat) : Bool := Id.run do
         let key := if name.startsWith "r#" then (name.drop 2).toString else name
         if p.reads.contains name || p.reads.contains ("__rustylr_location_" ++ key) then return false
   return true
+
+/-- Count an optional's alternatives before allocating any of them.
+    Nested occurrences inside an optional remain intact during this pass. -/
+def expansionSize (s : Snapshot) (idx : Nat) : Nat :=
+  s.nts.foldl (fun total n => total + if n.pattern == some "Optional" then n.rules.size
+    else n.rules.foldl (fun count p =>
+      let uses := p.rhs.countP (·.sym == 4*idx)
+      count + if uses > 0 && maySplit p (4*idx) then 2^uses else 1) 0) 0
 
 /-- Expand each occurrence independently, including equal alternatives.
     Reindex named dependencies at the new positions. Bound the size by the
@@ -50,20 +59,24 @@ private def variants (p : Production) (opt : Nat) (item : Item) (marker : Option
                 inputs := if p.inputs.contains i then q.inputs.push q.rhs.size else q.inputs}
   return ps
 
+def optionalCycle (plain : Snapshot) (rows : Contexts) : Option Nat := Id.run do
+  let rs := productions plain
+  for c in rows.cells, row in [:rows.cells.size] do
+    for (_,ids) in c.reductions do
+      for id in ids do
+        let (i,p) := rs[id]!
+        let n := plain.nts[i]!
+        if p.rhs.isEmpty && n.pattern == some "Optional" && !n.root && c.goto i == some row then
+          return some i
+  return none
+
 /-- While expansion is still in progress the builder strips every earlier
     marker occurrence but keeps its definition, so rule IDs remain aligned. -/
 private def trigger (s : Snapshot) (initial : Nat) (trial : Trial) : Except String Nat := do
   let plain := filterTakes s initial false (fun _ _ _ => false)
   let _ ← validateTrial plain trial
-  let rs := productions plain
-  for c in trial.rows.cells, row in [:trial.rows.cells.size] do
-    for (_,ids) in c.reductions do
-      for id in ids do
-        let (i,p) := rs[id]!
-        let n := s.nts[i]!
-        if p.rhs.isEmpty && n.pattern == some "Optional" && !n.root && c.goto i == some row then
-          return i
-  throw "missing optional cycle"
+  let some i := optionalCycle plain trial.rows | throw "missing optional cycle"
+  return i
 
 /-- Originally the empty reduction chooses absence. After expansion
     the marker reduction chooses presence, reversing the local decision. -/
@@ -137,8 +150,15 @@ private def rotate (s : Values.Snapshot) (i : Nat) (nullable : Array Bool) :
   return {n with pattern := some "PlusLeft"
                  rules := #[{base with order := none}, {step with rhs := step.rhs.reverse}]}
 
+/-- Share the already reconstructed grammar boundaries with the language
+    proof. They carry no authority to waive any of its checks. -/
+structure Stages where
+  blocked : Array Bool
+  expansions : Array (Nat × Snapshot)
+  selected : Snapshot
+
 /-- Return barriers that also constrain folding in the resulting automaton. -/
-def check (optimized : Bool) (t : Trace) (after : Contexts) : Except String (Array Bool) := do
+def check (optimized : Bool) (t : Trace) (after : Contexts) : Except String Stages := do
   let mut s := t.source
   let target := t.target
   let initial := s.ir.nts.size
@@ -149,15 +169,15 @@ def check (optimized : Bool) (t : Trace) (after : Contexts) : Except String (Arr
   for n in s.ir.nts do
     for p in n.rules do
       for x in p.rhs do
-        if (x.sym % 4 == 0 && x.sym / 4 >= initial) ||
-            (x.sym % 4 == 1 && x.sym / 4 >= s.ir.classes.size) ||
-            x.steps.any (· >= s.ir.helpers.size) then throw "bad normalization input"
+        unless validItem s.ir n x do throw "bad normalization input"
   let optionals := (s.ir.nts.filter (·.pattern == some "Optional")).size
   if t.expanded.size > optionals ^ 2 then throw "too many optional expansions"
   let limit := (productions target.ir).size + 2 * t.expanded.size
+  let mut expansions := #[]
   for trial in t.expanded do
     let idx ← trigger s.ir initial trial
     s := {s with ir := ← expandOptional s.ir idx limit}
+    expansions := expansions.push (idx,s.ir)
   let ir ← selectTakes s.ir initial t.choices ((t.prior.map (·.rows)).getD after)
   unless ir.nts.size == count do throw "normalization domain"
   s := {s with ir, localMerge := s.localMerge ++ Array.replicate (count - initial) false}
@@ -179,6 +199,6 @@ def check (optimized : Bool) (t : Trace) (after : Contexts) : Except String (Arr
     s := {s with ir := {s.ir with nts}}
   unless s == target do throw "normalization result mismatch"
   if hasCycle target.ir after then throw "reduction cycle"
-  return blocked
+  return ⟨blocked,expansions,ir⟩
 
 end RustyLR.Normalization

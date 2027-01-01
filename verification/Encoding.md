@@ -49,15 +49,19 @@ formula on the final rows after any renumbering. Each row must have
 exactly these shifts because the shared arm replaces all of them.
 
 Lean proves the field extraction identities for targets, shifts, reductions and
-folds under their width bounds. It also proves that two logical conflicts
-accepted for one DFS cell agree on shift preference. The remaining checks run
-as executable Lean code.
+folds under their width bounds. [DFS decoding](RustyLR/DFSTables.lean)
+recovers the complete rule list and preference of a conflict, plus
+shift destinations and folded append widths. The [ordered path
+proof](README.md#ordered-syntax-paths) compares decoded choices with the
+logical program. The two programs share verified goto and chain metadata.
+Slot membership and row layout are executable Lean checks.
 Their scope ends before quoting Rust, padding fixed-capacity rule lists, compiling
 the generated code and executing runtime lookups. They assume faithful snapshots
-and valid optimized input states. A successful check alone cannot establish that
-the optimization preserved the original grammar or that the generated parser
-implements the lookup semantics. Generated source and runtime tests still cover
-those boundaries.
+and valid optimized input states. In a complete certificate the
+[recognition proof](Grammar.md#syntax-recognition) connects this ordinary
+program to the original grammar. Layout fragments alone carry no such
+guarantee. Generated source and runtime tests cover the Rust implementation
+of the lookup semantics.
 
 ## Counted repetitions
 
@@ -109,7 +113,7 @@ and insufficient savings keep the ordinary parser. The target runtime selects
 the ordinary table when building trees or when it predates counter support.
 The generated driver and table selection are absent from unselected grammars.
 
-In a complete version 2 certificate, `packing = "counted"` requires one
+In a complete certificate, `packing = "counted"` requires one
 `counted` record immediately before `encoding`. The latter still describes
 the ordinary table and passes the usual packing checks. The
 [counter checker](RustyLR/Counted.lean) independently replays the original
@@ -142,7 +146,9 @@ this directory on one or more emitted certificates.
 lake env lean --run EncodingTests.lean /tmp/parser.json /tmp/sparse.json
 ```
 
-Each file must contain exactly one valid encoding. The tests then change one
-field at a time in memory, including conflict order, masks, keys and presence
-flags, and require rejection. Optional layouts contribute mutations only when
-present. Include sparse and conflicting grammars to exercise those paths.
+Each file must contain exactly one valid encoding. Local checks mutate every
+occupied terminal and goto, including ordered reductions, preferences,
+destinations and push bits. Whole-stream tests add, remove and reorder
+packed entries. Separate layout mutations exercise masks, keys and
+presence flags. Include sparse and conflicting grammars to exercise those
+paths. The reported mutation count includes all three kinds of checks.

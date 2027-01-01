@@ -83,22 +83,14 @@ private def connected (trials : Array Trial) (used : Nat) (last expected : Conte
 /-- First try the full set. For each removal, replay the search for two
     adjacent prefixes that disagree about one particular ordinary action.
     A failure at an unrelated conflict cannot stand in for that change. -/
-def selectTakes (g : Snapshot) (initial : Nat) (evidence : Option Selection)
-    (expected : Contexts) : Except String Snapshot := do
-  if g.nts.size == initial then
-    if evidence.isSome then throw "unexpected optional trials"
-    return g
-  let some evidence := evidence | throw "missing optional trials"
-  let plain := filterTakes g initial false (fun _ _ _ => false)
-  let _ ← validateTrial plain evidence.plain
-  let original := evidence.plain.rows
+def searchTakes (g plain : Snapshot) (initial : Nat) (original : Contexts)
+    (run : Nat → Snapshot → Except String (Contexts × Array Difference)) :
+    Except String (Snapshot × Nat × Contexts) := do
   let protectedSites := recoverySites plain original
   let base := filterTakes g initial true fun _ id dot => !protectedSites.contains (id,dot)
-  let xs := evidence.trials
-  let (first,changes) ← probe xs 0 base initial original
+  let (first,changes) ← run 0 base
   if changes.isEmpty then
-    connected xs 1 first expected
-    return base
+    return (base,1,first)
 
   let count := (productions base).foldl
     (fun acc r => acc + (r.2.rhs.filter (marker initial)).size) 0
@@ -113,20 +105,33 @@ def selectTakes (g : Snapshot) (initial : Nat) (evidence : Option Selection)
       if hi - lo <= 1 then break
       let mid := lo + (hi - lo) / 2
       let candidate := filterTakes base initial false fun i _ _ => i < mid && enabled[i]!
-      let (_,observed) ← probe xs index candidate initial original
+      let (_,observed) ← run index candidate
       index := index + 1
       if observed.contains change then hi := mid else lo := mid
     unless hi == lo + 1 && enabled[lo]? == some true do throw "invalid optional removal"
     enabled := enabled.set! lo false
     let candidate := filterTakes base initial false fun i _ _ => enabled[i]!
-    let (_,observed) ← probe xs index candidate initial original
+    let (_,observed) ← run index candidate
     index := index + 1
     failures := observed
   unless failures.isEmpty do throw "no safe optional selection"
   let final := filterTakes base initial true fun i _ _ => enabled[i]!
-  let (last,changes) ← probe xs index final initial original
+  let (last,changes) ← run index final
   unless changes.isEmpty do throw "compacted selection changed an action"
-  connected xs (index + 1) last expected
+  return (final,index+1,last)
+
+def selectTakes (g : Snapshot) (initial : Nat) (evidence : Option Selection)
+    (expected : Contexts) : Except String Snapshot := do
+  if g.nts.size == initial then
+    if evidence.isSome then throw "unexpected optional trials"
+    return g
+  let some evidence := evidence | throw "missing optional trials"
+  let plain := filterTakes g initial false (fun _ _ _ => false)
+  let _ ← validateTrial plain evidence.plain
+  let original := evidence.plain.rows
+  let (final,used,last) ← searchTakes g plain initial original fun idx candidate =>
+    probe evidence.trials idx candidate initial original
+  connected evidence.trials used last expected
   return final
 
 end RustyLR.Normalization

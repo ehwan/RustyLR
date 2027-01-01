@@ -84,7 +84,29 @@ pub(super) fn row(state: &Row) -> Value {
 }
 
 impl Grammar {
-    /// The final grammar snapshot in a version 2 generator certificate.
+    /// Format shared by generation, the native checker and the source inspector.
+    pub const CERTIFICATE_VERSION: u64 = 3;
+
+    // Capture the same declarations at the input and at emission. The
+    // checker can then distinguish a change to policy from a valid veto.
+    pub(super) fn certificate_policy(&self) -> Value {
+        let levels: Vec<_> = self
+            .terminals
+            .iter()
+            .map(|t| t.precedence.as_ref().map(|level| *level.value()))
+            .collect();
+        let associativity: Vec<_> = self
+            .precedence_types
+            .iter()
+            .map(|level| level.value().map(|a| a.to_string()))
+            .collect();
+        json!({
+            "levels": levels, "otherToken": self.other_terminal_index,
+            "errorLevel": self.error_precedence, "associativity": associativity,
+        })
+    }
+
+    /// The final grammar snapshot and LR policy in a generator certificate.
     /// Call after [building the grammar](Self::build_grammar). Includes action
     /// text, types and production usage. Does not run or replace Lean checks.
     pub fn certificate_header(&self) -> Value {
@@ -93,10 +115,13 @@ impl Grammar {
             .iter()
             .flat_map(|n| n.rules.iter().map(|p| p.is_used))
             .collect();
-        json!({"optimized": self.optimize, "final": requirements(self), "used": used})
+        json!({
+            "optimized": self.optimize, "final": requirements(self), "used": used,
+            "lr": self.certificate_policy(),
+        })
     }
 
-    /// Input to table encoding in a version 2 generator certificate.
+    /// Input to table encoding in a generator certificate.
     /// Includes the final symbolic rows and rule arities. This is a snapshot
     /// before encoding, with no claims about packed bytes or parser execution.
     pub fn certificate_table_source(&self) -> Value {

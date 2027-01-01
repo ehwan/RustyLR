@@ -225,7 +225,7 @@ impl Grammar {
 
     fn certificate_json(&self, path: &Path) -> Result<String, String> {
         let mut records = vec![
-            json!(["version", 2]),
+            json!(["version", Self::CERTIFICATE_VERSION]),
             json!(["generator", self.certificate_header()]),
         ];
         let evidence = self.evidence.borrow();

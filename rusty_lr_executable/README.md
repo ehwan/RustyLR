@@ -221,7 +221,7 @@ cargo run -q -p rustylr -- playground example/calculator/src/parser.rustylr --op
 cargo run -q -p rustylr -- playground example/calculator/src/parser.rustylr --optimization size --state 1
 ```
 
-Use [`--inspect-certificate FILE`](../playground/README.md#inspect-a-certificate) to compare a generator v2 document with the active grammar. Select `--optimization speed` or `--optimization size` for those builds. The comparison never invokes Lean. See [checking a build](../verification/README.md#build-and-replay) for `--verify-certificate`.
+Use [`--inspect-certificate FILE`](../playground/README.md#inspect-a-certificate) to compare a generator v3 document with the active grammar. Select `--optimization speed` or `--optimization size` for those builds. The comparison never invokes Lean. See [checking a build](../verification/README.md#build-and-replay) for `--verify-certificate`.
 
 ```sh
 rustylr playground example/calculator/src/parser.rustylr --inspect-certificate target/certificates/calculator.json
