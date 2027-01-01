@@ -76,7 +76,7 @@ checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rusty_lr"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "rusty_lr_buildscript",
  "rusty_lr_core",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "rusty_lr_buildscript"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "codespan-reporting",
  "proc-macro2",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "rusty_lr_core"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "allocator-api2",
  "arrayvec",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "rusty_lr_parser"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "rustylr-real-languages"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lua_tokenizer",
  "proc-macro2",
