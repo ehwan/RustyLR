@@ -109,6 +109,7 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
             rusty_lr_parser::error::Warning::DeprecatedDirective { .. }
                 | rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
                 | rusty_lr_parser::error::Warning::ListAllocator { .. }
+                | rusty_lr_parser::error::Warning::ValuelessReference { .. }
         ) {
             // An obsolete directive should remain a warning under deny(warnings).
             // Invalid Rust types can stop compilation before rustc runs deprecated

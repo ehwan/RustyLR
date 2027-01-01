@@ -6,7 +6,6 @@ use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::hash::HashMap;
 use rusty_lr_core::hash::HashSet;
-use rusty_lr_core::production::Precedence;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
@@ -20,7 +19,6 @@ use crate::error::ArgError;
 use crate::error::ParseArgError;
 use crate::error::ParseError;
 use crate::error::Warning;
-use crate::nonterminal_info::CustomReduceAction;
 use crate::nonterminal_info::NonTerminalInfo;
 use crate::nonterminal_info::ReduceAction;
 use crate::nonterminal_info::Rule;
@@ -768,6 +766,8 @@ impl Grammar {
             warnings,
             infos: Vec::new(),
             allowed_diagnostics: HashMap::default(),
+            precedence_sources: Default::default(),
+            conflict_exceptions: Vec::new(),
         };
         grammar.is_char = grammar.token_typename.to_string() == "char";
         grammar.is_u8 = grammar.token_typename.to_string() == "u8";
@@ -932,7 +932,7 @@ impl Grammar {
                 0,
                 true,
             )?;
-            let action = rename_tokenstream_recursive(action, None, &mut grammar.span_manager)
+            let action = rename_tokenstream_recursive(action, None, &mut grammar.span_manager, None)
                 .map_err(|error| match error {
                     ParseError::BisonVariableOutOfRange { .. } | ParseError::BisonVariableZero(_) =>
                         invalid(format!("%merge {name} has no production positions. Use the merge bindings or @$ for the shared location")),
@@ -1016,10 +1016,31 @@ impl Grammar {
 
         // pattern map for auto-generated rules
         let mut pattern_map: HashMap<Pattern, PatternToToken> = HashMap::default();
+        let mut list_checks = Vec::new();
+        let mut value_checks = Vec::new();
+        let mut reads = Vec::new();
 
         // insert production rules & auto-generated rules from regex pattern
         for (rule_idx, rules) in grammar_args.rules.into_iter().enumerate() {
             let mut rule_lines = Vec::new();
+            let mut checks = crate::parser::args::PatternChecks {
+                owner: Some(&rules.name),
+                ..Default::default()
+            };
+            // Leading and trailing empty alternatives are conventional. Check
+            // only a bare alternative bounded by two actual '|' separators.
+            for pair in rules.rule_lines.windows(2).skip(1) {
+                let empty = &pair[0];
+                if empty.tokens.is_empty()
+                    && empty.reduce_action.is_none()
+                    && empty.precs.is_empty()
+                {
+                    grammar.warnings.push(Warning::EmptyAlternative {
+                        nonterm_name: rules.name.clone(),
+                        location: empty.separator_location.merge(&pair[1].separator_location),
+                    });
+                }
+            }
             for mut rule in rules.rule_lines.into_iter() {
                 // The grammar formerly accepted a single integer block here as
                 // a reduce action. Only the final, unmodified suffix has both readings.
@@ -1066,11 +1087,17 @@ impl Grammar {
                 }
                 let mut tokens = Vec::with_capacity(rule.tokens.len());
                 let mut patterns = Vec::with_capacity(rule.tokens.len());
+                let explicit: Vec<_> = rule.tokens.iter().map(|(name, _)| name.is_some()).collect();
                 for (mapto, pattern) in std::mem::take(&mut rule.tokens) {
                     let location = pattern.location();
-                    let pattern = pattern.into_pattern(&mut grammar, false)?;
+                    let pattern = pattern.lower(&mut grammar, false, &mut checks)?;
                     let pattern_rule =
                         pattern.to_token(&mut grammar, &mut pattern_map, location.clone())?;
+                    for (loc, item) in checks.list_items.drain(..) {
+                        if let Symbol::NonTerminal(n) = pattern_map[&item].symbol {
+                            list_checks.push((rule_idx, loc, n));
+                        }
+                    }
 
                     tokens.push(MappedSymbol {
                         symbol: pattern_rule.symbol,
@@ -1081,106 +1108,11 @@ impl Grammar {
                     patterns.push(pattern_rule);
                 }
 
-                // parse %prec definition
-                let prec = match rule.precs().next() {
-                    Some(prec) => {
-                        // check if this ident exists in tokens
-                        let from_token = match prec {
-                            IdentOrLiteral::Ident(ident) => {
-                                let mut prec = None;
-                                for (idx, token) in tokens.iter().enumerate() {
-                                    if token.mapto.as_ref().map(|m| m) == Some(ident) {
-                                        prec = Some(idx);
-                                        break;
-                                    }
-                                }
-                                prec
-                            }
-                            _ => None,
-                        };
-                        if let Some(from_token) = from_token {
-                            let from_token_location = tokens[from_token].location;
-                            // check if from_token'th token is terminal symbol
-                            if let Symbol::Terminal(term) = tokens[from_token].symbol {
-                                match term {
-                                    TerminalSymbol::Terminal(term_idx) => {
-                                        if let Some(level) = grammar.terminals[term_idx].precedence
-                                        {
-                                            Some(Located::new(
-                                                Precedence::Fixed(level.into_value()),
-                                                from_token_location,
-                                            ))
-                                        } else {
-                                            return Err(ParseError::PrecedenceNotDefined(
-                                                prec.clone(),
-                                            ));
-                                        }
-                                    }
-                                    TerminalSymbol::Error => {
-                                        if let Some(error_prec) = grammar.error_precedence {
-                                            Some(Located::new(
-                                                Precedence::Fixed(error_prec),
-                                                from_token_location,
-                                            ))
-                                        } else {
-                                            return Err(ParseError::PrecedenceNotDefined(
-                                                prec.clone(),
-                                            ));
-                                        }
-                                    }
-                                    TerminalSymbol::Eof | TerminalSymbol::VirtualStart(_) => {
-                                        unreachable!(
-                                            "eof/virtual start token cannot be used in %prec, nor cannot be used in production rules"
-                                        )
-                                    }
-                                }
-                            } else {
-                                return Err(ParseError::PrecedenceNotDefined(prec.clone()));
-                            }
-                        } else if let Some(&level) = grammar.precedence_levels.get(&prec) {
-                            Some(level.map(Precedence::Fixed))
-                        } else {
-                            return Err(ParseError::PrecedenceNotDefined(prec.clone()));
-                        }
-                    }
-                    _ => {
-                        // not defined,
-                        // choose the last terminal symbol that has precedence
-                        let mut op = None;
-                        for token in tokens.iter().rev() {
-                            if let Symbol::Terminal(term) = token.symbol {
-                                match term {
-                                    TerminalSymbol::Terminal(term_idx) => {
-                                        if let Some(level) = grammar.terminals[term_idx].precedence
-                                        {
-                                            op = Some(Located::new(
-                                                Precedence::Fixed(level.into_value()),
-                                                token.location,
-                                            ));
-                                            break;
-                                        }
-                                    }
-                                    TerminalSymbol::Error => {
-                                        if let Some(error_prec) = grammar.error_precedence {
-                                            op = Some(Located::new(
-                                                Precedence::Fixed(error_prec),
-                                                token.location,
-                                            ));
-                                            break;
-                                        }
-                                    }
-                                    TerminalSymbol::Eof | TerminalSymbol::VirtualStart(_) => {
-                                        unreachable!(
-                                            "eof/virtual start token cannot be used in %prec, nor cannot be used in production rules, this case must be filtered out in parsing stage"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        op
-                    }
-                };
-
+                let prec = grammar.production_precedence(
+                    &tokens,
+                    rule.precs().next(),
+                    rule.separator_location,
+                )?;
                 // parse %dprec literal value
                 let dprec = match rule.dprecs().next() {
                     Some(dprec) => {
@@ -1197,12 +1129,23 @@ impl Grammar {
 
                 // rename all '@var_name' to '__rustylr_location_{var_name}'
                 // if reduce_action is not defined, check if it can be auto-generated
-                let reduce_action = if let Some(reduce_action) = rule.reduce_action {
+                let reduce_action = if let Some(reduce_action) = rule.reduce_action.take() {
+                    let body = unescape_numeric_action(reduce_action);
                     let new_reduce_action = rename_tokenstream_recursive(
-                        unescape_numeric_action(reduce_action),
+                        body,
                         Some(tokens.len()),
                         &mut grammar.span_manager,
+                        Some(&mut reads),
                     )?;
+                    // Resolve the result type only after all forward references
+                    // and inferred declarations are known.
+                    for read in reads.drain(..) {
+                        if let Symbol::NonTerminal(target) = tokens[read.position - 1].symbol
+                            && !grammar.nonterminals[target].is_auto_generated()
+                        {
+                            value_checks.push((rule_idx, target, read));
+                        }
+                    }
 
                     // check if this reduce action can be identity action; i.e., { $1 }
                     fn tokenstream_contains_unique_ident(ts: TokenStream) -> Option<Ident> {
@@ -1227,10 +1170,10 @@ impl Grammar {
                             _ => None,
                         }
                     }
-                    if let Some(unique_ident) =
+                    let identity = if let Some(unique_ident) =
                         tokenstream_contains_unique_ident(new_reduce_action.clone())
                     {
-                        let unique_idx_opt = if let Some(idx) = {
+                        if let Some(idx) = {
                             let s = unique_ident.to_string();
                             if s.starts_with("__rustylr_data_") {
                                 s["__rustylr_data_".len()..].parse::<usize>().ok()
@@ -1252,20 +1195,22 @@ impl Grammar {
                                     })
                                 })
                                 .map(|(idx, _)| idx)
-                        };
-
-                        if let Some(unique_idx) = unique_idx_opt {
-                            Some(ReduceAction::Identity(unique_idx))
-                        } else {
-                            Some(ReduceAction::Custom(CustomReduceAction::new(
-                                new_reduce_action,
-                            )))
                         }
                     } else {
-                        Some(ReduceAction::Custom(CustomReduceAction::new(
-                            new_reduce_action,
-                        )))
-                    }
+                        None
+                    };
+                    let action = identity
+                        .map(ReduceAction::Identity)
+                        .unwrap_or_else(|| ReduceAction::new_custom(new_reduce_action.clone()));
+                    grammar.warn_action_bindings(
+                        &rules.name,
+                        &tokens,
+                        &explicit,
+                        rule.precs().next(),
+                        &action,
+                        &new_reduce_action,
+                    );
+                    Some(action)
                 } else if rules.typename.is_some() {
                     // Use pattern types before lowering loses the distinction
                     // between a discarded value and its underlying symbol.
@@ -1344,7 +1289,7 @@ impl Grammar {
         }
         // Forward references are now known. A nullable item would permit a
         // lone separator, and a nullable separator would duplicate every
-        // nonempty result. Check only lists that opt in to the new syntax.
+        // nonempty result. Trailing lists already reject both cases.
         let mut nullable = None;
         let mut trailing_lists = pattern_map
             .iter()
@@ -1377,12 +1322,32 @@ impl Grammar {
                 }
             }
         }
+        for (owner, location, item) in list_checks {
+            if nullable.get_or_insert_with(|| grammar.derivable(false))[item] {
+                grammar.warnings.push(Warning::NullableListItem {
+                    nonterm_name: grammar.nonterminals[owner].name.clone(),
+                    location,
+                });
+            }
+        }
         if let Err(report) = grammar.resolve_placeholder_types() {
             let location = report.labels[0].location;
             *diagnostic = Some(report);
             return Err(ParseError::TypeInferenceFailed(location));
         }
 
+        for (owner, target, read) in value_checks {
+            if grammar.nonterminals[target].ruletype.is_none() {
+                let start = grammar.span_manager.add_span(read.dollar);
+                grammar.span_manager.add_span(read.number);
+                grammar.warnings.push(Warning::ValuelessReference {
+                    nonterm_name: grammar.nonterminals[owner].name.clone(),
+                    symbol: grammar.nonterminals[target].name.clone(),
+                    position: read.position,
+                    location: Location::Range(start, start + 2),
+                });
+            }
+        }
         grammar.warn_list_allocators(list_declarations, &pattern_map);
         grammar.record_action_checks();
         drop(pattern_map);
@@ -1512,14 +1477,23 @@ impl Grammar {
                     name: name.to_owned(),
                 });
             }
+            let scopes = allowed_diagnostics.entry(name.to_owned()).or_default();
+            if matches!(name, "shift_reduce_conflict" | "reduce_reduce_conflict")
+                && let Some(target) = &target
+            {
+                grammar
+                    .conflict_exceptions
+                    .push(super::table_warnings::ConflictException {
+                        diagnostic: allowed_loc,
+                        location: target.location(),
+                        index: scopes.len(),
+                    });
+            }
             let resolved_target = match target {
                 None => None,
                 Some(t) => Some(t.resolve(&mut grammar)?),
             };
-            allowed_diagnostics
-                .entry(name.to_owned())
-                .or_default()
-                .push(resolved_target);
+            scopes.push(resolved_target);
         }
 
         grammar.allowed_diagnostics = allowed_diagnostics;
@@ -1631,15 +1605,24 @@ fn unescape_numeric_action(action: TokenStream) -> TokenStream {
     action
 }
 
+struct PositionalRead {
+    position: usize,
+    dollar: proc_macro2::Span,
+    number: proc_macro2::Span,
+}
+
 fn rename_tokenstream_recursive(
     ts: TokenStream,
     production_len: Option<usize>,
     span_manager: &mut SpanManager,
+    mut reads: Option<&mut Vec<PositionalRead>>,
 ) -> Result<TokenStream, ParseError> {
     let num_tokens = production_len.unwrap_or_default();
     let mut new_ts = TokenStream::new();
+    let mut prefix = Prefix::default();
     let mut it = ts.into_iter().peekable();
     while let Some(token) = it.next() {
+        let previous = prefix.advance(&token);
         match token {
             proc_macro2::TokenTree::Punct(punct) => {
                 if punct.as_char() == '@' {
@@ -1712,6 +1695,14 @@ fn rename_tokenstream_recursive(
                                     return Err(ParseError::BisonVariableZero(loc));
                                 } else {
                                     if n <= num_tokens {
+                                        if let Some(reads) = &mut reads {
+                                            reads.push(PositionalRead {
+                                                position: n,
+                                                dollar: punct.span(),
+                                                number: lit.span(),
+                                            });
+                                        }
+                                        prefix = Prefix::Ordinary;
                                         let new_ident = format_ident!("__rustylr_data_{}", n - 1);
                                         new_ts.extend([proc_macro2::TokenTree::Ident(new_ident)]);
                                         it.next(); // consume the literal
@@ -1741,7 +1732,18 @@ fn rename_tokenstream_recursive(
             proc_macro2::TokenTree::Group(group) => {
                 let new_group = proc_macro2::Group::new(
                     group.delimiter(),
-                    rename_tokenstream_recursive(group.stream(), production_len, span_manager)?,
+                    // Preserve macro substitutions without assuming that the
+                    // expanded tokens are evaluated as Rust expressions.
+                    rename_tokenstream_recursive(
+                        group.stream(),
+                        production_len,
+                        span_manager,
+                        if matches!(previous, Prefix::Bang | Prefix::OpaqueGroup) {
+                            None
+                        } else {
+                            reads.as_deref_mut()
+                        },
+                    )?,
                 );
                 let new_group = proc_macro2::TokenTree::Group(new_group);
                 new_ts.extend([new_group]);

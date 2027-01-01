@@ -445,6 +445,19 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "ambiguous_repetition",
     "deprecated_directive",
     "binding_shadow",
+    "valueless_reference",
+    "empty_terminal_set",
+    "mixed_case_range",
+    "overlapping_set_items",
+    "ambiguous_binding",
+    "unused_binding",
+    "unused_conflict_allow",
+    "unused_associativity",
+    "unused_precedence_symbol",
+    "unused_prec_override",
+    "empty_alternative",
+    "nullable_list_item",
+    "unused_precedence",
     "list_allocator",
     "substitution_typo",
     "unused_terminals",
@@ -467,6 +480,81 @@ pub enum Warning {
     DeprecatedDirective {
         location: Location,
         message: &'static str,
+    },
+    /// A positional reference reads a nonterminal without a result type.
+    ValuelessReference {
+        nonterm_name: Located<String>,
+        position: usize,
+        symbol: Located<String>,
+        location: Location,
+    },
+    /// No concrete token can match this set.
+    EmptyTerminalSet {
+        nonterm_name: Located<String>,
+        location: Location,
+    },
+    /// An ASCII range crosses the punctuation between Z and a.
+    MixedCaseRange {
+        nonterm_name: Located<String>,
+        location: Location,
+        letters: String,
+    },
+    /// Two items in one terminal set include a common terminal.
+    OverlappingSetItems {
+        nonterm_name: Located<String>,
+        location: Location,
+        previous: Location,
+        example: String,
+    },
+    /// A named read selects the last of several positions, at least one implicit.
+    AmbiguousBinding {
+        nonterm_name: Located<String>,
+        name: String,
+        location: Location,
+        first: Location,
+        last: Location,
+        position: usize,
+    },
+    /// Neither the value nor the location of an explicitly named slot is used.
+    UnusedBinding {
+        nonterm_name: Located<String>,
+        binding: Located<String>,
+    },
+    /// A targeted conflict exception matched no unresolved cell.
+    UnusedConflictAllow {
+        diagnostic: Located<String>,
+        location: Location,
+    },
+    /// The level was compared, but never against itself.
+    UnusedAssociativity {
+        level: usize,
+        representative: String,
+        location: Location,
+    },
+    /// Other members of this level participated in precedence comparisons.
+    UnusedPrecedenceSymbol {
+        symbol: IdentOrLiteral,
+    },
+    /// No comparison used this production's explicit precedence.
+    UnusedPrecOverride {
+        nonterm_name: Located<String>,
+        location: Location,
+    },
+    /// A bare empty alternative between two vertical bars.
+    EmptyAlternative {
+        nonterm_name: Located<String>,
+        location: Location,
+    },
+    /// A one-or-more separated list whose item can derive the empty string.
+    NullableListItem {
+        nonterm_name: Located<String>,
+        location: Location,
+    },
+    /// No shift/reduce pair compared this declaration's precedence level.
+    UnusedPrecedence {
+        level: usize,
+        representative: String,
+        location: Location,
     },
     /// An alternative explicitly binds the same name more than once.
     BindingShadow {
@@ -507,6 +595,19 @@ impl Warning {
     pub fn name(&self) -> &'static str {
         match self {
             Warning::DeprecatedDirective { .. } => "deprecated_directive",
+            Warning::ValuelessReference { .. } => "valueless_reference",
+            Warning::EmptyTerminalSet { .. } => "empty_terminal_set",
+            Warning::MixedCaseRange { .. } => "mixed_case_range",
+            Warning::OverlappingSetItems { .. } => "overlapping_set_items",
+            Warning::AmbiguousBinding { .. } => "ambiguous_binding",
+            Warning::UnusedBinding { .. } => "unused_binding",
+            Warning::UnusedConflictAllow { .. } => "unused_conflict_allow",
+            Warning::UnusedAssociativity { .. } => "unused_associativity",
+            Warning::UnusedPrecedenceSymbol { .. } => "unused_precedence_symbol",
+            Warning::UnusedPrecOverride { .. } => "unused_prec_override",
+            Warning::EmptyAlternative { .. } => "empty_alternative",
+            Warning::NullableListItem { .. } => "nullable_list_item",
+            Warning::UnusedPrecedence { .. } => "unused_precedence",
             Warning::BindingShadow { .. } => "binding_shadow",
             Warning::SubstitutionTypo { .. } => "substitution_typo",
             Warning::ListAllocator { .. } => "list_allocator",
@@ -522,7 +623,26 @@ impl Warning {
         match self {
             Warning::DeprecatedDirective { .. } => format!("%allow {};", self.name()),
             Warning::SubstitutionTypo { name, .. } => format!("%allow substitution_typo({name});"),
-            Warning::ListAllocator { nonterm_name, .. }
+            Warning::UnusedPrecedence { representative, .. }
+            | Warning::UnusedAssociativity { representative, .. } => {
+                format!("%allow {}({representative});", self.name())
+            }
+            Warning::UnusedPrecedenceSymbol { symbol } => {
+                format!("%allow {}({});", self.name(), symbol.to_string_repr())
+            }
+            Warning::UnusedConflictAllow { diagnostic, .. } => {
+                format!("%allow {}({diagnostic});", self.name())
+            }
+            Warning::ValuelessReference { nonterm_name, .. }
+            | Warning::EmptyTerminalSet { nonterm_name, .. }
+            | Warning::MixedCaseRange { nonterm_name, .. }
+            | Warning::OverlappingSetItems { nonterm_name, .. }
+            | Warning::AmbiguousBinding { nonterm_name, .. }
+            | Warning::UnusedBinding { nonterm_name, .. }
+            | Warning::UnusedPrecOverride { nonterm_name, .. }
+            | Warning::EmptyAlternative { nonterm_name, .. }
+            | Warning::NullableListItem { nonterm_name, .. }
+            | Warning::ListAllocator { nonterm_name, .. }
             | Warning::AmbiguousRepetition { nonterm_name, .. }
             | Warning::BindingShadow { nonterm_name, .. }
             | Warning::NonTermUnreachable { nonterm_name }
@@ -550,13 +670,11 @@ impl Warning {
         if grammar.is_warning_allowed(self) {
             return TokenStream::new();
         }
-        let mut output = TokenStream::new();
         let mut message = format!(
             "{} (to ignore, add `{}` to the grammar)",
             self.short_message(grammar),
             self.suggestion(grammar)
         );
-        let locs = self.locations();
         // Stable rustc lints have a single primary span. Include the earlier
         // binding in the message instead of emitting a second warning.
         if let Warning::BindingShadow { previous, .. } = self {
@@ -581,42 +699,55 @@ impl Warning {
                 ));
             }
         }
-        // These ranges are registered after parsing. Use the grammar's
-        // span table and emit one warning at the first token.
-        let spans = match self {
-            Warning::SubstitutionTypo { .. } | Warning::ListAllocator { .. } => {
-                vec![grammar.span_manager.get_span_in_location(&locs[0])]
-            }
-            Warning::BindingShadow { binding, .. } => {
-                vec![span_manager.get_span_in_location(&binding.location())]
-            }
-            _ if locs.is_empty() => vec![Span::call_site()],
-            _ => locs
-                .iter()
-                .flat_map(|loc| span_manager.get_spans_in_location(loc))
-                .collect(),
-        };
-        for span in spans {
-            output.extend(quote_spanned! {
-                span=>
-                const _: () = {
-                    #[deprecated(since = "0.0.0", note = #message)]
-                    struct Warning;
-                    let _ = Warning;
-                };
+        // Use just the primary span, even for multi-token ranges and
+        // warnings with related locations. Actions can add spans after
+        // the macro takes its original snapshot.
+        let span = self
+            .locations()
+            .first()
+            .map_or_else(Span::call_site, |loc| {
+                grammar.span_manager.get_span_in_location(loc)
             });
+        quote_spanned! {
+            span=>
+            const _: () = {
+                #[deprecated(since = "0.0.0", note = #message)]
+                struct Warning;
+                let _ = Warning;
+            };
         }
-        output
     }
 
-    /// Retrieves all source code locations associated with this warning.
+    /// Source locations in diagnostic order, with the primary location first.
     pub fn locations(&self) -> Vec<Location> {
         match self {
+            Warning::ValuelessReference {
+                symbol, location, ..
+            } => vec![*location, symbol.location()],
+            Warning::OverlappingSetItems {
+                location, previous, ..
+            } => vec![*location, *previous],
+            Warning::AmbiguousBinding {
+                location,
+                first,
+                last,
+                ..
+            } => vec![*location, *first, *last],
+            Warning::UnusedBinding { binding, .. } => vec![binding.location()],
+            Warning::UnusedPrecedenceSymbol { symbol } => vec![symbol.location()],
             Warning::BindingShadow {
                 binding, previous, ..
             } => vec![binding.location(), *previous],
             Warning::SubstitutionTypo { name, .. } => vec![name.location()],
             Warning::DeprecatedDirective { location, .. }
+            | Warning::UnusedConflictAllow { location, .. }
+            | Warning::EmptyTerminalSet { location, .. }
+            | Warning::MixedCaseRange { location, .. }
+            | Warning::UnusedAssociativity { location, .. }
+            | Warning::UnusedPrecOverride { location, .. }
+            | Warning::EmptyAlternative { location, .. }
+            | Warning::NullableListItem { location, .. }
+            | Warning::UnusedPrecedence { location, .. }
             | Warning::ListAllocator { location, .. }
             | Warning::AmbiguousRepetition { location, .. } => vec![*location],
             Warning::NonTermUnreachable { nonterm_name } => vec![nonterm_name.location()],
@@ -630,6 +761,46 @@ impl Warning {
     pub fn short_message(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
             Warning::DeprecatedDirective { message, .. } => (*message).into(),
+            Warning::ValuelessReference {
+                symbol, position, ..
+            } => format!("`${position}` reads `{symbol}`, which carries no semantic value"),
+            Warning::EmptyTerminalSet { .. } => {
+                "This terminal set cannot match any input token".into()
+            }
+            Warning::MixedCaseRange { letters, .. } => format!(
+                "This range includes six ASCII punctuation characters between `Z` and `a`. For letters only, use `{letters}`"
+            ),
+            Warning::OverlappingSetItems { example, .. } => {
+                format!("This set already includes `{example}`")
+            }
+            Warning::AmbiguousBinding { name, position, .. } => format!(
+                "Several patterns bind `{name}`. This reference selects position {position}"
+            ),
+            Warning::UnusedBinding { binding, .. } => {
+                format!("Neither the value nor the location of `{binding}` is used")
+            }
+            Warning::UnusedConflictAllow { diagnostic, .. } => {
+                format!("No unresolved `{diagnostic}` matched this `%allow` target")
+            }
+            Warning::UnusedAssociativity { representative, .. } => format!(
+                "The precedence level of `{representative}` never needed an associativity decision"
+            ),
+            Warning::UnusedPrecedenceSymbol { symbol } => format!(
+                "No precedence comparison used `{}` from this level",
+                symbol.to_string_repr()
+            ),
+            Warning::UnusedPrecOverride { nonterm_name, .. } => {
+                format!("No shift/reduce comparison used this `%prec` override in `{nonterm_name}`")
+            }
+            Warning::EmptyAlternative { nonterm_name, .. } => {
+                format!("Empty alternative between two `|` separators in `{nonterm_name}`")
+            }
+            Warning::NullableListItem { nonterm_name, .. } => {
+                format!("The one-or-more list in `{nonterm_name}` can match empty input")
+            }
+            Warning::UnusedPrecedence { representative, .. } => format!(
+                "No shift/reduce comparison used the precedence level declared for `{representative}`"
+            ),
             Warning::SubstitutionTypo { name, candidate } => {
                 format!("Unknown substitution `${name}`. Did you mean `${candidate}`?")
             }

@@ -313,6 +313,13 @@ pub(crate) fn reduce_action_binding_reference_documentation(
     name: &str,
     reference: &completion::ReduceActionReference,
 ) -> String {
+    if reference.valueless {
+        return format!(
+            "### `{name}`\n\nThis nonterminal carries no semantic value. Declare a result to read its value, or use `@{}` for its location.{}\n\n[Result types]({SYNTAX_URL}#result-types)",
+            reference.index,
+            production_reference_section(Some(reference))
+        );
+    }
     reduce_action_binding_documentation_impl(name, &reference.ty, Some(reference))
 }
 

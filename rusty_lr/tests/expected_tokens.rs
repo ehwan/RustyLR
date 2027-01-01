@@ -180,6 +180,7 @@ mod locations {
         %tokentype u8;
         %location std::ops::Range<usize>;
         %start S;
+        %allow empty_terminal_set(S);
         S: b'a' [^b'\x00'-b'\xff'] | b'b' b'c';
     }
 

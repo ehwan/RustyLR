@@ -110,6 +110,8 @@ Sign(i32)
 
 Here `Sign` returns `1` when the sign is absent.
 
+In `Choice: 'a' | | 'b';`, the middle alternative also accepts empty input. The `empty_alternative` warning points to the two separators. Remove one `|` to require a letter. If the empty choice is intentional, you can keep its position and write `%allow empty_alternative(Choice);`. A comment between the bars still leaves an empty alternative. An action, `%prec` or `%dprec` marks an explicit alternative. The warning skips the first and last alternatives.
+
 Put production modifiers after the patterns and before the action. Each alternative can have one [`%prec`](#explicit-precedence-prec) and one [`%dprec`](#rule-priority), in either order.
 
 Avoid repeating a pattern that can match empty input. A cycle of reductions that can repeat without consuming a token prevents the parser from making progress. RustyLR rejects such cycles if it cannot safely expand the optional patterns involved.
@@ -123,6 +125,8 @@ Avoid repeating a pattern that can match empty input. A cycle of reductions that
 | `Digit: ['0'-'9'];` | Recognize a digit without keeping a value. |
 | `Digit(char): ['0'-'9'];` | Return the matched character. |
 | `Digit(_): ['0'-'9'];` | Infer the type from the forwarded character. |
+
+In `Pair(char): Digit '!' { $1 };`, the action reads the value of `Digit`. If you use the first declaration, `valueless_reference` points to `$1`. Use either of the other two declarations to return a character. A location such as `@1` is available even when the symbol has no value. RustyLR checks the declared type before inlining the rule.
 
 A production that forwards one value, including an identity action like `{ $1 }`, can supply the type for `_` even when other alternatives compute a result. Rust checks those actions against the inferred type. RustyLR tries forwarding first. A type learned later from a tuple or a qualified `Some` does not restart that step.
 
@@ -210,6 +214,15 @@ Each pattern matches part of the input. In the tables, `P` is a pattern with val
 Args(Vec<i32, $allocator>) : '('! items=$sep(Expr, ',') ')'! { items };
 ```
 
+The `+` and `+?` forms require at least one **item**. An item that can match empty input can satisfy that requirement without consuming a token.
+
+```rust
+Fields : $sep(Field, ',', +);
+Field  : ['a'-'z']*;
+```
+
+Here `nullable_list_item` points to `Field` in the list. The empty string has one empty field and `,` has two. Change `*` to `+` in `Field` to require a letter in each field. Use `%allow nullable_list_item(Fields);` if empty fields are intentional. The check follows grammar rules, including forward references. A Rust action can still reject a reading.
+
 For a [context allocator](#allocator-type-optional), `Word(_): ['a'-'z']+;` infers `Vec<char, $allocator>`. Standard `Vec<char>` fixes the allocator to `Global`, even though the generated parser must work with other allocators. The `list_allocator` warning checks a literal `Vec<T>` with a simple element name when every alternative directly forwards a matching list. If you need a global vector, convert it explicitly in an action, for example `{ $1.into_iter().collect() }`.
 
 The language server offers to replace `Vec<T>` with `_` for an independent start symbol in a grammar without a Rust prelude. It skips declarations referenced elsewhere and types containing comments or line breaks.
@@ -287,6 +300,17 @@ Use `[plus minus]` for a choice of terminals and `[^plus minus]` for its complem
 ```rust
 Op(Token) : op=[plus minus] { op };
 ```
+
+Subtracting a complement keeps the intersection. For example, `['a' 'b']-[^'b' 'c']` matches only `'b'`. The expression `['a']-[^'b']` matches no token.
+
+RustyLR checks the written entries before combining them.
+
+- `mixed_case_range` flags ranges like `['A'-'z']`. They include six punctuation characters between `Z` and `a`. Use `['A'-'Z' 'a'-'z']` for ASCII letters. This check skips the operands of a set difference, which may remove the punctuation.
+- `overlapping_set_items` points to a later item that includes an earlier terminal. For example, `['a'-'f' 'c'-'m']` matches the same characters as `['a'-'m']`. The overlap adds no extra parse.
+
+`empty_terminal_set` checks the resulting set. With `%tokentype u8;`, `[^b'\x00'-b'\xff']` excludes every byte. For a custom token type, the complement of all named terminals can still match other Rust values.
+
+An empty set cannot consume a token or match the empty string. In `S: ['a']-[^'b'] | 'x';`, only `'x'` can succeed, even with `%optimize none;`. If the empty set leaves a start symbol without any finite derivation, the existing start-symbol error takes priority.
 
 ### Custom token ranges
 
@@ -369,6 +393,10 @@ Pair((char, char)) : x='a' x='b' { (x, $2) };
 Use distinct names or write `($1, $2)` to keep both characters. Repeated implicit symbol names, `_` and bindings in separate alternatives do not trigger this warning. RustyLR treats `r#x` and `x` as the same name. Both spellings select the last binding for the value and its location.
 
 Use `%allow binding_shadow(Pair);` to silence it for all alternatives of `Pair`, or `%allow binding_shadow;` for the whole grammar.
+
+If at least one binding is implicit, `ambiguous_binding` checks whether the action actually refers to the shared name. In `Pair((char, char)): T T { (T, $2) };`, both reads select the last `T`. The same rule applies to `@T`. Write `($1, $2)` or bind `left=T right=T` and use `(left, right)`. The check skips Rust macro inputs and names that may refer to local bindings.
+
+`unused_binding` checks explicit names in alternatives with actions. In `left=T right=T { (left, left) }`, check whether the second read should be `right`. A positional reference, a location, a format capture or a `%prec` reference can also use a binding. Prefix an intentionally unused name with `_`.
 
 <a name="3-bison-style-positional-variables"></a>
 
@@ -791,6 +819,17 @@ At equal precedence, the declaration determines what happens.
 | `%right` | Shift | `a^b^c` groups as `a^(b^c)` |
 | `%precedence` | Leave the choice unresolved | The level has no associativity |
 
+If both actions survive a tie, `%deny conflicts;` requires you to resolve the conflict or allow it explicitly.
+
+RustyLR reports `unused_precedence` once per declaration whose level never participates in a shift/reduce comparison. For example, `%left '+';` has no comparison in `Sum: 'n' '+' 'n';`. In `Sum: Sum '+' Sum | 'n';`, the second `+` in `n+n+n` requires a decision. A comparison counts even if a tie remains unresolved or the report is hidden.
+
+The check covers a whole level. If either member of `%left '+' '-';` participates, the level is used. Target either member with `%allow unused_precedence('+');` to silence the warning for that declaration. Check for [explicit references](#explicit-precedence-prec) before removing a declaration.
+
+Two more checks apply when the level participates in a comparison.
+
+- `unused_precedence_symbol` points to an individual member that never participates. With `%left '+' '-';` and `Sum: Sum '+' Sum | '-' 'n' | 'n';`, only `'+'` needs a level. Use `%left '+';` or suppress the warning for `'-'` with `%allow unused_precedence_symbol('-');`.
+- `unused_associativity` means the level never breaks a tie. For example, if a unary operator only competes with lower levels, you can change `%right UnaryMinus;` to `%precedence UnaryMinus;`. A future tie will then remain unresolved.
+
 The [calculator](example/calculator_u8/src/parser.rustylr) gives `*` higher precedence than `+`. The CLI shows why the parser shifts `*` before reducing the addition, then compares the two groupings.
 
 ![Terminal output comparing the selected shift with the discarded reduction for addition followed by multiplication](images/precedence.svg)
@@ -807,6 +846,8 @@ Expr
     | 'n'
     ;
 ```
+
+Adding `%prec UnaryMinus` to the `'n'` alternative above would trigger `unused_prec_override`. No shift competes with that reduction. The check counts any comparison involving an expanded form of the alternative. If the whole level or member is unused, RustyLR reports the declaration once instead.
 
 ### Rule priority
 
@@ -858,6 +899,8 @@ E: E '+' E | 'n';
 
 This exception covers **every** shift/reduce conflict on `'+'`. Check [the report](example/diagnostics/README.md#conflict-severity-and-suppression) before applying a suggestion from the CLI or editor.
 
+If you add `%left '+';`, precedence settles the conflict. The `unused_conflict_allow` warning then points to the obsolete exception. RustyLR checks each targeted shift/reduce or reduce/reduce exception against the unresolved conflicts of the LR table, even when reports are hidden. A single match in the target set suffices. A blanket allowance has no target to check. To keep a preventive exception, use `%allow unused_conflict_allow(shift_reduce_conflict);` or `%allow unused_conflict_allow(reduce_reduce_conflict);` for that kind.
+
 ### Suppressing a diagnostic
 
 Targets can be names, literals, ranges or sets. Use a bare `$` for EOF and `'$'` for a literal dollar sign. A complement such as `[^num]` targets `<Others>` when `num` is the only declared token.
@@ -881,6 +924,19 @@ Unknown names are generation errors.
 | `list_allocator` | A [forwarded list](#repetition-and-lists) uses the context allocator. Target its declaration with `%allow list_allocator(Word);`. |
 | `ambiguous_repetition` | A [single count](#counted-repetition) could also be a numeric action. Target the enclosing nonterminal with `%allow ambiguous_repetition(Color);`. |
 | `binding_shadow` | An alternative repeats an explicit [binding name](#named-variables). Target the enclosing nonterminal. |
+| `ambiguous_binding` | An action reads a repeated [name](#named-variables) with at least one implicit binding. Target the enclosing nonterminal. |
+| `unused_binding` | An explicit [binding](#named-variables) goes unused. Target the enclosing nonterminal. |
+| `valueless_reference` | A positional reference reads a nonterminal without a [result type](#result-types). Target the enclosing nonterminal. |
+| `empty_terminal_set` | No input token matches the [set](#terminal-sets). Target the enclosing nonterminal. |
+| `mixed_case_range` | An ASCII [range](#terminal-sets) spans uppercase letters, punctuation and lowercase letters. Target the enclosing nonterminal. |
+| `overlapping_set_items` | Two [set entries](#terminal-sets) share a terminal. Target the enclosing nonterminal. |
+| `empty_alternative` | A bare [empty alternative](#production-rules) appears between two separators. Target the enclosing nonterminal. |
+| `nullable_list_item` | A [one-or-more separated list](#repetition-and-lists) can match empty input. Target the enclosing nonterminal. |
+| `unused_precedence` | No shift/reduce comparison used this [precedence level](#operator-precedence). Target any member of the declaration. |
+| `unused_precedence_symbol` | No comparison used this member of a used [precedence level](#operator-precedence). Target the member. |
+| `unused_associativity` | No tie used the declared [associativity](#operator-precedence). Target any member of the declaration. |
+| `unused_prec_override` | No comparison used this [explicit precedence](#explicit-precedence-prec). Target the enclosing nonterminal. |
+| `unused_conflict_allow` | A targeted [exception](#diagnostic-suppression) matches no conflict. Target the conflict kind. |
 | `substitution_typo` | An unresolved [substitution](#substitution-errors) has one close match. Target the unknown name without `$`. |
 | `unused_nonterm_data` | The grammar never uses a nonterminal's declared value. |
 | `unused_terminals` | A declared terminal goes unused. |

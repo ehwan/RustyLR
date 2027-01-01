@@ -322,7 +322,7 @@ pub(super) fn compile_if_current(
         }
         let rendered = grammar.render_warning(warning);
         let msg = rendered.format_plain(false);
-        let (locs, related) = if matches!(warning, Warning::BindingShadow { .. }) {
+        let (locs, related) = if rendered.labels.iter().any(|label| !label.is_primary) {
             (
                 rendered.primary_locations(),
                 related_information(source, span_manager, &rendered),

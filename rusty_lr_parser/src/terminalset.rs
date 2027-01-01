@@ -37,6 +37,16 @@ impl std::fmt::Display for TerminalSetItem {
 }
 
 impl TerminalSetItem {
+    fn split_ascii_range(&self) -> Option<String> {
+        let (first, last, prefix) = match self {
+            Self::CharRange(a, b) => (*a.value(), *b.value(), ""),
+            Self::ByteRange(a, b) => (*a.value() as char, *b.value() as char, "b"),
+            _ => return None,
+        };
+        (first.is_ascii_uppercase() && last.is_ascii_lowercase())
+            .then(|| format!("{prefix}'{first}'-{prefix}'Z' {prefix}'a'-{prefix}'{last}'"))
+    }
+
     pub fn location(&self) -> Location {
         match self {
             TerminalSetItem::Terminal(ident) => ident.location(),
@@ -167,14 +177,57 @@ pub struct TerminalSet {
     pub close_location: Location,
 }
 impl TerminalSet {
-    // in case of negation, `include_eof` is true if the final terminal set contains eof
+    /// Return the complement flag and the union of the written entries.
     pub fn to_terminal_set(
         &self,
         grammar: &mut Grammar,
     ) -> Result<(bool, BTreeSet<Terminal>), ParseError> {
+        self.resolve(grammar, None, false)
+    }
+
+    pub(crate) fn resolve(
+        &self,
+        grammar: &mut Grammar,
+        owner: Option<&Located<String>>,
+        check_case: bool,
+    ) -> Result<(bool, BTreeSet<Terminal>), ParseError> {
         let mut terminal_set = BTreeSet::new();
+        let mut first = rusty_lr_core::hash::HashMap::default();
         for item in &self.items {
             let mut item_set = item.to_terminal_set(grammar)?;
+            if let Some(owner) = owner {
+                let location = item.location();
+                if check_case && let Some(letters) = item.split_ascii_range() {
+                    grammar
+                        .warnings
+                        .push(crate::error::Warning::MixedCaseRange {
+                            nonterm_name: owner.clone(),
+                            location,
+                            letters,
+                        });
+                }
+                // Preserve the first source for each element, even when an
+                // item partially overlaps several earlier ranges.
+                if self.items.len() > 1 {
+                    let mut overlap = None;
+                    for &id in &item_set {
+                        let previous = *first.entry(id).or_insert(location);
+                        if previous != location && overlap.is_none() {
+                            overlap = Some((previous, id));
+                        }
+                    }
+                    if let Some((previous, id)) = overlap {
+                        grammar
+                            .warnings
+                            .push(crate::error::Warning::OverlappingSetItems {
+                                nonterm_name: owner.clone(),
+                                location,
+                                previous,
+                                example: grammar.term_pretty_name(id),
+                            });
+                    }
+                }
+            }
             terminal_set.append(&mut item_set);
         }
         Ok((self.negate, terminal_set))

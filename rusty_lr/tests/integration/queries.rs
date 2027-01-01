@@ -4,6 +4,7 @@ mod byte_fallback {
     rusty_lr::lr1! {
         %tokentype u8;
         %start S;
+        %allow empty_terminal_set(S);
         S: b'a' [b'\x00'-b'\xff']
          | b'b' [^b'\x00'-b'\xff']
          | b'c' [^b'a']
@@ -40,7 +41,7 @@ mod merged_byte_fallback {
         %tokentype u8;
         %start S;
         // Declare Z separately so it can merge with the fallback.
-        %allow shift_reduce_conflict(b'Z');
+        %allow unused_terminals(b'Z');
         S: [^b'\x00'-b'Y' b'['-b'\xff'];
     }
 
@@ -57,6 +58,7 @@ mod scalar_fallback {
         %tokentype char;
         %optimize none;
         %start S;
+        %allow empty_terminal_set(S);
         S: 'x' | 'x' [^'\0'-'\u{d7ff}' '\u{e000}'-'\u{10ffff}']
          | 'y' ['\0'-'\u{10ffff}'];
     }

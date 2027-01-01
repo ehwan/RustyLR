@@ -101,7 +101,7 @@ use crate::tokens::DslToken;
 %left eqeq neq lt le gt ge kw_is kw_in;
 %left plus minus;
 %left star slash percent;
-%right kw_not;
+%precedence kw_not;
 
 Script(u64)
     : items=TopItem+ {

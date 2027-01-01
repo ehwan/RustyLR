@@ -25,7 +25,6 @@ use crate::tokens::ErrToken;
 
 %left plus;
 %left star;
-%left error;
 
 Program(u64)
     : stmts=Stmt+ {

@@ -24,6 +24,7 @@
 use proc_macro2::TokenStream;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
+use rusty_lr_core::parser::nonterminal::NonTerminalType;
 use rusty_lr_core::parser::state::IntermediateState;
 
 use super::Grammar;
@@ -167,6 +168,16 @@ impl Grammar {
         }
     }
 
+    // An empty terminal set lowers to a helper with no productions. Drop
+    // alternatives that depend on it before LR closure or compaction.
+    // A nullable wrapper can still derive its empty alternative.
+    pub(super) fn prune_empty_terminal_sets(&mut self) -> bool {
+        self.nonterminals
+            .iter()
+            .any(|nt| nt.rules.is_empty() && nt.nonterm_type == Some(NonTerminalType::TerminalSet))
+            && self.prune_unproductive_nonterminals()
+    }
+
     pub fn optimize(&mut self, max_iter: usize) {
         // Do not prune an invalid entry point. create_builder reports the
         // original start symbol to the caller, including under %optimize none.
@@ -180,6 +191,14 @@ impl Grammar {
 
         #[cfg(feature = "verification")]
         let mut trace = self.checker.is_some().then(|| evidence::Trace::new(self));
+        // Terminal merging can stop as soon as it sees duplicate rules.
+        // Never let compaction remap a reference to an empty helper.
+        if self.prune_empty_terminal_sets() {
+            #[cfg(feature = "verification")]
+            if let Some(trace) = &mut trace {
+                trace.after(self, "productive");
+            }
+        }
         for _ in 0..max_iter {
             if !self.optimize_iterate(
                 #[cfg(feature = "verification")]

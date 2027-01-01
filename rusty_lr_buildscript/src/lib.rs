@@ -1188,12 +1188,13 @@ impl Builder {
             }
             // Cargo hides normal build script output on successful generation.
             if !self.is_executable
-                && matches!(
+                && !matches!(
                     warning,
-                    rusty_lr_parser::error::Warning::DeprecatedDirective { .. }
-                        | rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
-                        | rusty_lr_parser::error::Warning::ListAllocator { .. }
-                        | rusty_lr_parser::error::Warning::BindingShadow { .. }
+                    rusty_lr_parser::error::Warning::NonTermUnreachable { .. }
+                        | rusty_lr_parser::error::Warning::NonTermUnproductive { .. }
+                        | rusty_lr_parser::error::Warning::UnusedNonTermData { .. }
+                        | rusty_lr_parser::error::Warning::UnusedTerminals { .. }
+                        | rusty_lr_parser::error::Warning::AmbiguousRepetition { .. }
                 )
             {
                 let mut line = build_line(&grammar.render_warning(warning));

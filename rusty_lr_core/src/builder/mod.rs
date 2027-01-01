@@ -13,7 +13,7 @@ pub use diags::{
     ConfirmedAmbiguity, ConflictCoverage, ConflictEvidence, DiagnosticCollector, ReduceAmbiguities,
 };
 pub use error::BuildError;
-pub use grammar::Grammar;
+pub use grammar::{DiagnosticUsage, Grammar};
 pub use lookahead::{LookaheadReason, LookaheadWitness};
 pub use state::State;
 

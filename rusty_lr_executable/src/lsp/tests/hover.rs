@@ -391,6 +391,44 @@ fn inferred_tuple_type_reaches_hover_and_inlay_hints() {
 }
 
 #[test]
+fn valueless_reference_hover_distinguishes_an_inferred_value() {
+    let src = "%%\n%tokentype char; %start S; S: A B { ($1,$2) }; A: 'a'; B(_): 'b';";
+    let missing = hover_markup(src, src.find("$1").unwrap() + 1);
+    assert!(
+        missing.contains("no semantic value") && missing.contains("`@1`"),
+        "{missing}"
+    );
+    let inferred = hover_markup(src, src.find("$2").unwrap() + 1);
+    assert!(inferred.contains("Final type: `char`"), "{inferred}");
+}
+
+#[test]
+fn grammar_warning_hover_explains_what_can_be_suppressed() {
+    for (name, section) in [
+        ("empty_alternative", "#production-rules"),
+        ("nullable_list_item", "#repetition-and-lists"),
+        ("unused_precedence", "#operator-precedence"),
+        ("valueless_reference", "#result-types"),
+        ("empty_terminal_set", "#terminal-sets"),
+        ("mixed_case_range", "#terminal-sets"),
+        ("overlapping_set_items", "#terminal-sets"),
+        ("ambiguous_binding", "#named-variables"),
+        ("unused_binding", "#named-variables"),
+        ("unused_conflict_allow", "#diagnostic-suppression"),
+        ("unused_associativity", "#operator-precedence"),
+        ("unused_precedence_symbol", "#operator-precedence"),
+        ("unused_prec_override", "#explicit-precedence-prec"),
+    ] {
+        let src = format!("%%\n%allow {name};\n%tokentype char; %start S; S: 'a';");
+        let help = hover_markup(&src, src.find(name).unwrap() + 1);
+        assert!(
+            help.contains(section) && help.contains(&format!("%allow {name}(")),
+            "{help}"
+        );
+    }
+}
+
+#[test]
 fn binding_shadow_explains_the_suppression_target() {
     let src = "%%\n%allow binding_shadow(S);\n%tokentype char; %start S; S: 'x';";
     let help = hover_markup(src, src.find("binding_shadow").unwrap() + 2);

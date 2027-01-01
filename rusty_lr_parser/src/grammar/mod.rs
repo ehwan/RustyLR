@@ -33,7 +33,9 @@ mod normalize;
 mod optimize;
 pub mod rendered_diagnostics;
 mod safety;
+mod source_warnings;
 mod substitution;
+mod table_warnings;
 #[cfg(test)]
 mod tests;
 mod type_inference;
@@ -274,6 +276,9 @@ pub struct Grammar {
     pub warnings: Vec<Warning>,
     pub infos: Vec<Info>,
     pub allowed_diagnostics: HashMap<String, Vec<Option<ResolvedAllowTarget>>>,
+    // Keep source identity across optional expansion, compaction and merging.
+    precedence_sources: HashMap<crate::Location, table_warnings::PrecedenceSource>,
+    conflict_exceptions: Vec<table_warnings::ConflictException>,
 }
 
 #[derive(Debug, Clone)]
@@ -500,6 +505,8 @@ impl Grammar {
     ) -> Result<rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>, ParseError>
     {
         self.validate_starts()?;
+        // Unoptimized callers can still have a helper with zero productions.
+        self.prune_empty_terminal_sets();
         // Always normalize optional self-loops, even when repetition optimization is disabled.
         self.normalize_glr_rules()?;
         Ok(self.create_builder_from_current_rules())
@@ -540,6 +547,10 @@ impl Grammar {
 
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+        // Only the actual table counts. Optimization probes build other tables.
+        self.builder.diagnostic_usage = (!self.precedence_types.is_empty()
+            || !self.conflict_exceptions.is_empty())
+        .then(Default::default);
         collector.suppressed_shifts = self.suppressed_conflict_terms("shift_reduce_conflict");
         collector.suppressed_reductions = self.suppressed_conflict_terms("reduce_reduce_conflict");
         let track_reductions = confirmed.is_some() && self.builder.reduce_ambiguities.is_none();
@@ -576,6 +587,7 @@ impl Grammar {
         self.verify_translation();
         self.resolved_layout = self.resolve_table_layout();
         self.note_recursive_merges();
+        self.warn_table_usage();
 
         // Collect conflict diagnostics and populate the `self.infos` diagnostics list.
 
