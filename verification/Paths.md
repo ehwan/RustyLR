@@ -81,6 +81,43 @@ in both directions, and `addresses` proves no address is repeated.
 Two syntax paths need not produce different values. If a Rust action rejects
 the first path, the first Rust success can fail `--check-first`.
 
+## Check a production tree
+
+For the example with two reductions on EOF, run
+
+```sh
+"$RUSTYLR_CHECKER" --emit-tree "$out/choice.json" "$out/input.json" "$out/path.json" > "$out/tree.json"
+"$RUSTYLR_CHECKER" --check-tree "$out/choice.json" "$out/input.json" "$out/path.json" "$out/tree.json"
+```
+
+The second path yields
+
+```json
+{"version":1,"start":0,"terminals":[0],"postorder":[0,4,2]}
+```
+
+Read a zero as a shift of the next original terminal identity. A positive
+integer reduces production `integer - 1` in the final grammar's catalog,
+in nonterminal order and then declaration order within each nonterminal.
+Here the parse shifts λ, reduces rule 3 to B and reduces rule 1 to S. The
+virtual start and EOF are implicit. Supplying the other legal path's tree
+fails. The expected witness remains a separate argument.
+
+The [expansion checker](RustyLR/ParseTree.lean) replays that address on
+the decoded table and on the raw, bypassed and folded rows. It compares
+the decoded and folded traces and checks the two
+[`Trim` relations](RustyLR/Forks.lean) between adjacent logs. A skipped
+reduction must be forced at that exact prefix. Each retained step has the
+same complete menu on both sides. The limit applies separately to each
+replay. Failure to align a path leaves the tree claim unproved.
+
+`ParseTree.output_sound` ties the returned postorder to the selected
+occurrence and to [`Recognition.TreeAt`](RustyLR/Recognition.lean),
+including exclusion of a conflict-policy veto. This catalog is the grammar
+**after grammar rewrites and before table shortcuts**. The tree retains
+generated productions. The Rust value and source-level action code remain
+outside this claim.
+
 ## Recording in Rust
 
 Enable [runtime recording](../RUNTIME.md#recording-syntax-witnesses) to produce

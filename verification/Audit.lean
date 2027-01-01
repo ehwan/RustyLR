@@ -69,6 +69,8 @@ run_cmd do
     ``RustyLR.Enumeration.erase, ``RustyLR.Enumeration.member, ``RustyLR.Enumeration.addresses,
     ``RustyLR.Enumeration.scan_sound, ``RustyLR.Enumeration.enumerate_sound,
     ``RustyLR.Enumeration.check_sound, ``RustyLR.Enumeration.syntax_sound, ``RustyLR.Enumeration.two_sound,
+    ``RustyLR.ParseTree.aligns_sound, ``RustyLR.ParseTree.expand_sound,
+    ``RustyLR.ParseTree.roundtrip, ``RustyLR.ParseTree.output_sound, ``RustyLR.ParseTree.check_sound,
     ``RustyLR.DFS.enter_order, ``RustyLR.DFS.resume_order, ``RustyLR.DFS.prune_sound,
     ``RustyLR.DFS.enumerate, ``RustyLR.DFS.Runs.prefix, ``RustyLR.DFS.ordered_prefix,
     ``RustyLR.DFS.pull_more, ``RustyLR.DFS.early_prefix,
