@@ -203,6 +203,8 @@ Use [the action checker](Actions.md) with a specification selected by the
 consumer. It checks expressions over original child values, spans,
 constructors and explicit rejection. It can check the first K successful
 values even when an earlier syntax path is rejected by that specification.
+For a grammar with `%merge`, use the [merge graph](Actions.md#check-a-merge-graph)
+to include the contributions of other paths before checking a parent.
 
 ## Recording in Rust
 

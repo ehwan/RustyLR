@@ -893,6 +893,7 @@ def main(cli, tmp):
     subprocess.run([sys.executable, "-B", HERE / "source_trees.py", cli], check=True)
     subprocess.run([sys.executable, "-B", HERE / "correspondence.py", cli], check=True)
     subprocess.run([sys.executable, "-B", HERE / "recovery_paths.py", cli], check=True)
+    subprocess.run([sys.executable, "-B", HERE / "merges.py", cli], check=True)
     class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
     helper = tmp / "inline.rustylr"
