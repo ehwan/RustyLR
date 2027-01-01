@@ -4,6 +4,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 
 | Previous approach | Outcome |
 |---|---|
+| [Bounding logical LR stack depth](#bounding-logical-lr-stack-depth) | Reusing the DFS ranking bounds individual stacks. Inactive rows and error-only paths affect the estimate differently. |
 | [Opening CLI diagnostics in the Playground](#opening-cli-diagnostics-in-the-playground) | Select a pair by its cell and ordered actions. A replay needs both aligned operations. |
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
 | [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
@@ -23,6 +24,10 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
+
+## Bounding logical LR stack depth
+
+**2027-01-01 · `40b95f1a` · [Lean proofs and experiments](stack-depth/README.md).** In `S: E 'x' S | 'z'; E: ;`, every `x` leaves two states, ruling out one frame per token plus a constant. The [optional check](../verification/README.md#optional-logical-stack-bound) now reuses the validated DFS ranking. On a binary tree of empty productions, a top rank of 511 allowed only nine extra frames at one lookahead. An unproductive goto added no depth. An error-only path still raised the rate from one to five. [Recomputing predecessors](stack-depth/README.md#cost-and-reachability) helped only that fixture among 33 tables. Can we exclude infeasible contexts cheaply? The counted field and RustyLR's own grammar also admit tighter independent bounds. One saved cursor retained 128 buffered tokens with only four active states.
 
 ## Opening CLI diagnostics in the Playground
 

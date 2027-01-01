@@ -22,6 +22,11 @@ def order (p : Plan) : List Move :=
   let rs := p.rules.map Move.reduce
   if !p.shift then rs else if p.first then .shift :: rs else rs ++ [.shift]
 
+theorem reduce_member {id : Nat} {p : Plan} (h : Move.reduce id ∈ order p) :
+    id ∈ p.rules := by
+  rcases p with ⟨rs,a,b⟩
+  cases a <;> cases b <;> simpa [order] using h
+
 /-- The first action is active. Remaining reductions are popped at the
     back, with the delayed shift (if any) below all of them. -/
 structure Saved where

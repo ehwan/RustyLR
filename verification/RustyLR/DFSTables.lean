@@ -183,16 +183,41 @@ private def failure (t : Table) (r : Ranking) : String := Id.run do
         return s!"cannot certify stack safety or progress at state {e.src.1}/{e.src.2}, terminal {e.term}, {repr move}"
   return "cannot certify DFS progress"
 
-def checkProgress (s : Source) (rows : Program) : Check Unit :=
+/-- Inspect the checked witness while it is available. A report cannot
+    change which tables pass the independent check. -/
+def checkProgressWith {α : Type} (s : Source) (rows : Program)
+    (report : Table → Ranking → α) : Check α :=
   let t := table s rows
   let r := Ranking.synthesize t (s.states.foldl (fun n row => n + row.gotos.size) 0)
-  if r.checks t then .ok () else .error (failure t r)
+  if r.checks t then .ok (report t r) else .error (failure t r)
 
-def verify (p : Payload) : Check Unit := do
+def checkProgress (s : Source) (rows : Program) : Check Unit :=
+  checkProgressWith s rows (fun _ _ => ())
+
+def verifyWith {α : Type} (p : Payload) (report : Table → Ranking → α) : Check α := do
   let m ← logical p
   verifyLayout p m
   let decoded ← check p m
-  checkProgress p.source decoded
+  checkProgressWith p.source decoded report
+
+def verify (p : Payload) : Check Unit := verifyWith p (fun _ _ => ())
+
+theorem verifyWith_erase {α : Type} (p : Payload) (report : Table → Ranking → α) :
+    (verifyWith p report).map (fun _ => ()) = verify p := by
+  unfold verify verifyWith
+  cases hm : logical p with
+  | error => rfl
+  | ok m =>
+    simp only [bind, Except.bind]
+    cases verifyLayout p m with
+    | error => rfl
+    | ok =>
+      simp only
+      cases check p m with
+      | error => rfl
+      | ok =>
+        simp only [checkProgressWith]
+        split <;> rfl
 
 theorem check_sound {p : Payload} {m : Logical} {rows} (ok : check p m = .ok rows) :
     rows = reference m ∧
@@ -209,10 +234,13 @@ theorem check_sound {p : Payload} {m : Logical} {rows} (ok : check p m = .ok row
   · simp_all
   · contradiction
 
-theorem verify_sound {p : Payload} (ok : verify p = .ok ()) :
+theorem verifyWith_sound {p : Payload} {α : Type} {report : Table → Ranking → α} {x}
+    (ok : verifyWith p report = .ok x) :
     ∃ m, logical p = .ok m ∧ verifyLayout p m = .ok () ∧ check p m = .ok (reference m) ∧
-      checkProgress p.source (reference m) = .ok () := by
-  unfold verify at ok
+      checkProgress p.source (reference m) = .ok () ∧
+      ∃ r : Ranking, r.checks (table p.source (reference m)) = true ∧
+        x = report (table p.source (reference m)) r := by
+  unfold verifyWith at ok
   cases hm : logical p with
   | error e => simp [hm,bind,Except.bind] at ok
   | ok m =>
@@ -223,7 +251,18 @@ theorem verify_sound {p : Payload} (ok : verify p = .ok ()) :
       | error e => simp [hm,hl,hc,bind,Except.bind] at ok
       | ok rows =>
         obtain rfl := (check_sound hc).1.symm
-        exact ⟨m,rfl,hl,hc,by simpa [hm,hl,hc,bind,Except.bind] using ok⟩
+        refine ⟨m,rfl,hl,hc,?_⟩
+        simp only [hm,hl,hc,bind,Except.bind,checkProgressWith] at ok
+        split at ok
+        · rename_i checked
+          exact ⟨by simp [checkProgress,checkProgressWith,checked],_,checked,(Except.ok.inj ok).symm⟩
+        · contradiction
+
+theorem verify_sound {p : Payload} (ok : verify p = .ok ()) :
+    ∃ m, logical p = .ok m ∧ verifyLayout p m = .ok () ∧ check p m = .ok (reference m) ∧
+      checkProgress p.source (reference m) = .ok () := by
+  obtain ⟨m,hm,hl,hc,h,_⟩ := verifyWith_sound ok
+  exact ⟨m,hm,hl,hc,h⟩
 
 /-- An EOF shift may finish a search immediately. Require a plain
     transition into a sink, even if that row is never reached in tests. -/
@@ -245,7 +284,7 @@ theorem progress {s : Source} {rows : Program} (ok : checkProgress s rows = .ok 
     {branch tokens c} (start : initial s branch tokens = some c) :
     ∀ input, ∃ n, covered (machine s rows) n {c with input} = true := by
   intro input
-  unfold checkProgress at ok
+  unfold checkProgress checkProgressWith at ok
   simp only at ok
   split at ok
   · rename_i h

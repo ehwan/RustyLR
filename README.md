@@ -31,7 +31,7 @@ assert_eq!(args, ["x", "y"]);
 
 ## Verification with Lean
 
-The CLI can [export a certificate](verification/README.md#build-and-replay) for each parser it generates. The [Lean checker](verification/README.md#what-is-checked) reconstructs the LR tables and checks that optimization preserves [syntax acceptance and rejection](verification/Grammar.md#syntax-recognition) under the declared conflict policy. It verifies [DFS order and termination](verification/README.md#ordered-syntax-paths) for each start and every finite input. These guarantees cover syntax before user actions and recovery.
+The CLI can [export a certificate](verification/README.md#build-and-replay) for each parser it generates. The [Lean checker](verification/README.md#what-is-checked) reconstructs the LR tables and checks that optimization preserves [syntax acceptance and rejection](verification/Grammar.md#syntax-recognition) under the declared conflict policy. It verifies [DFS order and termination](verification/README.md#ordered-syntax-paths) for each start and every finite input. On request it also [bounds the depth of each logical LR stack](verification/README.md#optional-logical-stack-bound). These guarantees cover syntax before user actions and recovery.
 
 To [build the checker](verification/README.md#install-the-checker), install [elan](https://github.com/leanprover/elan) and run `lake build` in the `verification/` directory of the matching RustyLR checkout. Add `verification/.lake/build/bin` to your `PATH` using its absolute path.
 

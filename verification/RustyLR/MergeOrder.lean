@@ -101,11 +101,6 @@ private theorem blocked_stack (t : Machine) (n : Nat) (input : List Nat) :
     paths t n ⟨[],input,[]⟩ = [] := by
   cases n <;> simp [paths,accepted,moves,order]
 
-private theorem reduce_member {id : Nat} {p : DFS.Plan} (h : Move.reduce id ∈ order p) :
-    id ∈ p.rules := by
-  rcases p with ⟨rs,a,b⟩
-  cases a <;> cases b <;> simpa [order] using h
-
 private theorem shift_member {p : DFS.Plan} (h : Move.shift ∈ order p) : p.shift = true := by
   rcases p with ⟨rs,a,b⟩
   cases a <;> cases b <;> simp_all [order]

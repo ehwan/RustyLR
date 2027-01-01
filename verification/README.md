@@ -52,6 +52,68 @@ target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
 * **Generation** sends one complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
 
+### Optional logical stack bound
+
+Run the standalone checker on a complete certificate to bound logical
+stack depth in the final ordinary LR table. The following commands use
+the calculator certificate from above.
+
+```sh
+"$RUSTYLR_CHECKER" --stack-depth "$out.json"
+"$RUSTYLR_CHECKER" --stack-depth --limit 1000 1003 < "$out.json"
+```
+
+Both print `{"fixed":3,"perToken":1}`. For **n ordinary tokens**, every
+stack on a syntax path has at most `fixed + perToken × n` logical positions.
+The count includes state zero, the virtual start and room for the final
+EOF shift. Each step of a compressed shift chain counts separately. A
+folded append retains an existing frame and may pop separators.
+
+`--limit TOKENS FRAMES` requires the formula to fit the frame budget for
+every input up to that many tokens. Both arguments are nonnegative integers.
+Use `--help` for usage or `--` before a file name starting with a dash.
+
+| Exit | Meaning |
+| ---: | --- |
+| 0 | The certificate and any requested budget passed. Only depth requests print JSON. |
+| 1 | The checker could not read or verify the certificate. This takes precedence over the budget. |
+| 2 | Invalid arguments. |
+| 3 | The certificate passed but the checker could not certify the budget. It prints the upper bound on stderr. |
+
+For example, a limit of 1,002 frames for 1,000 calculator tokens exits
+with code 3. This leaves open whether a real input reaches 1,003 frames.
+
+[StackDepth.lean](RustyLR/StackDepth.lean) reuses the checked [DFS ranking](#ordered-syntax-paths).
+Between shifts, only an empty reduction can increase the height. Each
+surviving new level has a distinct, decreasing top rank at the same
+lookahead. A reduction replacing several new frames inherits the exposed
+level's rank. The checker scans the table once for distinct ranks at
+active empty reductions. It budgets one shift plus the maximum count over
+ordinary classes per token, with separate allowances for virtual starts
+and EOF. `Ranking.stackDepth_no_empty` gives `3 + n` when every active
+reduction has a nonempty right-hand side.
+
+The predecessor graph rules out some states, including destinations of
+unproductive gotos. It can still include paths through an error shift or
+incompatible contexts. The bound can therefore be conservative. See the
+[measurements and counterexamples](../research/stack-depth/README.md#cost-and-reachability).
+
+In [Main.lean](Main.lean), `validateDepth_erase` proves that requesting the
+report preserves the ordinary verification result and rejection message.
+All checks, including [ambiguity replay](#ambiguity-replay) and the
+counted layout check, must succeed before the checker prints a bound.
+`validateDepth_sound` covers all finite prefixes of the decoded machine,
+including failures and branches skipped by preview. `DFS.Bounded.jobs`
+applies the budget to each active or saved stack separately.
+`DFS.Bounded.suspended` extends this to an incremental pause. After the
+virtual start, the bound can use the number of ordinary tokens received
+so far, since EOF alone completes the framing even for a failing input.
+
+The number of checkpoints, replay storage, total search work and allocated
+bytes remain outside the bound. The [counted driver](Encoding.md#counted-repetitions),
+Rust callbacks and error recovery have separate behavior. The option
+changes neither the certificate format nor the generated parser.
+
 ### Compile-time generation
 
 Enable `build` on the `rusty_lr` build dependency for a [build script](../example/calculator/build.rs). A strict build can use the following call.

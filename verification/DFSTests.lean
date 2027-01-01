@@ -1,4 +1,5 @@
 import RustyLR.Policy
+import RustyLR.StackDepth
 
 /-! Exercise the syntax model on actual generated tables, independently
     of the user action dispatcher. See the fixtures in check.py. -/
@@ -112,6 +113,38 @@ private def progressCases : Except String Unit := do
     throw "missed one incoming stack"
   if passes {layered with rule := fun _ => some (0,42)} 2 then throw "popped the root"
 
+private def depthCases : Except String Unit := do
+  -- Classes 0 and 1 are ordinary, 2 is error, 3 EOF and 4 virtual.
+  -- Two possible sources at the same rank count once. The longer chain
+  -- on the error class cannot be triggered by an ordinary input.
+  let t : Table := {
+    entries := #[push 0 4 1, push 1 0 2, push 1 1 3,
+      reduce 2 0 0, reduce 3 0 0, reduce 2 1 0, reduce 2 3 0,
+      reduce 2 2 0, reduce 4 2 0, reduce 80 0 0]
+    rule := fun _ => some (0,0)
+    goto := fun q _ => some (q+2) }
+  let r := Ranking.synthesize t 4
+  -- Even a checked witness may assign an arbitrary rank off the graph.
+  let extra := {r with top := fun a q => if q.1 == 80 then 999 else r.top a q}
+  unless extra.checks t && !extra.active (80,0) do throw "unexpected active predecessor"
+  let d := extra.stackDepth t 2
+  unless d.fixed == 4 && d.perToken == 2 && d.fits 10 24 && !d.fits 10 23 do
+    throw "incorrect logical stack bound"
+  let live := {t with entries := t.entries.push (push 3 1 80)}
+  if extra.checks live then throw "ignored an unverified edge into a dead row"
+  let cycle := {t with goto := fun q _ => some (if q == 80 then q else q+2)}
+  unless passes cycle 4 do throw "unreachable empty cycle changed progress"
+  if passes {cycle with entries := live.entries} 4 then throw "reachable empty cycle"
+  -- Two empty pushes with a unit replacement between them. All three
+  -- sources have distinct positive ranks, but only two add frames.
+  let replacement : Table := {
+    entries := #[push 0 3 1, reduce 1 0 0, reduce 2 0 1, reduce 3 0 2]
+    rule := fun id => some (id,if id == 1 then 1 else 0)
+    goto := fun _ lhs => some (lhs+2) }
+  let high := {Ranking.reachability replacement 3 with top := fun _ q => 1000 * (4 - q.1)}
+  unless high.checks replacement && (high.stackDepth replacement 1).perToken == 3 do
+    throw "counted a unit replacement or a rank gap as extra stack frames"
+
 /-- Probe the stack simulation directly, without any of the structural
     builder or fold checks. A forced unit is safe to skip on a miss only
     when the destination cannot act either. -/
@@ -177,7 +210,7 @@ private def ids (trace : Trace) := trace.filterMap fun
   | .reduce id => some id
   | .shift => none
 
-private def choices (p : Encoding.Payload) (t : Machine) : Except String Unit := do
+private def choices (p : Encoding.Payload) (t : Machine) (depth : StackDepth) : Except String Unit := do
   -- Classes in literal order: a f p x y z. The second start consumes
   -- two ambiguous bits, or reduces Fail before trying x y y.
   unless (initial p.source 2 []).isNone do throw "accepted missing start"
@@ -212,6 +245,8 @@ private def choices (p : Encoding.Payload) (t : Machine) : Except String Unit :=
   let some (_,jobs) := Chunks.suspend t preview 64 [.visit {c with input := []}] before
     | throw "inconclusive suspension"
   let .visit active :: saved := jobs | throw "lost active branch at boundary"
+  unless jobs.all (fun j => j.config.stack.length ≤ depth.bound 1) do
+    throw "a suspended job exceeded the bound for one ordinary token"
   unless active.input.isEmpty && saved.any (fun j => match j with
       | .choose _ (some _) => true
       | _ => false) do throw "missing pending alternative"
@@ -489,7 +524,7 @@ private def test (text : String) (fixture : Fixture) : Except String Unit := do
   let doc ← (← Json.parse text).getArr?
   let some last := doc.back? | throw "empty certificate"
   let p : Encoding.Payload ← fromJson? (← last.getArrVal? 1)
-  DFS.verify p
+  let depth ← DFS.verifyWith p (depthReport p.source)
   let m ← Encoding.logical p
   let rows ← decodeProgram p m
   let t := machine p.source rows
@@ -498,7 +533,7 @@ private def test (text : String) (fixture : Fixture) : Except String Unit := do
   | .priority win => priority doc p t win
   | .conflicts sparse =>
     unless p.flat.map (·.sparse) == some sparse do throw "unexpected conflict layout"
-    choices p t
+    choices p t depth
     corrupt p m
   | .merge planned => sharing doc p t planned
   | .lists shared =>
@@ -511,6 +546,7 @@ private def test (text : String) (fixture : Fixture) : Except String Unit := do
 def main (args : List String) : IO Unit := do
   if let .error e := stackCases then throw (IO.userError e)
   if let .error e := progressCases then throw (IO.userError e)
+  if let .error e := depthCases then throw (IO.userError e)
   let [dense,sparse,packed,folded,real,eof,shift,reduce,optional,ops] := args
     | throw (IO.userError "expected dense, sparse, packed, folded, merged, priority, optional and operator fixtures")
   if let .error e := baseline (← IO.FS.readFile optional) then throw (IO.userError e)
