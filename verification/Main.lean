@@ -7,6 +7,7 @@ import RustyLR.LR
 import RustyLR.MergeOrder
 import RustyLR.Policy
 import RustyLR.Stack
+import RustyLR.StackDepth
 import RustyLR.Values
 
 open Lean RustyLR
@@ -262,22 +263,70 @@ def Emission.shortcuts (out : Emission) : Except String Unit :=
   if out.route.shortcuts out.payload.source out.builder.raw.states then .ok ()
   else .error "unproven forced reductions"
 
-def Emission.check (out : Emission) : Except String Unit := do
+private def Emission.prepare (out : Emission) : Except String Unit := do
   unless out.linked do throw "grammar and production metadata disagree"
   Language.verify (Language.view out.original) (Language.view out.grammar) out.transformations
   Marked.verify out.original out.grammar out.payload.source out.builder
   Conflict.check out.builder out.ambiguities
   checkSharing out.route.sharing out.payload.source.rules out.payload.source.states
-  DFS.verify out.payload
+
+private def Emission.finish (out : Emission) : Except String Unit := do
   out.handles
   out.shortcuts
   out.route.checkLayout out.payload
   Counted.verify out.grammar out.payload out.counted
 
+-- Inspect the witness once and release it before the remaining checks.
+-- Only a fully checked emission can return a report.
+private def Emission.checkWith {α : Type} (out : Emission)
+    (report : DFS.Table → DFS.Ranking → α) : Except String α := do
+  out.prepare
+  let x ← DFS.verifyWith out.payload report
+  out.finish
+  return x
+
+def Emission.check (out : Emission) : Except String Unit :=
+  out.checkWith (fun _ _ => ())
+
 def validate (records : Records) : Except String Unit :=
   match validatedPayload records with
   | .error e => .error e
   | .ok out => out.check
+
+def validateDepth (records : Records) : Except String DFS.StackDepth :=
+  match validatedPayload records with
+  | .error e => .error e
+  | .ok out => out.checkWith (DFS.depthReport out.payload.source)
+
+private theorem Emission.checkWith_ok {α : Type} {out : Emission} {x : α} {report}
+    (ok : out.checkWith report = .ok x) :
+    out.prepare = .ok () ∧ DFS.verifyWith out.payload report = .ok x ∧ out.finish = .ok () := by
+  cases hp : out.prepare <;> cases hd : DFS.verifyWith out.payload report <;>
+    cases hf : out.finish <;> simp_all [checkWith,bind,Except.bind,pure,Except.pure]
+
+/-- Asking for a report preserves both acceptance and the rejection diagnostic. -/
+theorem validateDepth_erase (records : Records) :
+    (validateDepth records).map (fun _ => ()) = validate records := by
+  unfold validateDepth validate
+  cases validatedPayload records with
+  | error => rfl
+  | ok out =>
+    have erase := DFS.verifyWith_erase out.payload (DFS.depthReport out.payload.source)
+    unfold DFS.verify at erase
+    simp only [Emission.check,Emission.checkWith,bind,Except.bind]
+    rw [← erase]
+    cases out.prepare <;> cases DFS.verifyWith out.payload (DFS.depthReport out.payload.source) <;>
+      cases out.finish <;> rfl
+
+theorem validateDepth_sound {records : Records} {d : DFS.StackDepth}
+    (ok : validateDepth records = .ok d) :
+    validate records = .ok () ∧ ∃ out, validatedPayload records = .ok out ∧
+      DFS.Bounded out.payload d := by
+  refine ⟨by rw [← validateDepth_erase,ok]; rfl,?_⟩
+  unfold validateDepth at ok
+  split at ok <;> try contradiction
+  rename_i out parsed
+  exact ⟨out,parsed,DFS.verified_depth (Emission.checkWith_ok ok).2.1⟩
 
 private theorem join_checks {a : Except String Unit} {b : Unit → Except String Unit} :
     (a >>= b) = .ok () ↔ a = .ok () ∧ b () = .ok () := by
@@ -304,14 +353,16 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
       Handles.Valid out.grammar out.payload.source out.builder.raw ∧
       Counted.Valid out.grammar out.payload out.counted := by
   unfold validate at ok
-  split at ok
-  · contradiction
-  rename_i out parsed
-  unfold Emission.check at ok
   split at ok <;> try contradiction
+  rename_i out parsed
+  obtain ⟨before,dfs,after⟩ := Emission.checkWith_ok ok
+  unfold Emission.prepare at before
+  split at before <;> try contradiction
   rename_i linked
-  simp only [join_checks] at ok
-  obtain ⟨words,builder,ambiguities,merge,dfs,handles,early,layout,counted⟩ := ok
+  unfold Emission.finish at after
+  simp only [join_checks] at before after
+  obtain ⟨words,builder,ambiguities,merge⟩ := before
+  obtain ⟨handles,early,layout,counted⟩ := after
   obtain ⟨m,hm,encoding,_⟩ := DFS.verify_sound dfs
   unfold Emission.handles at handles
   split at handles <;> try contradiction
@@ -334,11 +385,60 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
     recognition,by rw [policy]; exact Marked.preserved starts tokens checked recognition,
     finite,sound,Counted.verify_sound counted⟩
 
+private inductive Request
+  | ordinary
+  | fragment
+  | depth
+  | limit (tokens frames : Nat)
+
+private def usage := "usage: rustylr-check [--stack-depth [--limit TOKENS FRAMES]] [--] [FILE]"
+
+private def request (args : List String) : Option (Request × Option String) := do
+  let (mode, rest) ← match args with
+    | ["--fragment"] => pure (Request.fragment, [])
+    | "--stack-depth" :: "--limit" :: n :: k :: xs => do
+      pure (.limit (← n.toNat?) (← k.toNat?), xs)
+    | "--stack-depth" :: xs => pure (.depth, xs)
+    | xs => pure (.ordinary, xs)
+  match rest with
+  | [] => return (mode,none)
+  | ["--",file] => return (mode,some file)
+  | [file] => guard (!file.startsWith "-"); return (mode,some file)
+  | _ => none
+
+private def replay (mode : Request) (input : String) :
+    Except String (Option DFS.StackDepth) := do
+  let records ← decode (← Json.parse input)
+  match mode with
+  | .ordinary => validate records; return none
+  | .fragment => fragment records; return none
+  | .depth | .limit .. => return some (← validateDepth records)
+
 def main (args : List String) : IO UInt32 := do
-  let input ← match args with
-    | [] | ["--fragment"] => (← IO.getStdin).readToEnd
-    | [path] => IO.FS.readFile path
-    | _ => IO.eprintln "usage: rustylr-check [file]" *> pure ""
-  match (do (if args == ["--fragment"] then fragment else validate) (← decode (← Json.parse input))) with
-  | .ok () => return 0
+  if args == ["--help"] || args == ["-h"] then
+    IO.println usage
+    IO.println "Verify a complete certificate from FILE or standard input."
+    IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."
+    IO.println "  --limit TOKENS FRAMES  Require this bound to fit FRAMES for up to TOKENS ordinary tokens."
+    IO.println "Both counts must be nonnegative integers. An insufficient budget exits with code 3."
+    return 0
+  let some (mode,path) := request args | do
+    IO.eprintln usage
+    return 2
+  let input ← try
+    match path with
+    | none => (← IO.getStdin).readToEnd
+    | some file => IO.FS.readFile file
+  catch e =>
+    IO.eprintln s!"cannot read certificate: {e}"
+    return 1
+  match replay mode input with
   | .error e => IO.eprintln s!"certificate rejected: {e}"; return 1
+  | .ok none => return 0
+  | .ok (some d) =>
+    if let .limit tokens frames := mode then
+      unless d.fits tokens frames do
+        IO.eprintln s!"cannot certify {frames} logical stack frames for {tokens} tokens (upper bound {d.bound tokens})"
+        return 3
+    IO.println (toJson d).compress
+    return 0
