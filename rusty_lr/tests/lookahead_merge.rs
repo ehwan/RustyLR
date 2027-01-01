@@ -10,8 +10,8 @@ fn visit(c: char) {
     CALLS.with_borrow_mut(|v| v.push(c));
 }
 
-// The recursive contexts can share rows. Merging the two contexts after
-// 'c' and resolving priority again would lose both ace and bcd.
+// The 'a' and 'p' contexts differ only at EOF. The eager driver must
+// distinguish 'b', and resolving priority again would lose ace and bcd.
 macro_rules! paired {
     ($name:ident, $($options:tt)*) => {
         mod $name {
@@ -22,6 +22,7 @@ macro_rules! paired {
                 %error &'static str;
                 %deny conflicts;
                 S(u16): 'a' r=R 'd' { r } | 'b' r=R 'e' { r }
+                    | 'p' r=R 'd' { r } | 'p' r=R { r }
                     | 'a' A 'd' {{1}} | 'b' A 'e' {{2}}
                     | 'a' B 'e' {{3}} | 'b' B 'd' {{4}};
                 R(u16): 'x' r=R { crate::visit('r'); r+1 }
@@ -45,17 +46,34 @@ paired!(speed, %optimize speed;);
 paired!(size, %optimize size;);
 
 #[test]
-fn selective_merge_preserves_priority_and_does_not_run_dead_actions() {
+fn eager_drivers_preserve_priority_and_do_not_run_dead_actions() {
     assert!(!reference::Parser::PLAN_REDUCTIONS);
     macro_rules! check {
         ($name:ident) => {{
             use $name::{Parser, SContext};
-            assert!(Parser::PLAN_REDUCTIONS && !Parser::HAS_CONFLICTS);
+            assert!(!Parser::PLAN_REDUCTIONS && !Parser::HAS_CONFLICTS);
             assert!(
                 Parser::get_tables().state_count() < reference::Parser::get_tables().state_count()
             );
             for (word, answer) in [("acd", 1), ("bce", 2), ("ace", 3), ("bcd", 4)] {
                 assert_eq!(SContext::new().parse(word).unwrap(), answer);
+            }
+            for (word, answer) in [("px", 10), ("pxd", 10), ("pxxz", 21)] {
+                assert_eq!(SContext::new().parse(word).unwrap(), answer);
+            }
+            let _ = CALLS.take();
+            for word in ["ax", "ay", "bx", "pxe", "pye"] {
+                let err = SContext::new()
+                    .parse(word)
+                    .unwrap_err()
+                    .into_syntax()
+                    .unwrap();
+                assert!(
+                    err.branch_errors
+                        .iter()
+                        .all(|e| e.reduce_action_error().is_none())
+                );
+                assert!(CALLS.take().is_empty(), "unexpected action on {word}");
             }
             for (prefix, bad, good) in [("a", 'e', 'd'), ("b", 'd', 'e')] {
                 for len in [0, 1, 5, 33, 256] {
@@ -135,7 +153,7 @@ mod recovered {
 
 #[test]
 fn syntax_miss_recovers_from_the_original_prefix_and_rejection_stays_semantic() {
-    assert!(recovered::Parser::PLAN_REDUCTIONS);
+    assert!(!recovered::Parser::PLAN_REDUCTIONS && recovered::Parser::ERROR_USED);
     let mut ctx = recovered::SContext::new();
     let run = |s: &'static str| s.chars().enumerate().map(|(i, c)| (c, i..i + 1));
     assert_eq!(ctx.parse_with_locations(run("axxxe")).unwrap(), 1);
@@ -172,7 +190,7 @@ mod alternatives {
 
 #[test]
 fn separate_conflict_keeps_lazy_order_rejection_and_duplicates() {
-    assert!(alternatives::Parser::PLAN_REDUCTIONS && alternatives::Parser::HAS_CONFLICTS);
+    assert!(!alternatives::Parser::PLAN_REDUCTIONS && alternatives::Parser::HAS_CONFLICTS);
     let mut ctx = alternatives::SContext::new();
     let mut answers = ctx.parse_all("w!").unwrap();
     assert_eq!(answers.next().unwrap().unwrap(), 7);
@@ -211,7 +229,7 @@ mod nullable {
 
 #[test]
 fn empty_reduction_checks_the_exposed_caller_including_eof() {
-    assert!(nullable::Parser::PLAN_REDUCTIONS);
+    assert!(!nullable::Parser::PLAN_REDUCTIONS);
     for depth in [1, 2, 9, 32, 257] {
         let body = "x".repeat(depth);
         let mut bare = nullable::BareContext::new();
@@ -272,10 +290,10 @@ mod precedence {
 }
 
 #[test]
-fn an_existing_reduction_can_enter_a_guarded_operator_cell() {
+fn an_existing_reduction_can_enter_an_operator_cell_without_replay() {
     use precedence::{ExprContext, Parser};
     use rusty_lr::parser::semantic_value::SemanticValue as _;
-    assert!(Parser::PLAN_REDUCTIONS);
+    assert!(!Parser::PLAN_REDUCTIONS);
     assert!(precedence::Data::COMPILED_BATCH);
     for (word, accepted, plus) in [
         ("n+n)", false, false),
@@ -347,7 +365,7 @@ mod discarded {
 #[test]
 fn partial_merge_does_not_restore_a_discarded_reduction() {
     use discarded::{Parser, SContext};
-    assert!(Parser::PLAN_REDUCTIONS);
+    assert!(!Parser::PLAN_REDUCTIONS);
     for (word, answer) in [
         ("acdx", 1),
         ("bcex", 3),
@@ -358,4 +376,36 @@ fn partial_merge_does_not_restore_a_discarded_reduction() {
         assert_eq!(SContext::new().parse(word).unwrap(), answer);
     }
     assert!(SContext::new().parse("acdy").is_err());
+}
+
+mod scanner {
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        %optimize speed;
+        S(u8): b'a' W b'1' {{1}} | b'b' W b'2' {{2}} | b'c' W b'3' {{3}} | b'd' W b'4' {{4}}
+             | b'e' W b'5' {{5}} | b'f' W b'6' {{6}} | b'g' W b'7' {{7}} | b'h' W b'8' {{8}};
+        W: b'x' W | ;
+    }
+}
+
+#[test]
+fn ignored_byte_loops_keep_the_distinct_callers_and_class_boundaries() {
+    use rusty_lr::parser::semantic_value::SemanticValue as _;
+    assert!(scanner::Data::COMPILED_BATCH);
+    for i in 0u8..8 {
+        let mut ctx = scanner::SContext::new();
+        ctx.feed(b'a' + i).unwrap();
+        ctx.feed_many(&b"xx"[..]).unwrap();
+        for &key in b"xx" {
+            ctx.feed(key).unwrap();
+        }
+        for byte in [b'w', b'y', b'1' + (i + 1) % 8] {
+            assert!(!ctx.can_feed(&byte));
+            let err = ctx.clone().feed(byte).unwrap_err().into_syntax().unwrap();
+            assert_eq!(err.input_index, 5);
+        }
+        ctx.feed(b'1' + i).unwrap();
+        assert_eq!(ctx.accept().unwrap(), i + 1);
+    }
 }

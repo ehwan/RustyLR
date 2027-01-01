@@ -153,7 +153,7 @@ impl Grammar {
                 }
             }
             records.push(json!(["guards", {
-                "planned": self.lookahead_savings != 0,
+                "planned": !self.lookahead_guards.is_empty(),
                 "seeds": seeds,
                 "cells": self.lookahead_guards,
             }]));

@@ -44,7 +44,8 @@ private def paths := [
   "flat.terms.spans.0.2", "flat.terms.keys.0", "flat.ranks.1.0",
   "flat.folds.0.2", "defaults.0.0", "defaults.1.0",
   "flat.terms.cells.*.1.swap", "flat.ranks.clear", "defaults.clear",
-  "flat.clear", "direct.clear", "continuation.clear", "continuation.count"
+  "flat.clear", "direct.clear", "continuation.clear", "continuation.count",
+  "hasShiftBlock", "shiftBlock.clear", "shiftBlock.1", "shiftBlock.2"
 ]
 
 private def testRecord (p : Json) : Except String Nat := do

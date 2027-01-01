@@ -1,4 +1,4 @@
-//! Three-tier runtime table layout selection (`DirectDense`, `DenseFlat`, `SparseFlat`).
+//! State numbering and table layout selection (`DirectDense`, `DenseFlat`, `SparseFlat`).
 
 use rusty_lr_core::TerminalSymbol;
 use std::cell::LazyCell;
@@ -10,10 +10,133 @@ use super::StateRow;
 use super::TerminalClass;
 use crate::parser::args::TableLayout;
 
+/// The last rows contain repeated groups of ordinary, ignored shifts.
+/// Each group of `width` states has one target per consecutive class.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ShiftBlock {
+    pub first: usize,
+    pub low: usize,
+    pub width: usize,
+}
+
+impl Grammar {
+    /// Find a family of scanner loops such as whitespace between tokens.
+    /// Only inputs with enough repeated transitions justify another arm.
+    pub(super) fn arrange_shift_block(&self, rows: &mut [StateRow]) -> Option<ShiftBlock> {
+        use rusty_lr_core::TerminalSymbol::Terminal;
+        use rusty_lr_core::parser::table::FoldAction;
+        use std::collections::BTreeMap;
+        if !self.is_u8
+            || self.error_used
+            || self.custom_location
+            || !self.merges.is_empty()
+            || rows.len() > 256
+            || !self.lookahead_guards.is_empty()
+            || super::input::is_integer_range(&self.location_typename)
+            || self.optimization == crate::Optimization::Size
+            || rows.iter().any(|row| {
+                row.reduce_map.iter().any(|(term, rules)| {
+                    rules.len() != 1 || row.shift_goto_map_term.iter().any(|(k, _)| k == term)
+                })
+            })
+        {
+            return None;
+        }
+        let mut groups = BTreeMap::<_, Vec<usize>>::new();
+        for (q, row) in rows.iter().enumerate().skip(1) {
+            let shifts = &row.shift_goto_map_term;
+            let Some(&(Terminal(low), head)) = shifts.first() else {
+                continue;
+            };
+            let width = shifts.len();
+            // Visit a closed group only at the target for its first key.
+            // Within it the destination depends solely on the input class.
+            if head.state != q
+                || !width.is_power_of_two()
+                || width > 8
+                || !row
+                    .reduce_map
+                    .iter()
+                    .any(|(_, ids)| self.builder.rules[ids[0]].rule.rhs.is_empty())
+            {
+                continue;
+            }
+            if shifts.iter().enumerate().all(|(i, &(term, g))| {
+                term == Terminal(low + i)
+                    && !g.push
+                    && g.fold == FoldAction::None
+                    && g.state != 0
+                    && rows[g.state].chain.is_none()
+                    && rows[g.state].shift_goto_map_term == *shifts
+                    && !shifts[..i].iter().any(|(_, prev)| prev.state == g.state)
+            }) {
+                groups
+                    .entry((low, width))
+                    .or_default()
+                    .extend(shifts.iter().map(|(_, g)| g.state));
+            }
+        }
+        let ((low, width), targets) = groups.into_iter().max_by_key(|(_, ids)| ids.len())?;
+        if targets.len() < 8 {
+            return None;
+        }
+        let first = rows.len() - targets.len();
+        let mut order: Vec<_> = (0..rows.len()).collect();
+        for (i, q) in targets.into_iter().enumerate() {
+            let src = order.iter().position(|&id| id == q)?;
+            order.swap(first + i, src);
+        }
+        renumber(rows, &order);
+        let block = ShiftBlock { first, low, width };
+        // Replay the exact formula used by the dispatcher on final IDs.
+        for (id, row) in rows.iter().enumerate().skip(first) {
+            assert_eq!(row.shift_goto_map_term.len(), width);
+            for i in 0..width {
+                let (term, shift) = row.shift_goto_map_term[i];
+                assert_eq!(term, Terminal(low + i));
+                assert_eq!(shift.state, id - (id - first) % width + i);
+                assert!(!shift.push && shift.fold == FoldAction::None);
+            }
+        }
+        Some(block)
+    }
+}
+
 struct TableSizes {
     direct: usize,
     dense: usize,
     sparse: usize,
+}
+
+/// Renumber only after selecting a layout. All incoming edges, including
+/// chain exits, must follow the same bijection. Fold tags are assigned
+/// later from this final order. The compression witness checks the map.
+pub(super) fn renumber(rows: &mut [StateRow], order: &[usize]) {
+    assert_eq!(order.len(), rows.len());
+    assert_eq!(order[0], 0);
+    let mut image = vec![usize::MAX; rows.len()];
+    for (dst, &src) in order.iter().enumerate() {
+        assert_eq!(image[src], usize::MAX);
+        image[src] = dst;
+    }
+    for row in rows.iter_mut() {
+        for (_, target) in &mut row.shift_goto_map_term {
+            target.state = image[target.state];
+        }
+        for (_, target) in &mut row.shift_goto_map_nonterm {
+            target.state = image[target.state];
+        }
+        if let Some(chain) = &mut row.chain {
+            chain.target = image[chain.target];
+        }
+    }
+    for i in 1..rows.len() {
+        while image[i] != i {
+            let j = image[i];
+            rows.swap(i, j);
+            image.swap(i, j);
+        }
+    }
 }
 
 impl Grammar {
@@ -89,7 +212,7 @@ impl Grammar {
         self.select_layout_for(&self.states, report)
     }
 
-    fn select_layout_for(
+    pub(super) fn select_layout_for(
         &self,
         states: &[StateRow],
         report: Option<&mut String>,

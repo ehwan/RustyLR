@@ -334,7 +334,9 @@ Repetitions
 
 **Generated actions** describes what the parser actually uses. With automatic layout selection, a single lossless set of packed tables can replace the selected arrays. If a packed entry cannot express a conflict, for example, the parser may need both sets. The packed byte count covers the action and goto arrays. All figures exclude shared metadata, optional indexes and other generated code. The final binary size also depends on the Rust compiler and target.
 
-**Checked lookahead merge** appears when [automatic state sharing](../SYNTAX.md#optimization-levels) saves rows. Both counts include shift chain compression. The first count uses the ordinary minimized table. The second includes every accepted partial merge. Both preserve the same conflict decisions. The last number counts distinct cells in the final table that require a check on a real input token. EOF already has its own planning step.
+**Checked lookahead merge** appears when [automatic state sharing](../SYNTAX.md#optimization-levels) saves rows. Both counts include shift chain compression. The first count uses the ordinary minimized table. The second includes every accepted partial merge. Both preserve the same conflict decisions. The last number counts distinct cells covered by the parser's existing conflict or recovery planning. An EOF-only merge reports zero.
+
+**Repeated scanner shifts** reports the states and terminal classes that share a computed shift destination. **Class continuations** gives the number of packed goto and next-action pairs including unused slots, and the number of stored goto rows. See [table encoding](../verification/Encoding.md) for the generation checks.
 
 **Counted repetition** appears when a [checked counter loop](../verification/Encoding.md#counted-repetitions) can replace part of the packed table. The line gives the ordinary and compact row counts and the compact action and goto bytes. The `tree` feature uses the ordinary rows.
 

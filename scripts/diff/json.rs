@@ -1520,25 +1520,6 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CONFLICTS: bool = false;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
-    const PLAN_REDUCTIONS: bool = true;
-    #[inline(always)]
-    fn plan_reduction(state: usize, class: usize) -> bool {
-        const STATES: &[u16] = &[
-            0u16, 0u16, 1u16, 1u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 0u16, 2u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 0u16,
-        ];
-        const CLASSES: &[u16] = &[
-            0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 1u16, 1u16, 0u16, 1u16, 0u16, 1u16, 3u16,
-            0u16, 1u16, 1u16, 1u16, 0u16, 0u16, 0u16, 1u16, 3u16, 0u16, 0u16, 0u16, 0u16,
-            0u16, 1u16, 3u16, 1u16, 0u16, 0u16, 0u16, 0u16,
-        ];
-        STATES[state] & CLASSES[class] != 0
-    }
     const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
         static ACTIONS: [u32; 2720usize] = Parser::__ROWS.actions::<2720usize>(34usize);
         static GOTOS: [u16; 2720usize] = Parser::__ROWS.gotos::<2720usize>(34usize);

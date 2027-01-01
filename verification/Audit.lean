@@ -22,6 +22,7 @@ run_cmd do
     ``RustyLR.GrammarEvidence.expand_execution, ``RustyLR.GrammarEvidence.splice_execution,
     ``RustyLR.Encoding.target_fields, ``RustyLR.Encoding.fold_fields,
     ``RustyLR.Encoding.shift_fields, ``RustyLR.Encoding.reduction_fields,
+    ``RustyLR.Encoding.class_fields, ``RustyLR.Encoding.continuation_fields,
     ``RustyLR.Encoding.conflict_preference,
     ``RustyLR.Counted.probe_sound, ``RustyLR.Counted.miss_sound,
     ``RustyLR.Counted.advance_sound, ``RustyLR.Counted.resume_sound,

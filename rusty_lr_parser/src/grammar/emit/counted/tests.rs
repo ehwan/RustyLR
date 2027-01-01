@@ -44,18 +44,35 @@ fn a_user_goto_in_a_private_row_prevents_projection() {
 }
 
 #[test]
-fn a_checked_lookahead_merge_keeps_its_guarded_driver() {
-    let g = build_full(quote! {
+fn counted_fields_keep_real_delimiters_distinct_and_respect_eof_sharing() {
+    let fields = quote! {
         %tokentype char;
         %start S;
-        S: 'a' R! 'd' | 'b' R! 'e';
         R: 'x'{2,128}! ';' R | 'x'{2,128}! ';'
          | 'y'{2,32}! ',' R | 'y'{2,32}! ',';
+    };
+    // An eager driver must keep the two real delimiter sets distinct.
+    let eager = build_full(quote! {
+        #fields
+        S: 'a' R! 'd' | 'b' R! 'e';
     });
-    // Both callers have delimited fields. The merged reductions still
-    // have to distinguish their final delimiters before committing.
+    assert_eq!(eager.lookahead_savings, 0);
+    assert!(eager.lookahead_guards.is_empty());
+    assert!(
+        !eager
+            .emit_compiletime()
+            .to_string()
+            .contains("PLAN_REDUCTIONS")
+    );
+
+    // EOF already has a planner. Keep that quotient on the ordinary
+    // driver until the counted projection can check both transformations.
+    let g = build_full(quote! {
+        #fields
+        S: 'a' R! 'd' | 'b' R! 'd' | 'b' R!;
+    });
     assert!(g.lookahead_savings > 0);
-    assert!(!g.lookahead_guards.is_empty());
+    assert!(g.lookahead_guards.is_empty());
     assert!(g.counted_plan().is_none());
     assert!(!g.emit_compiletime().to_string().contains("__COUNTED"));
 }

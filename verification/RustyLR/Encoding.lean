@@ -83,6 +83,7 @@ structure Continuation where
   count : Nat
   sources : Words
   offsets : Words
+  byClass? : Option (Nat × Slots)
   deriving FromJson, ToJson
 
 structure Payload where
@@ -98,6 +99,8 @@ structure Payload where
   direct : Option Direct
   hasContinuation : Bool
   continuation : Option Continuation
+  hasShiftBlock? : Option Bool
+  shiftBlock? : Option Words
   hasDefaults : Bool
   defaults : Option (Words × Words)
   deriving FromJson, ToJson
@@ -263,10 +266,68 @@ def checkDirect (p : Payload) (m : Logical) (d : Direct) : Check Unit := do
   unless d.actions == actions do throw "packed actions mismatch"
   unless d.gotos == gotos do throw "packed gotos mismatch"
 
+/-- The reduction tag, all three fields and the criterion for eliding
+    a pending goto are independent in the fixed-lookahead encoding. -/
+theorem class_fields {rule offset len : Nat}
+    (hr : rule < 256) (ho : offset < 131072) (hl : len < 64) :
+    let w := 2147483648 + rule + 256 * offset + 33554432 * len
+    w / 2147483648 = 1 ∧ w % 256 = rule ∧ w / 256 % 131072 = offset ∧
+    w / 33554432 % 64 = len ∧ (w ≥ 2181038080 ↔ 0 < len) := by
+  omega
+
+theorem continuation_fields {word next : Nat} (ht : word < 65536) (hn : next < 4294967296) :
+    let pair := word + 65536 * next
+    pair % 65536 = word ∧ pair / 65536 = next ∧ pair < 2^48 := by
+  omega
+
+/-- Reconstruct the full domain of each displacement from the logical
+    rows. Aliases must preserve both the goto word and the terminal used
+    at its destination, hence also the next batch action. -/
+def checkClasses (p : Payload) (m : Logical) (c : Continuation)
+    (stored : Nat) (recipe : Slots) : Check Unit := do
+  unless p.direct.isSome && c.wide && c.sources.isEmpty && c.offsets.isEmpty &&
+      256 < m.gotos.size && m.gotos.size ≤ 1024 && p.width ≤ 128 && p.ntWidth ≤ 128 &&
+      0 < c.count && c.count ≤ 131072 && p.source.rules.size ≤ 256 &&
+      p.lengths.all (· < 64) do throw "invalid class continuation dimensions"
+  let mut columns : Array Slots := Array.replicate p.ntWidth #[]
+  let mut used := 0
+  let mut keys : Std.TreeMap Nat Unit := ∅
+  for base in [:m.gotos.size] do
+    for (lhs,a) in m.gotos[base]! do
+      let .goto e := a | throw "unexpected class goto"
+      let g := target e.dst e.push
+      unless g != 0 do throw "unrepresentable class goto"
+      columns := columns.modify lhs (·.push (base,g))
+      used := base + 1
+    for (k,a) in m.terms[base]! do
+      match a with
+      | .shift _ => pure ()
+      | .reduce #[r] =>
+        let some (lhs,_) := p.source.rules[r]? | throw "invalid class production"
+        keys := keys.insert (lhs * p.width + k) ()
+      | _ => throw "class continuation conflict"
+  unless used == stored do throw "wrong stored goto rows"
+  unless recipe.map Prod.fst == keys.toArray.map Prod.fst do throw "class key coverage"
+  let mut slots : Std.TreeMap Nat (Nat × Nat) := ∅
+  let mut count := 0
+  for (key,d) in recipe do
+    let some bases := columns[key / p.width]? | throw "invalid class lhs"
+    unless !bases.isEmpty && d < 131072 do throw "invalid class displacement"
+    for (base,g) in bases do
+      let slot := base + d
+      let pair := (key % p.width, g)
+      if let some prev := slots.get? slot then
+        unless prev == pair do throw "class continuation collision"
+      slots := slots.insert slot pair
+      count := max count (slot + 1)
+  unless count == c.count do throw "wrong class continuation size"
+
 /-- A displaced column may alias another only when both transitions push
     exactly the same value and reach the same destination. This suffices
     for every lookahead since each then indexes the same batch action row. -/
 def checkContinuation (p : Payload) (m : Logical) (c : Continuation) : Check Unit := do
+  if let some (stored,recipe) := c.byClass? then
+    return ← checkClasses p m c stored recipe
   unless p.direct.isSome && c.offsets.size == p.ntWidth && c.offsets.all (· < 1024) &&
       c.count == c.sources.size * p.width && c.count > 0 &&
       c.sources.all (· < m.gotos.size * p.ntWidth) do throw "invalid continuation dimensions"
@@ -368,8 +429,27 @@ def checkRows (rows : Array Row) (actual : Rows) (f : Flat)
   unless actual.len == start && actual.cells.size == count &&
       actual.keys.size == (if f.sparse then count else 0) do throw "wrong physical table size"
 
+/-- Replay every cell of the scanner's arithmetic entry dispatch.
+    Unrecognized classes still use the regular state machine. -/
+def checkShiftBlock (p : Payload) (m : Logical) (block : Words) : Check Unit := do
+  let #[first,low,width] := block | throw "invalid shift block"
+  let n := m.terms.size
+  unless 0 < first && first < n && 0 < width && low + width ≤ p.source.terminals &&
+      (n - first) % width == 0 do throw "invalid shift block dimensions"
+  for q in [first:n] do
+    unless p.source.states[q]!.chain.isNone do throw "chain inside shift block"
+    -- The compiled arm replaces all shifts in these states. A smaller
+    -- family of valid self-loops could otherwise hide a missing class.
+    unless p.source.states[q]!.shifts.size == width do throw "incomplete shift block"
+    for k in [low:low+width] do
+      let some (_, .shift e) := m.terms[q]!.find? (·.1 == k) | throw "missing block shift"
+      unless !e.push && e.fold == 0 && e.dst == q - (q-first) % width + (k-low) do
+        throw "wrong block shift"
+
 def verify (p : Payload) : Check Unit := do
   let m ← logical p
+  unless p.hasShiftBlock?.getD false == p.shiftBlock?.isSome do throw "shift block mismatch"
+  if let some block := p.shiftBlock? then checkShiftBlock p m block
   let layout := (p.flat.isSome, p.direct.isSome)
   unless (p.packing == "disabled" && layout == (true,false)) ||
       (p.packing == "separate" && layout == (true,true)) ||

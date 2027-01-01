@@ -248,6 +248,8 @@ impl Grammar {
         self.mark_used_rules(&new_states);
         self.lookahead_savings = 0;
         self.lookahead_guards.clear();
+        self.class_continuations = None;
+        self.shift_block = None;
 
         if self.optimize {
             self.prune_dead_custom_reduce_actions();
@@ -293,6 +295,9 @@ impl Grammar {
                     new_states = candidate;
                 }
             }
+            // Include any bijective renumbering in the compression witness.
+            self.class_continuations = self.arrange_continuations(&mut new_states);
+            self.shift_block = self.arrange_shift_block(&mut new_states);
             #[cfg(feature = "verification")]
             if let Some(input) = input {
                 self.certify(StatePass::Compress, input, &new_states);

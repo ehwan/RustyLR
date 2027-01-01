@@ -725,6 +725,8 @@ impl Grammar {
             states: Vec::new(),
             lookahead_savings: 0,
             lookahead_guards: Default::default(),
+            class_continuations: None,
+            shift_block: None,
             #[cfg(feature = "verification")]
             state_certificates: Vec::new(),
             #[cfg(feature = "verification")]

@@ -42,9 +42,6 @@ impl Grammar {
         }
         let mut rule = None;
         for key in keys {
-            if self.lookahead_guards.contains(&(state, *key)) {
-                return None;
-            }
             let (_, rules) = row
                 .reduce_map
                 .iter()
@@ -250,18 +247,11 @@ impl Grammar {
                     continue;
                 }
                 // The scanner keeps the first shift pending. It can omit
-                // more ignored shifts even on a widened stop when the last
-                // row makes exactly the same decision, including the guard.
+                // more ignored shifts when the last row makes the same decision.
                 // The forced N -> t N steps in empty_suffix are action-free.
                 // The normal dispatcher still checks N -> empty on the
                 // remaining stack, with the same caller below the suffix.
                 let same_stop = |dest: usize| {
-                    if !stops.iter().all(|&k| {
-                        self.lookahead_guards.contains(&(id, k))
-                            == self.lookahead_guards.contains(&(dest, k))
-                    }) {
-                        return false;
-                    }
                     self.states[dest].reduce_map == row.reduce_map
                         || self.reduction_on_keys(dest, &stops) == Some(rule)
                 };
@@ -539,6 +529,7 @@ impl Grammar {
         }
         let m = &self.module_prefix;
         let mut rows = TokenStream::new();
+        let mut block_rows = TokenStream::new();
         // Share source templates on larger machines. Expanding them at
         // compile time keeps rule IDs and goto targets constant for LLVM.
         // The compact reduction template has no continuation guards.
@@ -669,12 +660,12 @@ impl Grammar {
             }
             quote!(tables.gotos[base*tables.goto_width+#lhs]as usize)
         };
-        // Recovery and lookahead merging need the original stack. Start
+        // Recovery needs the original stack. Start
         // from cells with an action and remove reductions whose goto
         // might lose this lookahead. Use every possible origin, even
         // ones unreachable below the current RHS.
         let mut proven = Vec::new();
-        if validate || !self.lookahead_guards.is_empty() {
+        if validate {
             use std::collections::BTreeSet;
             let mut destinations = vec![BTreeSet::new(); self.nonterminals.len()];
             for row in &self.states {
@@ -785,9 +776,10 @@ impl Grammar {
                 continue;
             }
             let mut cases = TokenStream::new();
+            let in_block = self.shift_block.is_some_and(|b| id >= b.first);
             let mut shifts = BTreeMap::<_, Vec<usize>>::new();
             for &(t, g) in &s.shift_goto_map_term {
-                if matches!(t, Terminal(_)) {
+                if !in_block && matches!(t, Terminal(_)) {
                     shifts
                         .entry((g.state, g.push, g.fold.to_packed()))
                         .or_default()
@@ -1071,12 +1063,8 @@ impl Grammar {
                 let keys = keys
                     .into_iter()
                     .filter(|&key| {
-                        // This dispatcher visits each reduction. Guard
-                        // only the first newly enabled one. Recovery must
-                        // keep the stack from before the first reduction.
-                        if (!validate && !self.lookahead_guards.contains(&(id, key)))
-                            || proven[id].contains(&key)
-                        {
+                        // Recovery must keep the stack from before the first reduction.
+                        if !validate || proven[id].contains(&key) {
                             return true;
                         }
                         if let Some(test) = self.continuation_guard(
@@ -1318,8 +1306,34 @@ impl Grammar {
                         };
                     }
                 }
-                rows.extend(quote!(#id=>match class{#cases _=>{#fallback}},));
+                let out = if in_block { &mut block_rows } else { &mut rows };
+                out.extend(quote!(#id=>match class{#cases _=>{#fallback}},));
             }
+        }
+        // Share the shift arm of the scanner loops. Dispatch other classes
+        // on the original state so each caller keeps its exact stop set.
+        // Even at a chunk boundary both stacks keep the ordinary shift.
+        if let Some(block) = self.shift_block {
+            let first = block.first;
+            let last = self.states.len() - 1;
+            let low = block.low;
+            let width = block.width;
+            let advance = (width > 1).then(|| {
+                quote! {
+                    state=state-(state-#first)%#width+(class-#low);
+                }
+            });
+            rows.extend(quote! {
+                #first..=#last => {
+                    if class.wrapping_sub(#low)<#width {
+                        #advance
+                        states.push_value(I::from_usize_unchecked(state))?;
+                        values.push_value(Self::new_empty())?;
+                        break;
+                    }
+                    match state { #block_rows _=>{#miss} }
+                },
+            });
         }
 
         if self.optimization == crate::Optimization::Balanced
@@ -1380,17 +1394,10 @@ impl Grammar {
         } else {
             quote!(Iterator)
         };
-        // Without stack-slot reuse a guarded dispatcher can need hundreds
-        // of KiB at each inlined call site in a debug build.
-        let inline = if self.lookahead_guards.is_empty() {
-            quote!(#[inline(always)])
-        } else {
-            quote!(#[cfg_attr(not(debug_assertions), inline(always))])
-        };
         quote! {
             #flag
             const COMPILED_BATCH:bool=true;
-            #inline
+            #[inline(always)]
             #[allow(unreachable_code,unused_assignments)]
             fn compiled_batch<I:#m::parser::table::Index,T:#input_trait<Item=(Self::Term,Self::Location,usize)>>(
                 cursor:#m::parser::semantic_value::BinaryRun<'_,Self,I,T>,

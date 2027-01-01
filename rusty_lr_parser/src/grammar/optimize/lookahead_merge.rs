@@ -1,9 +1,10 @@
 //! Merge resolved rows without resolving any conflict a second time.
 //!
 //! Missing reductions may only be filled if the entire added path fails
-//! *before* it can shift this lookahead. The planner therefore discards it
-//! before executing even its first action. Test the whole proposed quotient,
-//! including reductions added by other classes in the same trial.
+//! *before* it can shift this lookahead and the existing driver already
+//! plans the token before executing actions. Never introduce planning
+//! into an eager driver. Check the whole quotient, including reductions
+//! added by other classes in the same trial.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -324,6 +325,21 @@ fn check(
 }
 
 impl Grammar {
+    /// Conflict search always plans. Recovery can also use a compiled
+    /// prefix, except with locations that exclude that driver. Keep this
+    /// condition independent of state counts and layout choices that a
+    /// merge could change. EOF is always planned separately.
+    fn plans_terminals(&self, rows: &[Row]) -> bool {
+        rows.iter().any(|row| {
+            row.reduce_map
+                .iter()
+                .any(|(t, rules)| rules.len() > 1 || shift(row, *t))
+        }) || (self.error_used
+            && rows.iter().any(|row| shift(row, Term::Error))
+            && (self.custom_location
+                || crate::grammar::input::is_integer_range(&self.location_typename)))
+    }
+
     pub(super) fn lookahead_candidates(&self, rows: &[Row]) -> Vec<Proposal> {
         // Merge actions can compare whole stack identities. A quotient
         // can change their participants even with identical shift paths.
@@ -337,20 +353,35 @@ impl Grammar {
             .map(|p| (p.rule.lhs, p.rule.rhs.len()))
             .collect();
         let protected = previewed(rows);
-        let eligible: Vec<_> = rows
+        // Partition before refinement. Rejecting a whole quotient after
+        // widening would lose independent EOF-only merges in the same SCC.
+        // Uniform rows contain only real keys followed by an optional EOF.
+        let planned = self.plans_terminals(rows);
+        let mut masks = [false; 2];
+        let mut ids = BTreeMap::new();
+        let classes: Vec<_> = rows
             .iter()
             .zip(&protected)
-            .map(|(row, &skip)| if skip { None } else { uniform(row) })
-            .collect();
-        let mut masks = [false; 2];
-        let mut first = vec![None; rules.len()];
-        for (row, &rule) in rows.iter().zip(&eligible) {
-            if let Some(r) = rule {
-                if *first[r].get_or_insert(&row.reduce_map) != &row.reduce_map {
-                    masks[usize::from(rules[r].1 == 0)] = true;
+            .map(|(row, &skip)| {
+                if skip {
+                    return None;
                 }
-            }
-        }
+                let rule = uniform(row)?;
+                let real = if planned {
+                    0
+                } else {
+                    row.reduce_map
+                        .partition_point(|(t, _)| matches!(t, Term::Terminal(_)))
+                };
+                let next = ids.len();
+                let (class, first) = *ids
+                    .entry((rule, &row.reduce_map[..real]))
+                    .or_insert((next, &row.reduce_map));
+                let family = usize::from(rules[rule].1 == 0);
+                masks[family] |= first != &row.reduce_map;
+                Some((class, family))
+            })
+            .collect();
         if masks == [false, false] {
             return Vec::new();
         }
@@ -363,10 +394,13 @@ impl Grammar {
                 break;
             }
             let image = state_minimize::partition(rows, |i| {
-                eligible[i].filter(|&id| allowed[usize::from(rules[id].1 == 0)])
+                let (class, family) = classes[i]?;
+                allowed[family].then_some(class)
             });
             if let Some(rows) = trial(rows, &rules, &protected, image) {
-                candidates.push(rows);
+                if rows.added.is_empty() || (planned && self.plans_terminals(&rows.rows)) {
+                    candidates.push(rows);
+                }
             }
         }
         candidates

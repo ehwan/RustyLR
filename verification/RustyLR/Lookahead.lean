@@ -461,11 +461,20 @@ def check (rules : Array (Nat × Nat)) (w : Tables.Witness) : Except String Unit
   let dead ← discover m seeds
   unless retained m && (closed m seeds dead && queryOk m) do throw "unproven lookahead merge"
 
+/-- Conflicts and recovery are the only possible sources of existing
+    terminal planning. Location and driver selection are Rust properties. -/
+private def hasPlanner (rows : Array Encoding.State) : Bool :=
+  rows.any fun row =>
+    row.shifts.any (fun sh => sh.term == (1,0)) ||
+    row.reductions.any (fun d => d.rules.size > 1 || row.shifts.any (·.term == d.term))
+
 /-- Check every new real-token reduction at both ends of the renaming.
-    Different original callers can map to the same physical guard. -/
+    Different original callers can map to the same physical cell. -/
 def checkGuards (w compressed : Tables.Witness)
     (planned : Bool) (seeds cells : Array (Nat × Nat)) : Except String Unit := do
-  unless planned do throw "missing lookahead planning"
+  unless planned || (seeds.isEmpty && cells.isEmpty) do throw "missing lookahead planning"
+  if planned then
+    unless hasPlanner w.input && hasPlanner compressed.output do throw "unexpected lookahead planning"
   let mut changed : Std.HashSet (Nat × Nat) := {}
   let mut marked : Std.HashSet (Nat × Nat) := {}
   for a in w.input, pos in w.image, i in [:w.input.size] do

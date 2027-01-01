@@ -180,7 +180,11 @@ impl<R: Index, S: Index, const W: usize, const N: usize> StaticActions<S>
     }
 
     fn gotos(&self, state: usize) -> impl Iterator<Item = usize> + '_ {
-        self.direct.gotos[state * N..(state + 1) * N]
+        // Packed tables can omit a suffix consisting only of empty rows.
+        self.direct
+            .gotos
+            .get(state * N..(state + 1) * N)
+            .unwrap_or_default()
             .iter()
             .enumerate()
             .filter_map(|(i, &word)| (word != 0).then_some(i))

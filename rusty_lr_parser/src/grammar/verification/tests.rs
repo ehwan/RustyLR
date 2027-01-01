@@ -170,18 +170,32 @@ fn checked_sharing_keeps_the_one_priority_split_among_recursive_callers() {
         A: 'c' %dprec 2;
         B: 'c' %dprec 1;
     };
+    let eager = build_full(source.clone());
+    assert_eq!(eager.states.len(), 334);
+    assert!(eager.lookahead_guards.is_empty());
+    assert_eq!(eager.state_certificates.len(), 3);
+
+    // A separate conflict requires planning regardless of this quotient.
+    // Only this driver can share all sixteen sets of terminal lookaheads.
+    let source = quote! {
+        %start Other;
+        #source
+        Other: X '!' | Y '!';
+        X: 'w';
+        Y: 'w';
+    };
     let checked = build_full(source.clone());
     let [_, _, merge, compress] = checked.state_certificates.as_slice() else {
         panic!("missing checked lookahead merge");
     };
     assert_eq!(merge.pass, StatePass::Merge);
-    assert_eq!(merge.input.len(), 334);
-    assert_eq!(compress.input.len(), 94);
-    assert_eq!(checked.states.len(), 94);
+    assert_eq!(merge.input.len(), 340);
+    assert_eq!(compress.input.len(), 100);
+    assert_eq!(checked.states.len(), 100);
     assert_eq!(checked.lookahead_guards.len(), 256);
     let explanation = checked.explain_optimization();
-    assert!(explanation.contains("334 -> 94 states after chain compression"));
-    assert!(explanation.contains("256 guarded terminal cells"));
+    assert!(explanation.contains("340 -> 100 states after chain compression"));
+    assert!(explanation.contains("256 terminal cells under existing planning"));
     // A legacy source must receive exactly the same partition and guards.
     let legacy = build_full(quote! { %lalr; #source });
     assert_eq!(legacy.states.len(), checked.states.len());
