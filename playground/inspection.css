@@ -62,7 +62,6 @@ main:has(> #statePanel[open]:not(:modal)) .editor { display: none }
 #stage { min-height: 195px }
 @media (max-width: 1050px) {
   #stage:has(.branches) { min-height: 330px }
-  #stage:has(.branches.many) { min-height: 400px }
   #canvas:has(#recoveryToggle:not([hidden])) :is(#stackChange, #inspect) { right: 330px }
   /* Leave space for the selected node and bindings together. The cards
      still switch branches and retain their acceptance badges. */
@@ -71,6 +70,9 @@ main:has(> #statePanel[open]:not(:modal)) .editor { display: none }
   .viewer:has(#bindingPanel:not([hidden])) #stage .branches.many #paths { max-height: 54px }
 }
 @media (min-width: 781px) and (max-width: 1050px) {
+  /* Allow the precedence choices to grow the viewer beyond the grid row
+     without expanding a long branch list or the neighboring editor. */
+  .viewer:has(> #precedence[open]:not([hidden])) { align-self: start; min-height: 100% }
   #bindingPanel { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin }
   #stage .branches.many #paths { max-height: 115px }
 }
@@ -78,7 +80,7 @@ main:has(> #statePanel[open]:not(:modal)) .editor { display: none }
   .viewer .top { padding-block: 4px }
 }
 @media (min-width: 781px) and (max-width: 1050px) and (max-height: 674px) {
-  #stage:has(.branches), #stage:has(.branches.many) { min-height: 290px }
+  #stage:has(.branches) { min-height: 290px }
   #stage .branches { padding-block: 4px; row-gap: 3px }
   #stage #paths .path { padding-block: 4px }
   #stage .branches.many #paths { max-height: 65px }
@@ -92,6 +94,7 @@ main:has(> #statePanel[open]:not(:modal)) .editor { display: none }
   .viewer:has(> #bindingPanel:not([hidden])) { min-height: 665px }
 }
 @media (max-width: 780px) {
+  #stage:has(.branches.many) { min-height: 400px }
   main .viewer:has(#stage #canvas) { height: auto; min-height: clamp(450px, 100svh - 255px, 650px) }
   main .viewer #stage #canvas { min-height: clamp(222px, 100svh - 608px, 425px) }
   #stage .trace { padding-block: 8px 12px }

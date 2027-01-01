@@ -80,7 +80,7 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 
 **2027-01-01 · Comparing nested splits.** With the arithmetic grammar in [`e6dde5c9`](https://github.com/ehwan/RustyLR/tree/e6dde5c9/playground) and input `1+2+3+4+5+6`, the search visits 42 leaves in 450 steps. The last restore starts branch 42 at step 441. Using that restore to locate the choice between branches 1 and 42 misses their first difference at step 7. Branches 1 and 2 share that choice and differ at step 22. [Regression tests](../playground/parser.test.js) compare the full paths in both orders.
 
-**2027-01-01 · Short screens.** Letting the desktop grid row grow with its contents gave Bindings more space at 1280 × 600, but also let all 42 branch cards expand the page to 3,765 pixels. Keep a bounded path list, reduce the space around playback and let the document scroll for a tall inspector. [Layout checks](../playground/check-inspection.cjs) cover the 42 results and keyboard access to playback.
+**2027-01-01 · Short screens.** Letting the desktop grid row grow with its contents gave Bindings more space at 1280 × 600, but also let all 42 branch cards expand the page to 3,765 pixels. At 1024 × 675, reserving 400 pixels for the tree and a bounded path list pushed playback 34 pixels beyond its panel. The stacked list can use the same minimum as a pair. Let the viewer grow independently when precedence choices are open. [Layout checks](../playground/check-inspection.cjs) cover both sides of the breakpoints and keyboard access to playback.
 
 ## Editing large Playground grammars
 
