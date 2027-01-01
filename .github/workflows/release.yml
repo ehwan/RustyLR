@@ -4,6 +4,14 @@ on:
   push:
     tags:
       - 'v[0-9]*'
+  # Rehearse packaging changes on the same hosts, without publishing.
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/dist/**'
+      - 'verification/check_bundle.py'
+      - 'verification/lean-toolchain'
   # Manual runs only build and test Actions artifacts, even on a tag.
   workflow_dispatch:
 
