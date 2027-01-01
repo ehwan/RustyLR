@@ -300,5 +300,5 @@ const Navigation = (() => {
       await loadExample();
     }
   }
-  return {start, drop};
+  return {start, drop, notice};
 })();

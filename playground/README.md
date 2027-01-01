@@ -108,7 +108,15 @@ Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `spee
 
 ### Replay the same input
 
-Choose **Input replay** or enter `replay balanced` in the CLI. Each column walks its own table on the same input and start symbol. **Play** advances both, **Feed** runs until either side shifts, backtracks or ends a branch, and the arrow buttons move one frame at a time. Scrub the slider or select a nearby frame in the log.
+Choose **Input replay** or enter `replay balanced` in the CLI. Each track walks its own table on the same input and start symbol with recovery and Rust actions off. **Play** advances both, **Feed** runs until either side shifts, backtracks or ends a branch, and the arrow buttons move one frame at a time. Scrub the slider or expand **Nearby frames**. **Inspect step** keeps recovery off when reopening a rejection in the main tree.
+
+Select a highlighted category to visit its first difference. Use the arrows beside the frame number to jump between differences. You can step away and return with the frame button. If the two events occur at different frames, each track has its own button.
+
+- **Actions** compares shift, reduce and fold labels and input positions on aligned frames. A hold means only one track advanced.
+- **Search events** matches ordered forks, prunes and restores by input position, choice count, blocked position and checkpoint count. Local state numbers, restore step numbers and shift targets can change.
+- **Outcomes** matches the ordered accept and reject events and their input positions. **First result** stops at the first acceptance. Matching events alone cannot establish equal trees, Rust values or execution speed.
+
+Search events and outcomes are aligned independently, keeping matching events in order across insertions. Identical events can have several valid alignments. This comparison describes the recorded walks and does not identify corresponding branches across builds.
 
 Use **Jump to event** to select a decision, fold or branch outcome in either column. Open **Compare token-by-token and batch decisions** to run the other input modes on demand. Each row lists the decisions in the selected optimized table. Choosing an event loads that mode's actual frame with both table columns. For example, `2pbcy` in [multiple.rustylr](../example/diagnostics/multiple.rustylr) reaches Restore at frame 9 with one token at a time and Prune at frame 4 with batch input. Frame numbers belong to their own mode. The viewer checks both operations, including held steps, when reopening a saved frame.
 
@@ -161,7 +169,7 @@ Try **Ambiguous arithmetic**. The optimizer can group `+` and `*` into one token
 
 ## Inspect a certificate
 
-Follow [Build and replay](../verification/README.md#build-and-replay) to generate `target/certificates/calculator.json` with `--emit-certificate`. In the browser, choose **Examples → Calculator**, then **Optimize → Verification → Open JSON**. In the [CLI](../rusty_lr_executable/README.md#debug-a-grammar-interactively), use `playground --inspect-certificate` on the same grammar. Both read one generator v2 document up to 4 MiB.
+Follow [Build and replay](../verification/README.md#build-and-replay) to generate `target/certificates/calculator.json` with `--emit-certificate`. In the browser, choose **Examples → Calculator**, then **Optimize → Inspect certificate → Open JSON**. In the [CLI](../rusty_lr_executable/README.md#debug-a-grammar-interactively), use `playground --inspect-certificate` on the same grammar. Both read one generator v2 document up to 4 MiB.
 
 The inspector compares the final grammar snapshot, including action text, the LR table supplied to the encoder and the packing strategy. It checks record order and that consecutive table snapshots connect. Auto chooses `none` for an unoptimized certificate and `balanced` otherwise. Select `speed` or `size` explicitly for those builds. Different settings can produce identical snapshots. Use the same generator revision if a snapshot differs.
 
@@ -276,6 +284,8 @@ The [Pages workflow](../.github/workflows/playground.yml) builds and tests the C
 The parity test compares bundled sources, paired replays and optimization reports for all three target levels. It also checks all three planning modes on every bundled input at `balanced`. It checks analysis, diagrams and empty-input traces for every tracked grammar, plus complete sessions and generator state listings at all four levels on selected inputs. Set `RUSTYLR_CLI` to the binary path if you use a custom target directory.
 
 ## Verification
+
+Run `node playground/check-replay.cjs` with Playwright for differences, inspection with recovery off and mobile playback.
 
 Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Run `node playground/check-inspection.cjs` to verify live Context, inspection tools and responsive layout. Run `node playground/check-editor.cjs` for large files, source navigation, keyboard insertion and Reset. Run `node playground/check-discovery.cjs` to exercise search, same-name files and the guide. Run `node playground/check-diagnostics.cjs` for current-input links and `node playground/check-states.cjs` for transitions, table origins and navigation failures. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
