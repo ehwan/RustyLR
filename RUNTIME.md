@@ -1,6 +1,6 @@
 # Using the RustyLR runtime
 
-[Input](#choosing-an-input-method) · [Incremental parsing](#incremental-input) · [Reuse](#reusing-a-context) · [Errors](#handling-failures) · [Allocators](#allocators-and-allocation-failures) · [Value sizes](#measure-semantic-values) · [`no_std`](#no_std-support)
+[Input](#choosing-an-input-method) · [Incremental parsing](#incremental-input) · [Reuse](#reusing-a-context) · [Profiling](#profile-a-generated-parser) · [Errors](#handling-failures) · [Allocators](#allocators-and-allocation-failures) · [Value sizes](#measure-semantic-values) · [`no_std`](#no_std-support)
 
 Each [`%start`](SYNTAX.md#start-symbol-must-defined) generates a context. The examples below use `NameContext` from the [filename tutorial](README.md#your-first-parser) and `CallContext` from the [call grammar](README.md#expressive-grammar-syntax). Use the [matching CLI and runtime](rusty_lr_executable/README.md#upgrading-an-existing-parser) when switching versions.
 
@@ -23,6 +23,36 @@ For a fixed generated parser with deterministic actions and independent branches
 RustyLR honors [explicit priorities](SYNTAX.md#rule-priority) and [greedy or lazy choices](SYNTAX.md#greedy-and-lazy-quantifiers). Changing the optimization level may reorder equally ranked alternatives. It preserves the successful values with their multiplicities when the actions and merges are independent of tie order. See [how ties are explored](SYNTAX.md#how-ties-are-explored). If a particular result matters, express the preference in the grammar or select from all the results. [Merge order](SYNTAX.md#merge) also matters when the operation depends on order.
 
 A batch may skip failed paths visible to an incremental parser. Read-ahead, action counts, checkpoint counts and failure histories may differ. See the [diagnostic contract](SYNTAX.md#reporting-failures) for the guarantees on reported branches.
+
+## Profile a generated parser
+
+Enable the optional `profile` feature on `rusty_lr` in a diagnostic build. It enables `std`. With the feature disabled the runtime has no profiling calls or counters.
+
+```rust
+let (result, work) = rusty_lr::profile::measure(|| {
+    parser::NameContext::new().parse("archive.tar.gz")
+});
+eprintln!("{work}");
+let (stem, extension) = result?;
+```
+
+Wrap one input per measurement. To profile all results, consume the iterator **inside** the closure. In the following example, `collect` stops at the first allocation failure. Taking just a prefix skips work on later paths.
+
+```rust
+let (results, work) = rusty_lr::profile::measure(|| {
+    parser::NameContext::new()
+        .parse_all("archive.tar.gz")
+        .map(|paths| paths.collect::<Result<Vec<_>, _>>())
+});
+eprintln!("{work}");
+let names = results??;
+```
+
+`work.hotspots()` ranks checkpoint locations by attempts to process buffered real tokens, including failed attempts. An EOF alternative can resume without replaying a token. Local trials can reject without saving a checkpoint. A merge can move a checkpoint to another state or position. The profile also shows missing syntax actions and rejected Rust reductions separately. A compiled batch can report a rejection without the rule ID. These counters describe diagnostic work and can include successful branches. They do not measure time.
+
+The recorder covers the calling thread, including parsers invoked from actions. A nested `measure` temporarily suspends the outer recorder. Keep profiles separate when comparing inputs. The recorder uses the global allocator even for contexts with a custom allocator. Use the same parser build, input method and stopping point for each comparison.
+
+Match the input position, lookahead and competing production with the [syntax profile](playground/README.md#profile-backtracking). State numbers depend on the generated table. Retest your intended first value, ordered results including duplicates, error handling and action effects before adopting a grammar edit.
 
 ## Incremental input
 

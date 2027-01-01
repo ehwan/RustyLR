@@ -93,6 +93,10 @@ impl<
         .separate()?;
         self.buffer_start_index = self.next_input_index;
         if let Err((base, source)) = result {
+            // compiled_batch returns a pending lookahead on a syntax miss.
+            // Its error payload is a real action rejection without a rule ID.
+            #[cfg(feature = "profile")]
+            crate::profile::reject::<P>(None);
             let (term, loc, _) = look.unwrap();
             return Err(Failure::Syntax(self.eager_error(
                 term,
@@ -189,6 +193,9 @@ impl<
         }
         let loc = Data::Location::empty_after(None);
         let trial = self.pool.trial_suffix(node, info.len)?;
+        // A rejected trial still explored two choices without saving a checkpoint.
+        #[cfg(feature = "profile")]
+        crate::profile::fork::<P>(state, self.next_input_index, rule);
         if Self::apply_reduction(self.pool.node_mut(trial), rule, goto, loc)
             .separate()?
             .is_err()
@@ -345,6 +352,8 @@ impl<
             )
             .separate()?
             {
+                #[cfg(feature = "profile")]
+                crate::profile::reject::<P>(Some(step.rule()));
                 return Ok(Some(Err(ReduceFailure {
                     state: states[remaining - 2].into_usize(),
                     source,
@@ -432,6 +441,8 @@ impl<
             )
             .separate()?
             {
+                #[cfg(feature = "profile")]
+                crate::profile::reject::<P>(Some(step.rule()));
                 return Ok(Some(Err((base.into_usize(), Some(source)))));
             }
         }

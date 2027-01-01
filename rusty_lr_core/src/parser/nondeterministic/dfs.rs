@@ -1268,6 +1268,8 @@ impl<
             )
             .separate()?
             {
+                #[cfg(feature = "profile")]
+                crate::profile::reject::<P>(Some(step.rule));
                 // A rejected reduction reports the state after popping its RHS.
                 top.state_stack.truncate(depth);
                 let state = pool.state(node);
@@ -1325,6 +1327,8 @@ impl<
             }
         }
         let Some(path) = self.plan_feed_for_node(branch.node, class, first_rule)? else {
+            #[cfg(feature = "profile")]
+            crate::profile::miss::<P>(self.pool.state(branch.node));
             return Err(Failure::Syntax(StepOutcome::NoAction(branch)));
         };
         *feedable = true;
@@ -1499,13 +1503,18 @@ impl<
             super::storage::move_suffix(&mut node.tree_stack, &mut rest, at)?;
             rest
         };
-        Data::reduce_action(
+        let result = Data::reduce_action(
             &mut node.data_stack,
             &mut node.location_stack,
             goto.push,
             rule,
             &location,
-        )?;
+        );
+        #[cfg(feature = "profile")]
+        if matches!(result, Err(Failure::Syntax(_))) {
+            crate::profile::reject::<P>(Some(rule));
+        }
+        result?;
         node.state_stack.push_checked(goto.state)?;
         node.sub_offset = 0;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
@@ -1609,6 +1618,8 @@ impl<
                 pending_shift: None,
             },
         })?;
+        #[cfg(feature = "profile")]
+        crate::profile::fork::<P>(self.pool.state(node), index, first);
         self.pool.pin_node(node);
         Ok(reduce(first, false))
     }
@@ -1646,6 +1657,8 @@ impl<
                 pending_shift: Some(shift),
             },
         })?;
+        #[cfg(feature = "profile")]
+        crate::profile::fork::<P>(self.pool.state(node), index, rule);
         self.pool.pin_node(node);
         Ok(StepEntry::Reduce {
             rule_index: rule,
@@ -1710,6 +1723,8 @@ impl<
             input_index,
             kind,
         })?;
+        #[cfg(feature = "profile")]
+        crate::profile::fork::<P>(self.pool.state(node), input_index, first_red.rule_index);
         Ok(entry)
     }
 
@@ -1887,6 +1902,8 @@ impl<
         Data: Clone,
         P::Term: Clone,
     {
+        #[cfg(feature = "profile")]
+        crate::profile::replay();
         let buf_pos = input_index - self.buffer_start_index;
         let class = self.input_buffer[buf_pos].class;
         #[cfg(not(feature = "tree"))]
@@ -2140,6 +2157,8 @@ impl<
                 )
                 .separate()?
                 {
+                    #[cfg(feature = "profile")]
+                    crate::profile::reject::<P>(Some(run.rule));
                     return Ok(Some(Err(ReduceFailure {
                         state: states[remaining - 2].into_usize(),
                         source,
@@ -2753,6 +2772,8 @@ impl<
         P::Term: Clone,
     {
         'resume: while let Some(cp) = self.checkpoints.last() {
+            #[cfg(feature = "profile")]
+            let _resume = crate::profile::resume::<P>(self.pool.state(cp.node), cp.input_index);
             let mut pos = cp.input_index;
             let ResumePlan::Action {
                 mut branch,
@@ -2835,6 +2856,11 @@ impl<
             let cp_idx = self.checkpoints.len() - 1;
             let cp_input_index = self.checkpoints[cp_idx].input_index;
 
+            #[cfg(feature = "profile")]
+            let _resume = crate::profile::resume::<P>(
+                self.pool.state(self.checkpoints[cp_idx].node),
+                cp_input_index,
+            );
             let plan = self.resume_checkpoint(cp_idx)?;
 
             let maybe_shifted_at_cp = match plan {
@@ -4027,6 +4053,8 @@ impl<
                     };
                     if let Err(source) = result {
                         self.next_input_index = index;
+                        #[cfg(feature = "profile")]
+                        crate::profile::reject::<P>(Some(rule));
                         return Err(Failure::Syntax(self.eager_error(
                             term,
                             location,
@@ -4219,6 +4247,8 @@ impl<
     > {
         let branch = self.active.take().unwrap();
         let expected = if source.is_none() {
+            #[cfg(feature = "profile")]
+            crate::profile::miss::<P>(state);
             debug_assert_eq!(self.pool.state(branch.node), state);
             self.failed_terminals(core::iter::once(branch.node))?
         } else {

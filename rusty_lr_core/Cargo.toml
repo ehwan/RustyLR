@@ -20,6 +20,7 @@ unicode-width = { version = "0.2", default-features = false, optional = true }
 
 [features]
 default = ["std"]
+profile = ["std"]
 source = ["dep:unicode-width"]
 std = ["arrayvec/std", "rustc-hash/std"]
 builder = ["std"]

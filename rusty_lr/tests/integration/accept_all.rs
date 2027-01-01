@@ -159,6 +159,49 @@ mod prefixes {
         Bit(u8): 'x' {{ 0 }} | 'x' {{ 1 }};
     }
 
+    #[cfg(feature = "profile")]
+    #[test]
+    fn profile_preserves_lazy_order_duplicates_and_rejections() {
+        use rusty_lr::profile::measure;
+        let run = |limit| {
+            measure(|| {
+                SContext::new()
+                    .parse_all("xxx")
+                    .unwrap()
+                    .take(limit)
+                    .map(Result::unwrap)
+                    .collect::<Vec<_>>()
+            })
+        };
+        let (prefix, short) = run(2);
+        assert_eq!(prefix, [0, 0]);
+        assert!(short.rejected.is_empty());
+        assert!(short.sites.values().all(|w| w.replayed == 0));
+        let (values, full) = run(8);
+        assert_eq!(values, [0, 0, 1, 2, 2, 3, 3]);
+        assert_eq!(full.rejected.values().sum::<usize>(), 1);
+        assert!(full.no_action.is_empty());
+        assert_eq!(full.sites.values().map(|w| w.forks).sum::<usize>(), 7);
+        assert_eq!(full.sites.values().map(|w| w.replayed).sum::<usize>(), 4);
+        assert!(full.sites.values().all(|w| w.example.unwrap().lhs == "Bit"));
+        assert_eq!(full.hotspots()[0].1.replayed, 2);
+        assert!(
+            full.sites
+                .values()
+                .any(|w| w.resumes > 0 && w.replayed == 0)
+        );
+        assert_eq!(full.sites.values().map(|w| w.resumes).sum::<usize>(), 7);
+        let (_, outer) = measure(|| {
+            let _ = run(8);
+            let panic = std::panic::catch_unwind(|| measure(|| panic!("inner measurement")));
+            assert!(panic.is_err());
+            assert!(SContext::new().parse("x").is_err());
+        });
+        assert!(!outer.no_action.is_empty());
+        assert!(outer.rejected.is_empty());
+        assert!(outer.sites.is_empty());
+    }
+
     #[test]
     fn stopping_after_replay_skips_unvisited_actions() {
         // The value ignores the last bit, so both EOF choices can yield duplicates.
@@ -245,5 +288,48 @@ mod recovery {
         results.sort_by_key(|(_, data)| data[0]);
         let expected = [(2..3, vec!['A']), (2..3, vec!['B'])];
         assert_eq!(results, expected);
+    }
+}
+
+#[cfg(feature = "profile")]
+mod profile_actions {
+    use rusty_lr::profile::measure;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %error ();
+        S: A 'b';
+        A: ch='a' { if ch == 'a' { return Err(()); } };
+    }
+
+    #[test]
+    fn profile_distinguishes_one_action_rejection_from_a_syntax_miss() {
+        for incremental in [false, true] {
+            for (input, rejects, misses) in [("ab", 1, 0), ("!", 0, 1)] {
+                let (result, stats) = measure(|| {
+                    let mut ctx = SContext::new();
+                    if incremental {
+                        for ch in input.chars() {
+                            if ctx.feed(ch).is_err() {
+                                return false;
+                            }
+                        }
+                        ctx.accept().is_ok()
+                    } else {
+                        ctx.parse(input).is_ok()
+                    }
+                });
+                assert!(!result);
+                assert_eq!(stats.rejected.values().sum::<usize>(), rejects);
+                assert_eq!(stats.no_action.values().sum::<usize>(), misses);
+                for &(_, rule) in stats.rejected.keys() {
+                    if let Some(reduction) = rule {
+                        assert_eq!(reduction.lhs, "A");
+                    }
+                }
+                assert!(stats.sites.is_empty());
+            }
+        }
     }
 }
