@@ -74,3 +74,43 @@ python3 scripts/release.py all --dry-run
 The script accepts `-n` as shorthand for `--dry-run`. It copies tracked files into a temporary directory, bumps versions there, refreshes the benchmark and Playground lockfiles, runs bootstrap and MSRV checks, then runs `cargo publish --dry-run` for all six crates together. This lets Cargo check unpublished dependencies. The checks may access the registry. They never upload, stage, commit or tag. Temporary files are removed on success or failure.
 
 Use `publish --dry-run` to check the current tracked files, including local edits, without bumping versions or running bootstrap. Both commands skip untracked and ignored files and reject tracked symlinks to keep writes inside the copy. The standalone `bump` command edits files in place and rejects `--dry-run`.
+
+### Package the VS Code extension locally
+
+The VS Code extension has its own version. Rust releases update
+`rustylr.requiredServerVersion` to match the CLI. Publishing a new extension
+also needs a new extension version.
+
+From the repository root, use Node.js 22 or newer and npm. The following
+commands build only the extension. Pick one.
+
+```sh
+python3 scripts/release.py vsix              # rebuild the current version
+python3 scripts/release.py vsix patch        # 0.2.1 -> 0.2.2
+python3 scripts/release.py vsix minor        # 0.2.1 -> 0.3.0
+python3 scripts/release.py vsix minor -n     # test a bump and discard it
+```
+
+The script copies tracked extension files into a temporary directory,
+runs `npm ci` and packages the compiled bundle with `@vscode/vsce`. npm may
+download tools and dependencies. A successful bump updates `package.json`,
+`package-lock.json` and `dist/extension.js` in `editors/vscode-rustylr`.
+Review and commit those changes yourself when running `vsix` separately.
+
+The local output is `target/vsix/rustylr-lsp-<version>.vsix`. The `vsix`
+command never runs Cargo, commits, tags or publishes. Use **Extensions: Install
+from VSIX** in VS Code to test it. Marketplace publication is separate, and
+the GitHub binary workflow only attaches the CLI and checker packages and checksums.
+
+For a combined Rust release, interactive `all` asks once before editing files.
+Press Enter to skip the extension or select `patch` or `minor`. Specify
+`--vsix skip`, `--vsix patch` or `--vsix minor` to bypass the prompt.
+Noninteractive runs and dry runs default to skipping the extension.
+
+```sh
+python3 scripts/release.py all --dry-run --vsix minor
+```
+
+A real `all` run builds the selected VSIX before publishing crates to crates.io
+and includes the extension changes in the Rust release commit. The script
+creates only the Rust version tag. The dry run discards the VSIX and all edits.
