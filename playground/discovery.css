@@ -1,0 +1,87 @@
+/* The native picker remains the shortest way to switch between drafts. */
+#examplePicker { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px }
+#examplePicker > i { right: 56px }
+#findExamples {
+  min-width: 38px; height: 40px; border: 1px solid #ccd6e3;
+  border-radius: 8px; color: #36557f;
+}
+#findExamples i { position: static; transform: none }
+#findExamples svg { width: 19px }
+#samples, #guide { width: min(610px, 96%); padding: clamp(14px, 3vw, 24px) }
+#samples h2, #guide h2 { font-size: 20px }
+#sampleQuery {
+  display: block; height: 40px; margin: 16px 0 12px; width: 100%; min-width: 0;
+  border: 1px solid #bbc7da; border-radius: 8px; padding: 0 10px;
+  font-size: 16px; color: var(--ink); background: white;
+}
+#sampleGoals { display: flex; align-items: center; gap: 5px; flex-wrap: wrap }
+#sampleGoals button, #guideStart button {
+  font-size: 13px; border: 1px solid #cdd8e7; min-height: 30px;
+  padding: 4px 10px; background: white; color: #284e83; font-weight: 550;
+}
+#sampleGoals button:hover, #guideStart button:hover { background: #eaf1fc }
+#sampleGoals [aria-pressed=true], #guideStart #guideDo { color: white; background: var(--ink); border-color: var(--ink) }
+#sampleGoals [aria-pressed=true]:hover, #guideStart #guideDo:hover { background: #374d6c }
+#sampleGoals [aria-pressed=true] { box-shadow: inset 0 -2px #e15a32 }
+#samples .row { margin: 8px 0 4px; min-height: 32px; font-size: 13px; color: var(--muted) }
+#clearQuery { color: #204b85; padding-inline: 5px }
+#sampleRows { overflow-y: auto; max-height: min(395px, 46dvh); margin: 0 -6px; scrollbar-width: thin }
+#sampleRows button {
+  text-align: left; justify-content: space-between; width: 100%;
+  gap: 5px 12px; border-bottom: 1px solid var(--line); border-radius: 5px;
+  min-height: 41px; padding: 8px 9px; font-size: 14px;
+}
+#sampleRows button:focus-visible { outline-offset: -3px }
+#sampleRows [aria-current] { background: var(--peach); color: #943611 }
+#sampleRows span { overflow-wrap: anywhere }
+#sampleRows small { color: #506180; font-size: 12px; font-weight: 450; flex: none }
+#sampleRows em { font-size: 11px; font-style: normal; color: #a53410; padding: 1px 5px; background: #ffe9de; border-radius: 4px; margin-left: 8px }
+#guideStart { padding: 14px; border-radius: 10px; background: #f1f5fb; margin: 15px 0 }
+#guideStart div { display: flex; gap: 6px; flex-wrap: wrap }
+#guide h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere }
+#guide p { margin: 5px 0 12px; color: #435574; font-size: 14px; line-height: 1.56; overflow-wrap: anywhere }
+#guide details { border-bottom: 0; border-top: 1px solid var(--line); height: auto }
+#guide details[open] { padding-bottom: 9px }
+#guide summary { min-height: 42px; height: auto; font-size: 15px; padding: 4px }
+#guide details[open] summary { color: #a93813 }
+#guide details p, #guide details a { margin-inline: 4px }
+#guide code, #guide kbd { font-size: 13px; color: #183b72; font-family: var(--mono); background: #f0f4f9; padding: 1px 3px; border-radius: 3px }
+#guide a { font-size: 14px }
+#guide kbd { display: inline-block }
+#filesToggle { display: none }
+#fileActions { display: contents }
+@media (max-width: 780px) {
+  header .wrap { position: relative; gap: 4px }
+  /* The media query can apply a frame before the change listener moves these. */
+  nav > :is(.shareView, a) { display: none }
+  header h1 span { display: none }
+  #filesToggle { display: flex; color: #a93813; background: var(--peach); padding: 3px 8px }
+  #filesToggle[aria-expanded=true] { background: #ffe0d3 }
+  #fileActions {
+    display: none; position: absolute; top: calc(100% - 4px); right: 0; z-index: 5; min-width: 202px;
+    padding: 7px; background: white; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 9px 22px #22355221;
+  }
+  #filesToggle[aria-expanded=true] + #fileActions { display: grid; gap: 3px }
+  #fileActions :is(button, a) { min-height: 40px; padding-inline: 10px; justify-content: start; gap: 10px }
+  nav #fileActions span { display: inline }
+  nav #analyze, nav #optimize, nav #help { min-height: 38px }
+  #sampleRows button { min-height: 44px; padding-inline: 7px }
+  #sampleGoals button { min-height: 33px }
+  #samples, #guide { max-height: 92dvh }
+}
+@media (max-width: 600px) {
+  #analyze i, #optimize i { display: none }
+  nav { gap: 6px; font-size: 13px }
+  #guideStart { padding: 10px }
+}
+@media (max-width: 385px) {
+  h1 { font-size: 0; gap: 0 }
+  #samples h2, #guide h2 { font-size: 18px }
+  #sampleRows button { flex-wrap: wrap }
+  #sampleRows small { font-size: 11px }
+  #sampleGoals button { font-size: 12px; padding: 3px 7px }
+}
+@media (forced-colors: active) {
+  #sampleGoals [aria-pressed=true], #sampleRows [aria-current] { outline: 2px solid Highlight; outline-offset: -3px }
+}

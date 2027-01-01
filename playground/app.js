@@ -9,6 +9,7 @@ function element(tag, className, text) {
 }
 
 const icons = {
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
   bindings: "M8 4H4v16h4M16 4h4v16h-4M9 10h6M9 14h6",
   link: "M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2",
   book: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
@@ -2144,12 +2145,7 @@ new ResizeObserver(() => {
   // would discard the animation just started by render().
   if (trace && (viewWidth !== viewport.clientWidth || viewHeight !== viewport.clientHeight)) drawTree(undefined, true);
 }).observe(viewport);
-$("help").onclick = $("subset").onclick = event => {
-  stop();
-  const guide = $("guide");
-  guide.showModal();
-  guide.scrollTop = event.currentTarget === $("subset") ? $("syntax").offsetTop : 0;
-};
+Discovery.setup();
 Inspector.setup();
 Inspection.setup();
 TraceNavigator.setup();

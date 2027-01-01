@@ -479,7 +479,7 @@ dialog a { font-weight: 600; color: #a93813 }
   h1 span { font-size: 15px }
   h1 span::before { margin: 0 7px 0 1px }
   nav { gap: 7px }
-  nav a span, nav button:not(#openGrammar) span, kbd { display: none }
+  nav #help span, kbd { display: none }
   nav a { margin: 0; min-width: 32px; justify-content: center }
   nav button { gap: 5px; padding: 0 4px }
   main.wrap { display: flex; flex-direction: column; margin: 10px auto; gap: 10px }

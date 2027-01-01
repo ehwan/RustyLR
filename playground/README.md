@@ -6,6 +6,10 @@
 
 ## Try a sample
 
+Use the search button beside the example selector to find a sample by name, path or purpose. For instance, choose **Backtracking** and type `multiple`. Select **Edited** to return to a draft or **My files** to see files opened in this tab. Both filters appear when applicable. The arrow keys and Enter work in the list. Selecting the current example preserves its position.
+
+**Guide** starts with an action for the current grammar or trace. Open a section for details or choose **Input guide** to go straight to grammar and input help. On phones, **Files** contains open, save and share actions.
+
 Use the selector above the editor. **Guided** includes a list folding example. **Examples**, **Diagnostics**, **Benchmarks** and **Repository** load the project's tracked `.rustylr` files with editable inputs. **Reset** restores the original grammar and input.
 
 Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmarks → Repetition stress** for folded shifts or **Examples → JSON** for nested values. Choose **Error recovery** to [step through a syntax error](#follow-error-recovery). **Diagnostics → Recovery** also exercises competing reductions on the synthetic symbol.
@@ -32,7 +36,7 @@ The browser models syntax only. A real token and a missing action on every path 
 
 ## Open a project grammar
 
-Choose **Open .rustylr** or drop one UTF-8 file onto the page. The editor opens the source even if the grammar has errors. On small screens, use the folder icon.
+Choose **Open .rustylr** or drop one UTF-8 file onto the page. The editor opens the source even if the grammar has errors.
 
 Try the [calculator](../example/calculator/src/parser.rustylr). Enter `num plus num star num` or choose **Insert token** to add names at the cursor. Choose **Run parser**. Switch between examples and opened files with the selector above the editor. Each keeps its own edits and input until you close or reload the tab. A dot beside **Reset** indicates a change. **Undo reset** restores the previous draft until you make another edit to that entry. **Save copy** downloads only the grammar. Use [Share](#save-or-link-a-view) to include the input and position.
 
@@ -263,6 +267,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Run `node playground/check-inspection.cjs` to verify live Context, inspection tools and responsive layout. Run `node playground/check-editor.cjs` for large files, source navigation, keyboard insertion and Reset. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Run `node playground/check-inspection.cjs` to verify live Context, inspection tools and responsive layout. Run `node playground/check-editor.cjs` for large files, source navigation, keyboard insertion and Reset. Run `node playground/check-discovery.cjs` to exercise search, same-name files and the guide. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.
