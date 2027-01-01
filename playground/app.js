@@ -1171,25 +1171,6 @@ function statusLabel(label, kind = "") {
 
 const analysis = $("analysis");
 let analysisRequest = 0;
-function showReport({ level, message, line }) {
-  const item = element("article");
-  const row = element("div", "row");
-  row.append(element("span", "level " + level, level));
-  if (line) {
-    const jump = element("button", "", "Line " + line);
-    jump.onclick = () => {
-      analysis.close();
-      selectLine(line);
-    };
-    row.append(jump);
-  }
-  const [title, ...details] = message.split("\n");
-  item.append(row, element("h3", "", title));
-  if (details.length) item.append(element("pre", "", details.join("\n").trim()));
-  $("reports").append(item);
-  return row;
-}
-
 function comparisonTable(parent, level, heading, rows) {
   const table = element("table", "comparison");
   const header = table.createTHead().insertRow();
@@ -1589,6 +1570,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
   $("modePicker").hidden = !replay;
   $("stateTable").hidden = !compare || certificate;
   $("analysisState").hidden = $("inspectState").hidden = true;
+  $("reports").hidden = false;
   $("reports").replaceChildren();
   $("tableSummary").replaceChildren();
   $("tableChanges").replaceChildren();
@@ -1602,7 +1584,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
   try {
     const level = $("optimizationLevel").value;
     const result = replay ? await engine().replay(grammar.value, input.value, level, startRule.value || undefined, $("replayMode").value)
-      : compare ? await engine().optimization(grammar.value, level) : await engine().analyze(grammar.value, table);
+      : compare ? await engine().optimization(grammar.value, level) : await engine().analyze(grammar.value, table, true);
     if (request !== analysisRequest || !analysis.open) return;
     if (replay) return renderReplay(result);
     if (compare) return renderComparison(result);
@@ -1620,33 +1602,46 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
       try { match = PlaygroundLinks.findPair(diagnostics, pair); }
       catch (error) { $("analysisSummary").textContent = error.message; }
     }
-    for (const report of diagnostics) {
-      const row = showReport(report);
-      if (!report.lookahead?.length) continue;
-      const button = element("button", "", "Compare lookahead");
-      const showPair = first => compareLookahead(report, first, current => {
-        selectedPair = current;
-        setInspector(true, current.selection.state);
-      }, state => {
-        setInspector(true, state);
-        $("inspectState").requestSubmit();
-        $("analysisState").focus();
-        $("inspectState").scrollIntoView({block:"nearest"});
-      }, () => {
-        selectedPair = null;
-        $("lookahead").hidden = true;
-        setInspector(pre, initialState, states);
-        button.focus();
-      });
-      button.onclick = () => showPair(report.lookahead[0]);
-      row.append(button);
-      if (report === match?.report) showPair(match.pair);
+    let linked;
+    function inspectCell(selection) {
+      setInspector(true, selection.state);
+      $("inspectState").requestSubmit();
+      $("analysisState").focus();
+      $("inspectState").scrollIntoView({block:"start"});
     }
+    // Keep the actual input's conflicts together. Preserve the generator's
+    // order within both groups and each report's original case numbers.
+    const first = [], rest = [];
+    for (const report of diagnostics) {
+      const options = report.conflict ? Diagnostics.cases(report, trace, table) : [];
+      (options.some(c => c.visit) ? first : rest).push({report, options});
+    }
+    if (first.length) $("analysisSummary").append(element("span", "caseSummary",
+      first.length + " reached on this input · Rust actions off"));
+    for (const {report, options} of [...first, ...rest]) {
+      const compare = (initial, restore) => {
+        $("reports").hidden = true;
+        compareLookahead(report, initial, current => {
+          selectedPair = current;
+          setInspector(true, current.selection.state);
+        }, () => inspectCell(selectedPair.selection), () => {
+          const previous = selectedPair;
+          selectedPair = null;
+          $("lookahead").hidden = true;
+          $("reports").hidden = false;
+          setInspector(pre, initialState, states);
+          restore(previous);
+        });
+      };
+      const show = Diagnostics.render(report, table, compare, inspectCell, options);
+      if (report === match?.report) linked = () => show(match.pair);
+    }
+    linked?.();
   } catch (error) {
     if (request !== analysisRequest || !analysis.open) return;
     $("analysisSummary").textContent = replay ? "Could not replay this input." : "Could not build the grammar.";
     const match = /^Line (\d+) · /.exec(error.message);
-    showReport({ level: "error", line: match && Number(match[1]),
+    Diagnostics.render({ level: "error", line: match && Number(match[1]),
       message: match ? error.message.slice(match[0].length) : error.message });
   }
 }
@@ -1885,6 +1880,12 @@ function showProblem(message) {
 }
 
 function clearTrace(label, message) {
+  // Hash navigation or a dropped file can replace the document underneath
+  // the modal. Discard its report, source links and pending state request.
+  if (analysis.open) {
+    ++analysisRequest;
+    analysis.close();
+  }
   clearCase();
   stop();
   Inspection.reset();

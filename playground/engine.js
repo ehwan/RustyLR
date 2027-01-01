@@ -129,7 +129,7 @@
 
   const state = (source, index, level = "none", analysis = false) => raw({op: "state", source, index, level, analysis});
   const optimization = (source, level = "balanced") => raw({op: "optimization", source, level});
-  const analyze = (source, level) => raw({op: "analyze", source, level});
+  const analyze = (source, level, interactive = false) => raw({op: "analyze", source, level, interactive});
   const samples = () => raw({op: "samples"});
   const replay = (source, input, level = "balanced", start, mode = "paths") =>
     raw({op: "replay", source, input, level, start, mode});

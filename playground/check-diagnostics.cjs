@@ -1,0 +1,100 @@
+// Run node playground/check-diagnostics.cjs [screenshot-directory].
+const assert = require("node:assert/strict");
+const check = require("./browser-check.cjs");
+
+check(async open => {
+  const {p, ready, choose, shot} = await open();
+  const click = selector => p.click(selector);
+  const analyze = async () => {
+    await click("#analyze");
+    await p.waitForSelector("#reports h3");
+  };
+  const step = async n => assert.equal(await p.inputValue("#timeline"), String(n - 1));
+  const escape = () => p.keyboard.press("Escape");
+
+  await analyze();
+  assert.equal(await p.locator("#reports .visited").count(), 1);
+  assert.match(await p.innerText(".visited .caseCaption"), /Both branches accept/);
+  assert.match(await p.innerText(".visited h3"), /\*/);
+  assert.equal(await p.locator(".visited select").evaluate(e => e.selectedIndex), 1);
+  await p.selectOption("#reports select >> nth=0", {index:0});
+  assert.equal(await p.locator(".visitSplit").count(), 0);
+  await p.selectOption("#reports select >> nth=0", {index:1});
+  await p.locator(".visited .actionPair button").last().click();
+  await step(20);
+
+  await choose("diagnostics/multiple");
+  await analyze();
+  assert.equal(await p.locator("#reports article").count(), 4);
+  assert.equal(await p.locator("#reports details[open]").count(), 0);
+  const current = p.locator("#reports article").first();
+  assert.match(await current.innerText(), /Reduce A/);
+  assert.match(await current.innerText(), /Reduce B/);
+  assert.match(await current.innerText(), /Steps 8 \/ 12/);
+  assert.match(await p.innerText("#reports"), /No fixed lookahead bound/);
+  assert.match(await p.innerText("#reports"), /Lookahead unknown/);
+  await shot("diagnostics");
+  await click(".visited .compareLookahead");
+  assert.match(await p.innerText(".pairVerdict"), /k ≤ 3/);
+  await click(".pairBack");
+  assert.equal(await p.evaluate(() => document.activeElement.textContent), "Compare lookahead");
+  await click(".visitSplit");
+  await step(4);
+  await analyze();
+  await click(".comparePosition");
+  await step(12);
+  assert.match(await p.innerText("#currentBranch"), /Branch 2/);
+  await analyze();
+  await click(".visited .rejectedPath");
+  await step(8);
+  await analyze();
+  await click(".visited .acceptedPath");
+  await step(16);
+  await analyze();
+  await click(".visited .rawReport summary");
+  const original = await p.textContent(".visited pre");
+  assert.match(original, /Reduce\/Reduce conflict/);
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {value:undefined}));
+  await click(".visited .reportCopy button");
+  assert.equal(await p.evaluate(() => document.getSelection().toString()), original);
+  await click(".visited .row button");
+  assert.ok(await p.locator("#grammar").evaluate(e => e.selectionEnd > e.selectionStart));
+  await choose("diagnostics/three");
+  await analyze();
+  await p.selectOption(".visited select", {index:2});
+  await click(".visitSplit");
+  assert.deepEqual(await p.locator("#paths button").evaluateAll(rows => rows.map(b => b.dataset.branch)), ["1","2"]);
+  await choose("guided/arithmetic");
+  await p.fill("#input", "1+2+3+4");
+  await click("#run");
+  await ready();
+  await analyze();
+  const picker = p.locator(".visited select");
+  const count = await picker.locator("option").count();
+  assert.ok(count > 2);
+  await picker.selectOption({index:count-1});
+  const jump = await p.innerText(".visitSplit");
+  await click(".visitSplit");
+  await step(Number(jump.split(" ").at(-1)));
+
+  await choose("diagnostics/multiple");
+  await p.selectOption("#treeLevel", "balanced");
+  await ready();
+  await analyze();
+  assert.equal(await p.locator(".visitSplit").count(), 0);
+  assert.match(await p.innerText("#reports"), /require the none table/);
+  await escape();
+  await p.selectOption("#treeLevel", "none");
+  await ready();
+  await analyze();
+  for (const width of [390, 320, 768]) {
+    await p.setViewportSize({width, height:844});
+    assert.ok(await p.locator("#analysis").evaluate(e => e.scrollWidth <= e.clientWidth));
+    if (width === 390) await shot("diagnostics-mobile");
+    await click(".visited .compareLookahead");
+    assert.ok(await p.locator("#analysis").evaluate(e => e.scrollWidth <= e.clientWidth));
+    await click(".pairBack");
+  }
+  await escape();
+  console.log("Passed diagnostic pairs, split links, repeated cells, table isolation and report copy.");
+});

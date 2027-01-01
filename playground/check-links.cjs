@@ -131,7 +131,7 @@ async function check(browser) {
     }
     const state = reports("--analyze", "--analysis-state", "6", grammar).at(-1);
     await p.goto(state);
-    await p.getByText(/Analysis state 6/).first().waitFor();
+    await p.waitForFunction(() => document.querySelector("#analysisState").textContent.includes("Analysis state 6"));
     await p.goto(first);
     await p.getByText(/Outdated link/).first().waitFor();
     assert.equal(await p.isVisible("#evidence"), false);

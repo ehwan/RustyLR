@@ -238,7 +238,7 @@ impl Grammar {
 
         #[cfg(feature = "verification")]
         let input = self.checker.is_some().then(|| states.clone());
-        let mut new_states = Self::prune_unreachable_states(states);
+        let mut new_states = self.prune_unreachable_states(states);
         #[cfg(feature = "verification")]
         if let Some(input) = input {
             self.certify(StatePass::Prune, input, &new_states);

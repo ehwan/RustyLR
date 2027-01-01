@@ -250,6 +250,13 @@ impl Grammar {
         self.track_bindings = true;
     }
 
+    /// State before unreachable rows were removed. Optimized tables can
+    /// merge distinct conflict cells, so they have no such correspondence.
+    #[doc(hidden)]
+    pub fn analysis_index(&self, state: usize) -> Option<usize> {
+        self.analysis_indices.get(state).copied()
+    }
+
     /// Advance the pre-compaction observer with an already chosen symbol.
     /// Its result contains only the forced unit productions on this edge.
     #[doc(hidden)]

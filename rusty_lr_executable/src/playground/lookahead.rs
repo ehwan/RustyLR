@@ -24,6 +24,30 @@ pub struct Selection {
     pub actions: [String; 2],
 }
 
+/// Extra UI metadata. A report can group multiple cells and lookaheads.
+/// Only the evidence for one example can identify a specific cell.
+#[derive(Serialize)]
+pub struct Conflict {
+    kind: &'static str,
+    tokens: Vec<String>,
+    incomplete: bool,
+    lalr_merge: bool,
+    ambiguous: Vec<Ambiguity>,
+}
+
+#[derive(Serialize)]
+struct Ambiguity {
+    number: usize,
+    actions: [Action; 2],
+    cell: Option<Cell>,
+}
+
+#[derive(Serialize)]
+struct Cell {
+    selection: Selection,
+    token: String,
+}
+
 #[derive(Serialize)]
 pub struct Pair {
     pub number: usize,
@@ -143,6 +167,88 @@ fn action(g: &Grammar, info: &Info, a: &ConflictAction) -> Action {
             },
         },
     }
+}
+
+pub fn conflict(g: &Grammar, info: &Info) -> Option<Conflict> {
+    let (kind, terms, coverage, examples) = match info {
+        Info::ShiftReduceConflictGLR {
+            term,
+            coverage,
+            counterexamples,
+            ..
+        } => (
+            "Shift / Reduce",
+            std::slice::from_ref(term),
+            coverage,
+            counterexamples,
+        ),
+        Info::ReduceReduceConflictGLR {
+            terms,
+            coverage,
+            counterexamples,
+            ..
+        } => (
+            "Reduce / Reduce",
+            terms.as_slice(),
+            coverage,
+            counterexamples,
+        ),
+        _ => return None,
+    };
+    let token = |t: &Term| g.class_pretty_name_list(*t, 5);
+    let mut ambiguous = Vec::new();
+    for (i, example) in examples.iter().enumerate() {
+        let Example::Ambiguous {
+            replay,
+            branch1_action,
+            branch2_action,
+            ..
+        } = example
+        else {
+            continue;
+        };
+        // The minimized fragment may omit the lookahead, or represent
+        // several incoming stacks. Recover the exact terminal only from
+        // the replay prefix captured at divergence. Never use that prefix
+        // as a complete input or present it as an observed accepting run.
+        let cell = replay.as_ref().and_then(|r| {
+            let prefix = r.paths[0]
+                .iter()
+                .zip(&r.paths[1])
+                .take_while(|(a, b)| a == b);
+            let pos = prefix.filter(|(a, _)| a.is_none()).count();
+            // confirm_merge stores this candidate only if the lookahead
+            // at that exact shift count (including virtual start) matches.
+            // An omitted suffix can therefore stand for EOF here only.
+            if pos > r.input.len() {
+                return None;
+            }
+            let t = r.input.get(pos).copied().unwrap_or(Term::Eof);
+            terms.contains(&t).then(|| Cell {
+                selection: Selection {
+                    state: r.state,
+                    terminal: t.to_string(),
+                    actions: [action_id(branch1_action), action_id(branch2_action)],
+                },
+                token: token(&t),
+            })
+        });
+        ambiguous.push(Ambiguity {
+            number: i + 1,
+            cell,
+            actions: [
+                action(g, info, branch1_action),
+                action(g, info, branch2_action),
+            ],
+        });
+    }
+    Some(Conflict {
+        kind,
+        tokens: terms.iter().map(token).collect(),
+        incomplete: coverage.incomplete,
+        lalr_merge: coverage.lalr_merge,
+        ambiguous,
+    })
 }
 
 pub fn pairs(g: &Grammar, info: &Info) -> Vec<Pair> {

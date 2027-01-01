@@ -154,6 +154,7 @@ impl Grammar {
 
     /// Remove automaton states unreachable from state `0` and remap state indices.
     pub(super) fn prune_unreachable_states(
+        &mut self,
         states: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
     ) -> Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> {
         let mut states_used = vec![false; states.len()];
@@ -180,6 +181,21 @@ impl Grammar {
             std::mem::swap(&mut ping, &mut pong);
         }
 
+        // Only at level none is this order-preserving compaction the
+        // entire change to state numbering. Keep the inverse for linking
+        // an observed fork to its exact diagnostic cell in the Playground.
+        #[cfg(feature = "playground-bindings")]
+        {
+            self.analysis_indices.clear();
+            if self.track_bindings && !self.optimize {
+                self.analysis_indices.extend(
+                    states_used
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, &keep)| keep.then_some(index)),
+                );
+            }
+        }
         Self::compact_states(states, &states_used)
     }
 
@@ -203,5 +219,40 @@ impl Grammar {
                 i += 1;
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "playground-bindings"))]
+mod binding_tests {
+    use quote::quote;
+
+    #[test]
+    fn fork_links_use_only_retained_rows_of_an_unoptimized_table() {
+        let mut grammar = crate::grammar::tests::build_grammar_only(quote! {
+            %optimize none;
+            %tokentype char;
+            %start S;
+            S: 'a';
+        });
+        grammar.track_binding_origins();
+        grammar.optimize(25);
+        grammar.builder = grammar.create_builder().unwrap();
+        grammar.build_grammar();
+        // Force an unreachable row in the middle of the table. A transition
+        // to row 2 must land at final row 1 and still link to analysis row 2.
+        let mut states = grammar.states.clone();
+        let mut dead = states[0].clone();
+        dead.shift_goto_map_term.clear();
+        dead.shift_goto_map_nonterm.clear();
+        dead.chain = None;
+        let mut root = states.remove(0);
+        root.shift_goto_map_term[0].1.state = 2;
+        let compact = grammar.prune_unreachable_states(vec![root, dead.clone(), dead]);
+        assert_eq!(compact[0].shift_goto_map_term[0].1.state, 1);
+        assert_eq!(grammar.analysis_index(1), Some(2));
+        assert_eq!(grammar.analysis_index(2), None);
+        grammar.optimize = true;
+        grammar.prune_unreachable_states(compact);
+        assert_eq!(grammar.analysis_index(0), None);
     }
 }

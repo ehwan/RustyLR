@@ -1,0 +1,45 @@
+/* Keep the report's scope and the selected input's outcome separate. */
+#analysis .caseSummary { display: block; margin-top: 5px; color: #13624d }
+#reports article { min-width: 0; font-size: 14px; padding: 14px 5px }
+#reports .visited {
+  border: 1px solid #bedbce; border-left: 4px solid #278064;
+  background: #f5fbf8; padding-inline: 13px; border-radius: 10px; margin-bottom: 13px;
+}
+#reports .row h3 { order: -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 10px }
+#reports .row code, .caseCaption code { padding: 2px 6px; color: #8a3516; background: #ffebdd; border-radius: 5px; overflow-wrap: anywhere }
+#reports .picker { position: relative; margin: 9px 0; width: min(100%,450px) }
+#reports .picker > svg { position: absolute; right: 8px; top: 7px; pointer-events: none }
+#reports select { text-overflow: ellipsis; font-size: 13px }
+#reports button, #reports code { white-space: pre-wrap; overflow-wrap: anywhere }
+.caseCaption, .caseLinks, .reportCopy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px }
+.caseCaption, .caseNote, .reportCopy { font-size: 13px; color: #455976 }
+.caseCaption strong { color: #30476b }
+.matchedCase { color: #086049; font-weight: 600 }
+.actionPair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 8px 0 6px }
+.actionPair > div {
+  display: flex; flex-direction: column; align-items: start; padding: 8px 11px;
+  background: #f5f7fa; border: 1px solid #dbe2ec; border-radius: 8px; gap: 3px; min-width: 0;
+}
+.visited .actionPair > div { background: white }
+.actionPair strong { font-size: 14px }
+.actionPair code { font-size: 13px; color: #41516b; background: transparent }
+#reports .actionPair button { margin: auto 0 0 -5px; padding-block: 3px; text-align: left }
+#reports .acceptedPath { color: #09634c }
+#reports .rejectedPath { color: #a0293f }
+#reports .visitSplit { border: 1px solid #aed1c6; background: white; color: #0c5d48; text-decoration: none; padding: 3px 10px }
+#reports .visitSplit:hover { background: #e3f6ed }
+.caseLinks { gap: 4px 8px }
+#reports .caseNote { margin: 7px 0 }
+#reports .rawReport { border: 0; margin-top: 5px }
+#reports .rawReport summary { font-size: 13px; color: #445877; padding: 5px 2px }
+.rawReport pre { max-height: 48dvh; overflow: auto; padding: 11px; border-radius: 7px; background: #f3f6fa }
+@media (max-width: 560px) {
+  #reports article { padding: 12px 0 }
+  #reports .visited { padding-inline: 8px; border-left-width: 3px }
+  .actionPair { grid-template-columns: minmax(0,1fr); gap: 5px }
+  .actionPair > div { padding: 7px 9px; gap: 2px }
+  #reports .actionPair button, #reports .caseLinks button { min-height: 34px }
+  #reports .rawReport summary { min-height: 36px }
+  #reports .row { gap: 4px 9px }
+  #reports .picker { width: 100% }
+}

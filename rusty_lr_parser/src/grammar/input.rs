@@ -708,6 +708,8 @@ impl Grammar {
             #[cfg(feature = "playground-bindings")]
             track_bindings: false,
             #[cfg(feature = "playground-bindings")]
+            analysis_indices: Vec::new(),
+            #[cfg(feature = "playground-bindings")]
             syntax_edges: Default::default(),
             nonterminals_index: Default::default(),
 

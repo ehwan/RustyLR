@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const links = require("./links.js");
+const {visits, cases} = require("./diagnostics.js");
 require("./engine.wasm.js");
 const engine = require("./engine.js");
 
@@ -84,6 +85,65 @@ test("distinguish repetition evidence from a search limit", async () => {
   const stop = pairs.find(p => p.result.kind === "unknown").result;
   assert.match(stop.reason, /64-token limit/);
   assert.equal(stop.tokens, undefined);
+});
+
+test("only link the observed cell, token class and action pair on a complete trace", async () => {
+  const [sample] = require("./guided.json");
+  const {diagnostics} = await engine.analyze(sample.grammar, "none", true);
+  const t = await engine.parse(sample.grammar, sample.input);
+  const hits = diagnostics.flatMap(d => cases(d, t, "none")).filter(o => o.visit);
+  assert.equal(hits.length, 1);
+  const [{visit, selection}] = hits;
+  assert.equal(visit.ambiguous, true);
+  assert.equal(t.steps[visit.fork].pos, 3);
+  assert.deepEqual(visit.paths.map(p => p.id), [0,1]);
+  assert.equal(selection.state, t.cells[visit.fork][0]);
+  assert.deepEqual(visits(t, "speed", selection), []);
+  assert.deepEqual(visits({...t, attempts:[{}]}, "none", selection), []);
+  assert.deepEqual(visits({...t, level:"size"}, "none", selection), []);
+  assert.deepEqual(visits(t, "none", {...selection, terminal:"absent"}), []);
+  assert.deepEqual(visits(t, "none", {...selection, actions:["r999", "s0"]}), []);
+  assert.deepEqual(visits(t, "none", {...selection, state:selection.state+1}), []);
+  assert.deepEqual(visits({...t, cells:undefined}, "none", selection), []);
+  t.steps[t.branches[1].end].pos--;
+  assert.deepEqual(visits(t, "none", selection), []);
+});
+
+test("one cell can be visited repeatedly and an example prefix can reject twice", async () => {
+  const [sample] = require("./guided.json");
+  const {diagnostics} = await engine.analyze(sample.grammar, "none", true);
+  const trace = await engine.parse(sample.grammar, "1+2+3+4");
+  const options = diagnostics.flatMap(d => cases(d, trace, "none")).filter(o => o.visit);
+  assert.ok(options.length > 1);
+  assert.equal(new Set(options.map(o => o.visit.fork)).size, options.length);
+  for (const {visit} of options) {
+    assert.ok(visit.ambiguous);
+    for (const {id} of visit.paths) assert.ok(trace.branches[id].path.some(p => p.fork === visit.fork));
+  }
+  const source = (await engine.samples()).find(s => s.id === "diagnostics/pruned").grammar;
+  const report = await engine.analyze(source, "none", true);
+  const t = await engine.parse(source, "pbct");
+  const [hit] = report.diagnostics.filter(d => d.conflict).flatMap(d => cases(d, t, "none")).filter(o => o.visit);
+  assert.equal(hit.visit.ambiguous, false);
+  assert.deepEqual(hit.visit.paths.map(p => p.accept), [false,false]);
+  t.branches[0].limited = true;
+  assert.deepEqual(visits(t, "none", hit.selection), []);
+});
+
+test("the same reductions on a terminal class and EOF link only their own cells", async () => {
+  const source = "%tokentype char; %start S; S: A | B | A ['0'-'9'] | B ['0'-'9']; A: 'a'; B: 'a';";
+  const {diagnostics} = await engine.analyze(source, "none", true);
+  const report = diagnostics.find(d => d.conflict);
+  assert.equal(report.conflict.tokens.length, 2);
+  for (const [input, token] of [["a7", "['0'-'9']"], ["a", "eof"]]) {
+    const trace = await engine.recover(source, input);
+    const hit = cases(report, trace, "none").filter(c => c.visit);
+    assert.equal(hit.length, 1);
+    assert.equal(hit[0].token, token);
+    const {visit, selection} = hit[0];
+    assert.equal(visit.ambiguous, true);
+    assert.deepEqual(trace.cells[visit.fork], [selection.state, selection.terminal]);
+  }
 });
 
 test("session suffix verifies the branch, replay mode, blockers and held column", async () => {
