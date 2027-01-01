@@ -108,6 +108,29 @@ check(async open => {
       }
     }
   }
+  const short = await open(1024, 600);
+  const q = short.p;
+  for (const width of [781, 980, 1024, 1050, 1051, 1080, 1280]) {
+    await q.setViewportSize({width, height:600});
+    const bounds = await q.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      return [box(".controls").bottom + scrollY, box(".about").bottom + scrollY, box("#viewport").height];
+    });
+    assert.ok(bounds[0] <= 600 && bounds[1] <= 600 && bounds[2] >= 100, JSON.stringify({width,bounds}));
+    await q.click("#bindingToggle");
+    assert.ok(await q.locator("#bindingPanel").evaluate(el => el.clientHeight >= 108));
+    await q.focus("#first");
+    await q.keyboard.press("Tab");
+    assert.ok(await q.locator("#prev").evaluate(el => el === document.activeElement &&
+      el.getBoundingClientRect().bottom <= innerHeight));
+    await q.click("#bindingToggle");
+  }
+  await q.fill("#input", "1+2+3+4+5+6");
+  await q.click("#run");
+  await short.ready();
+  assert.equal(await q.locator("#paths .path").count(), 42);
+  assert.ok(await q.locator(".controls").evaluate(el => el.getBoundingClientRect().bottom + scrollY <= innerHeight));
+  await q.close();
   const mobile = await open(390, 844);
   await mobile.choose("recovery/duplicates");
   await mobile.shot("mobile-recovery");

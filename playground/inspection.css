@@ -74,6 +74,23 @@ main:has(> #statePanel[open]:not(:modal)) .editor { display: none }
   #bindingPanel { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin }
   #stage .branches.many #paths { max-height: 115px }
 }
+@media (min-width: 781px) and (max-height: 674px) {
+  .viewer .top { padding-block: 4px }
+}
+@media (min-width: 781px) and (max-width: 1050px) and (max-height: 674px) {
+  #stage:has(.branches), #stage:has(.branches.many) { min-height: 290px }
+  #stage .branches { padding-block: 4px; row-gap: 3px }
+  #stage #paths .path { padding-block: 4px }
+  #stage .branches.many #paths { max-height: 65px }
+}
+/* When both the branches and the controls wrap, let the page scroll
+   instead of reducing Bindings to a few pixels or covering the tree. */
+@media (min-width: 781px) and (max-height: 752px) {
+  #bindingPanel { flex: 0 1 auto; min-height: 110px; overflow: auto; scrollbar-width: thin }
+}
+@media (min-width: 781px) and (max-width: 1080px) and (max-height: 752px) {
+  .viewer:has(> #bindingPanel:not([hidden])) { min-height: 665px }
+}
 @media (max-width: 780px) {
   main .viewer:has(#stage #canvas) { height: auto; min-height: clamp(450px, 100svh - 255px, 650px) }
   main .viewer #stage #canvas { min-height: clamp(222px, 100svh - 608px, 425px) }

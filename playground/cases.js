@@ -76,6 +76,7 @@ const InputCases = (() => {
     const button = $("showCases"), n = sets.get(active)?.rows.length ?? 0;
     button.disabled = !active;
     button.classList.toggle("saved", n > 0);
+    button.setAttribute("aria-label", n ? "Cases · " + n + " saved" : "Cases");
     button.title = n ? "Compare " + n + " saved input" + (n === 1 ? "" : "s") : "Compare inputs before and after grammar edits";
   }
 

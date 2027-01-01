@@ -1,5 +1,8 @@
-#showCases { color: #2c5187; font-weight: 600; gap: 3px; padding-inline: 4px }
-#showCases.saved::before { content: ""; background: var(--accent); width: 6px; height: 6px; border-radius: 50% }
+#showCases { position: relative; color: #2c5187; font-weight: 600; padding-inline: 4px }
+#showCases.saved::before {
+  content: ""; position: absolute; top: 2px; right: 0; width: 5px; height: 5px;
+  background: var(--accent); border-radius: 50%;
+}
 #cases {
   width: min(700px, 95vw); max-width: 95vw; max-height: 91dvh; padding: clamp(16px, 3vw, 26px);
   overflow-wrap: anywhere; font-size: 14px;
@@ -69,7 +72,14 @@
   #cases .caseItem summary code { flex-basis: calc(100% - 22px) }
   #cases button { min-height: 40px }
 }
-@media (max-width: 360px), (min-width: 781px) and (max-width: 940px) {
+/* Leave the help and case buttons on one row even when the grammar pane
+   is at its minimum width. Allow wrapping for larger system fonts. */
+@media (min-width: 781px) {
+  .editor .about { margin-inline: -7px; column-gap: 5px }
+  .editor .about span:not(:empty) + span::before { margin-right: 3px }
+  .editor #showCases { padding-inline: 0 }
+}
+@media (max-width: 360px) {
   #showCases { padding-inline: 1px; font-size: 12px }
 }
 @media (forced-colors: active) {

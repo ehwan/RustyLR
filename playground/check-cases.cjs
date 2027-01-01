@@ -45,6 +45,16 @@ check(async open => {
   assert.match(await p.innerText("#caseInfo"), /Start Expr · Table balanced/);
   await escape(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), "showCases");
+  assert.equal(await p.getAttribute("#showCases", "aria-label"), "Cases · 3 saved");
+  for (const width of [781, 941, 1024, 1140, 1280, 1366]) {
+    await p.setViewportSize({width, height:768});
+    const aligned = await p.evaluate(() => {
+      const box = id => document.querySelector(id).getBoundingClientRect();
+      return box("#showCases").top === box("#subset").top &&
+        box(".about").height <= Math.max(box("#showCases").height, box("#subset").height) + 1;
+    });
+    assert.ok(aligned, "Cases and Input guide occupy one row at " + width);
+  }
 
   // First save pins the setting under Auto. A later Add uses that source,
   // even before the edited grammar has been run in the main viewer.
