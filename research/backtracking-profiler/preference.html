@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RustyLR · Compare DFS orders</title>
+<style>
+:root{font-family:Inter,"Segoe UI",sans-serif;color:#182d35;background:#f3f5f4;--teal:#086956;--blue:#3554aa;--dim:#556971;--line:#dae3e1}
+*{box-sizing:border-box}
+body{margin:0}[hidden]{display:none!important} main,header{width:min(1120px,93%);margin:auto}
+header,.row,.brand,.modes,.spread{display:flex;align-items:center;gap:10px}
+header,.spread{justify-content:space-between}
+header{padding:20px 0;border-bottom:1px solid #cad6d4;font-size:14px}
+.logo{background:#143f39;color:white;font:bold 15px monospace;letter-spacing:-1px;display:grid;place-items:center;width:34px;height:34px;border-radius:10px}
+.brand b{font-size:17px}small,.note{color:var(--dim);font-size:13px;line-height:1.65}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.045em;margin:24px 0 7px}
+p{font-size:14px;line-height:1.7;margin:6px 0 14px}
+code,pre,output{font-family:Consolas,"Liberation Mono",monospace}
+.rule{color:#3f535a;font-size:14px}.rule b{color:var(--teal)}
+.grid{display:grid;grid-template-columns:1fr 1.1fr;gap:18px;margin:21px 0 15px}
+section{background:white;border:1px solid var(--line);border-radius:16px;padding:25px;min-width:0}
+h2{font-size:20px;letter-spacing:-.04em;margin:0 0 8px}
+h3{font-size:14px;margin:15px 0 8px}
+.source{background:#132f36;border-radius:10px;color:#d8e7e5;padding:18px;text-align:center;font-size:27px;letter-spacing:1px;margin-bottom:15px}
+mark{background:#c5f6be;color:#133f35;padding:1px 6px;border-radius:4px}
+button{color:inherit;background:#fff;border:1px solid #cad6d6;font:inherit;font-size:13px;cursor:pointer;border-radius:8px;padding:8px 12px}
+button:hover{border-color:#456870}button:focus-visible,input:focus-visible{outline:3px solid #ecad48;outline-offset:2px}
+.choice{display:block;text-align:left;margin:9px 0;padding:15px 17px;width:100%;border-radius:11px}
+.choice strong{font-size:15px}.choice code{display:block;font-size:13px;margin-top:9px;color:#3a535c}
+.shift{color:var(--teal)}.reduce{color:var(--blue)}
+.choice[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor;border-color:currentColor;background:#f5faf9}
+.choice[aria-pressed=true] strong:after{content:" ✓";font-weight:bold}
+#status{font-size:13px;color:var(--dim)}
+#result{overflow-wrap:anywhere;display:block;background:#f4f7f6;padding:12px;border-radius:6px;font-size:12px;line-height:1.5;margin-top:11px}
+.modes{padding:3px;background:#edf1f1;border-radius:10px;gap:0;justify-content:space-evenly}
+.modes button{width:50%;border-color:transparent;background:transparent}
+.modes [aria-pressed=true]{background:white;box-shadow:0 1px 3px #163b3925;font-weight:bold}
+table{width:100%;font-size:13px;text-align:right;margin:9px 0 19px;border-collapse:collapse}
+th,td{padding:9px 0;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--dim)}th:first-child,td:first-child{text-align:left}
+td small{display:block;font-size:12px}
+input[type=range]{width:100%;accent-color:var(--teal);margin:8px 0}
+.mix{font-size:14px;font-weight:600}
+.totals{margin:10px 0;display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:86px 1fr 62px;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.bar b{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
+.rail{background:#edf2f2;border-radius:4px}
+.fill{height:13px;background:currentColor;border-radius:4px}
+#finding{font-size:14px;background:#edf3f3;padding:12px 15px;border-radius:9px;line-height:1.6}
+footer{margin-bottom:20px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}section{padding:19px}header small{display:none}.choice code{font-size:12px}td code{font-size:12px}.bar{grid-template-columns:80px 1fr 51px}}
+
+</style>
+<header>
+  <div class="brand"><span class="logo">LR</span><b>RustyLR</b> Playground</div>
+  <small>C grammar · Offline research prototype</small>
+</header>
+<main>
+<h1>Which reading should come first?</h1>
+<div class="rule"><code>declaration_specifier+ <b>• ident</b></code> &nbsp;·&nbsp; An identifier after a declaration specifier</div>
+<div class="grid">
+<section>
+  <h2>One input, two syntax trees</h2>
+  <p>Both paths accept this input. <code>parse()</code> returns the first tree.
+  <code>parse_all()</code> yields both in order. Pick the reading you expect first.</p>
+  <div class="source"><code>int <mark>x</mark>;</code></div>
+  <button class="choice shift" id="shift" aria-pressed="false">
+    <strong>Read x as another type specifier</strong> · Shift
+    <code>declaration_specifier+ → int x</code>
+  </button>
+  <button class="choice reduce" id="reduce" aria-pressed="false">
+    <strong>Read x as the declarator</strong> · Reduce
+    <code>declaration_specifier+ → int</code>
+    <code>direct_declarator → x</code>
+  </button>
+  <div class="spread">
+    <span id="status" aria-live="polite"></span>
+    <button id="reset">Clear choice</button>
+  </div>
+  <output id="result"></output>
+  <p class="note">This preview records no data and leaves your grammar unchanged.
+  The trees show syntax before C type checking. Changing the order at this conflict
+  would also affect other inputs.</p>
+</section>
+<section>
+  <h2>How often does each input occur?</h2>
+  <p>Each row counts buffered token attempts in the generated Rust parser for one
+  fresh parse. Choose a hypothetical mix of 100 runs of these exact inputs.</p>
+  <div class="modes">
+    <button id="first" aria-pressed="true">First result · parse</button>
+    <button id="all" aria-pressed="false">All results · parse_all</button>
+  </div>
+  <table>
+    <thead><tr><th>Input</th><th class="shift">Shift first</th><th class="reduce">Reduce first</th></tr></thead>
+    <tbody>
+      <tr><td><b>A</b> &nbsp;<code>const T (*p);</code><small>Only the shift path succeeds</small></td>
+          <td id="ps"></td><td id="pr"></td></tr>
+      <tr><td><b>B</b> &nbsp;<code>int a[3];</code><small>Only the reduction path succeeds</small></td>
+          <td id="as"></td><td id="ar"></td></tr>
+    </tbody>
+  </table>
+  <div class="spread mix">
+    <label for="mix">A &nbsp;<span id="pn">—</span></label>
+    <button id="clearMix">Clear mix</button>
+    <span>B &nbsp;<span id="an">—</span></span>
+  </div>
+  <input type="range" min="0" max="100" value="50" id="mix" aria-label="Copies of A in 100 runs">
+  <div class="row" style="justify-content:center">
+    <button data-mix="20">20% A</button><button data-mix="40">40% A</button><button data-mix="50">50% A</button>
+  </div>
+  <div id="totals" hidden>
+    <small>Total buffered token attempts in 100 runs</small>
+    <div class="totals">
+      <div class="bar shift">Shift first<div class="rail"><div class="fill" id="sb"></div></div><b id="sumS"></b></div>
+      <div class="bar reduce">Reduce first<div class="rail"><div class="fill" id="rb"></div></div><b id="sumR"></b></div>
+    </div>
+  </div>
+  <div style="margin-top:12px" id="finding" aria-live="polite"></div>
+</section>
+</div>
+<footer class="note">The example mix does not estimate your workload. No timing data was collected. Assume T already names a type in A.<br>
+RustyLR 04ed8910 · C 3ba286a · Tree labels from Playground traces · Replay counts from Rust</footer>
+</main>
+<script type="application/json" id="attempts">
+{"first": [[0, 2], [1, 0], [0, 0]], "all": [[3, 2], [1, 2], [2, 2]]}
+</script>
+<script>
+const el = id => document.getElementById(id);
+const roles = {shift: 'type_specifier', reduce: 'direct_declarator'};
+const attempts = JSON.parse(el('attempts').textContent);
+let mode = 'first', assigned = false, preferred = null;
+
+function choose(id) {
+  preferred = id;
+  for (const k of Object.keys(roles)) el(k).setAttribute('aria-pressed', k === id);
+  el('status').textContent = id === 'shift' ? 'Type specifier first'
+    : id === 'reduce' ? 'Declarator first' : 'No preference';
+  el('result').textContent = JSON.stringify({input: 'int x;', first_role_of_x: roles[id] ?? null});
+  update();
+}
+
+function update() {
+  for (const k of ['first', 'all']) el(k).setAttribute('aria-pressed', k === mode);
+  const a = Number(el('mix').value), b = 100 - a;
+  const [[ps, pr], [as, ar]] = attempts[mode];
+  for (const [id, value] of Object.entries({ps, pr, as, ar})) el(id).textContent = value;
+  el('totals').hidden = !assigned;
+  el('clearMix').disabled = !assigned;
+  el('pn').textContent = assigned ? a : '—';
+  el('an').textContent = assigned ? b : '—';
+  el('mix').setAttribute('aria-valuetext', assigned ? a + ' copies of A, ' + b + ' of B' : 'Mix unspecified');
+  if (!assigned) {
+    el('finding').textContent = 'No input mix supplied. Move the slider or choose a percentage to compare replay work.';
+    return;
+  }
+  const s = a * ps + b * as, r = a * pr + b * ar;
+  el('sumS').textContent = s;
+  el('sumR').textContent = r;
+  el('sb').style.width = s * 100 / Math.max(s, r) + '%';
+  el('rb').style.width = r * 100 / Math.max(s, r) + '%';
+  if (s === r) {
+    el('finding').textContent = 'Both orders make the same number of attempts. The first tree still depends on the order.';
+    return;
+  }
+  const lower = s < r ? 'shift' : 'reduce';
+  const gap = Math.abs(s - r);
+  el('finding').textContent = (s < r ? 'Shift' : 'Reduce') + ' first makes ' + gap +
+    ' fewer ' + (gap === 1 ? 'attempt' : 'attempts') + ' for this mix. It reads x as ' +
+    (s < r ? 'a type specifier' : 'the declarator') + ' first in the ambiguous input.' +
+    (preferred && preferred !== lower ? ' That conflicts with your preferred reading.' : '');
+}
+
+for (const k of ['shift', 'reduce', 'reset']) el(k).onclick = () => choose(k === 'reset' ? null : k);
+for (const k of ['first', 'all']) el(k).onclick = () => { mode = k; update(); };
+el('mix').oninput = () => { assigned = true; update(); };
+el('clearMix').onclick = () => { assigned = false; el('mix').value = '50'; update(); };
+for (const btn of document.querySelectorAll('[data-mix]')) {
+  btn.onclick = () => { el('mix').value = btn.dataset.mix; assigned = true; update(); };
+}
+choose(null);
+</script>
+</html>
