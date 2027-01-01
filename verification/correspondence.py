@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from check import CHECKER, HERE, run
-from paths import emit, save
+from paths import emit, rust_client, save
 
 
 def main(cli, tmp):
@@ -18,19 +18,47 @@ def main(cli, tmp):
         %start E;
         %start S;
         %start T;
+        %start Greedy;
+        %start Lazy;
         E(i32): l=E '-' r=E { l-r } | 'x' {{1}};
         S: $sep(Item, ',', +) ';';
         Item: '(' ')';
         T: 'q' | 'q' | 'q';
+        Greedy(usize): xs='a'{2,4} 'a'+! { xs.len() };
+        Lazy(usize): xs='a'{2,4}? 'a'+! { xs.len() };
     """
     base = emit(cli, tmp, "base", grammar, "--optimize", "none", "--layout", "dense")
     fast = emit(cli, tmp, "fast", grammar, "--optimize", "speed", "--layout", "sparse")
     foreign = emit(cli, tmp, "foreign", grammar.replace("l-r", "l+r"))
-    for start, word, count in [(0, "x-x-x-x", 5), (1, "(),(),();", 1), (2, "q", 3), (0, "-", 0)]:
+    rust = rust_client(tmp, """
+mod base;
+mod fast;
+macro_rules! emit {
+    ($p:ident, $context:ident) => {
+        for a in $p::$context::new().parse_all_with_witness("aaaaa").unwrap() {
+            let a = a.unwrap();
+            println!("[{},{}]", a.witness, a.value);
+        }
+    };
+}
+fn main() {
+    emit!(base, GreedyContext);
+    emit!(fast, GreedyContext);
+    emit!(base, LazyContext);
+    emit!(fast, LazyContext);
+}
+""", "preference-client")
+    assert [n for _, n in rust] == [4, 3, 2] * 2 + [2, 3, 4] * 2
+    for start, word, count in [(0, "x-x-x-x", 5), (1, "(),(),();", 1), (2, "q", 3),
+                               (0, "-", 0), (3, "aaaaa", 3), (4, "aaaaa", 3)]:
         i = save(tmp / "input.json", dict(start=start, kind="char", tokens=list(map(ord, word))))
         args = base, fast, i
         report = json.loads(run(CHECKER, "--compare-paths", *args).stdout)
         links = report["pairs"]
+        if start in (3, 4):
+            paths = [w for w, _ in rust if w["start"] == start]
+            assert [p["left"] for p in links] == paths[:3]
+            assert [p["right"] for p in links] == paths[3:]
         assert report["version"] == 1 and len(links) == count
         assert len({tuple(link["left"]["slots"]) for link in links}) == count
         assert len({tuple(link["right"]["slots"]) for link in links}) == count

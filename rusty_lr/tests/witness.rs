@@ -110,3 +110,86 @@ fn delayed_shift_and_explicit_eof() {
         results[0].0
     );
 }
+
+mod ordered {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Greedy;
+        %start Lazy;
+        %start Reject;
+        %start Nullable;
+        %allow shift_reduce_conflict('a');
+        %allow reduce_reduce_conflict;
+        %error &'static str;
+        Greedy(usize): xs='a'{2,4} 'a'+! { xs.len() };
+        Lazy(usize): xs='a'{2,4}? 'a'+! { xs.len() };
+        Reject(usize): l=Side '/' r=Side {
+            if l == r { return Err("equal"); }
+            10 * l + r
+        };
+        Side(usize): A {{ 1 }} | B {{ 2 }};
+        A: 'x';
+        B: 'x';
+        Nullable(usize): xs=('x'?)? 'y' { usize::from(xs.is_some()) };
+    }
+}
+
+// Prefer the uninstrumented parser as the oracle for value order. A
+// chunk boundary changes preview information, never the original slot.
+macro_rules! compare_partitions {
+    ($context:ty, $word:literal, $expected:expr) => {{
+        let word = $word;
+        let ordinary = <$context>::new()
+            .parse_all(word)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(ordinary, $expected);
+        let recorded = <$context>::new()
+            .parse_all_with_witness(word)
+            .unwrap()
+            .map(|item| {
+                let v = item.unwrap();
+                (v.value, v.witness.to_string())
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(recorded.iter().map(|x| x.0).collect::<Vec<_>>(), ordinary);
+        let mut distinct = recorded.iter().map(|x| &x.1).collect::<Vec<_>>();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(distinct.len(), ordinary.len());
+        let first = <$context>::new().parse_with_witness(word).unwrap();
+        assert_eq!((first.value, first.witness.to_string()), recorded[0]);
+        for mask in 0..(1 << (word.len() - 1)) {
+            let mut ctx = <$context>::new();
+            ctx.begin_witness().unwrap();
+            let mut start = 0;
+            for end in 1..word.len() {
+                if mask & (1 << (end - 1)) != 0 {
+                    ctx.feed_many(&word[start..end]).unwrap();
+                    ctx.begin_witness().unwrap();
+                    ctx.feed_many("").unwrap();
+                    start = end;
+                }
+            }
+            let split = ctx
+                .parse_all_with_witness(&word[start..])
+                .unwrap()
+                .map(|item| {
+                    let v = item.unwrap();
+                    (v.value, v.witness.to_string())
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(split, recorded, "partition {mask}");
+        }
+    }};
+}
+
+#[test]
+fn preferences_and_eof_rejection_survive_all_short_partitions() {
+    compare_partitions!(ordered::GreedyContext, "aaaaa", [4, 3, 2]);
+    compare_partitions!(ordered::LazyContext, "aaaaa", [2, 3, 4]);
+    compare_partitions!(ordered::RejectContext, "x/x", [12, 21]);
+    compare_partitions!(ordered::NullableContext, "y", [1, 0]);
+    compare_partitions!(ordered::NullableContext, "xy", [1]);
+}
