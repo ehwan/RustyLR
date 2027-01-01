@@ -1,7 +1,7 @@
 import RustyLR.Completeness
 
-/-! Test fragments for ambiguities on the resolved builder rows. The
-    reported sites and the accepting traces are collected independently. -/
+/-! Replay ambiguities on the resolved builder rows. The reported sites
+    and the accepting traces are collected independently. -/
 namespace RustyLR.Conflict
 open DFS Completeness
 
@@ -46,11 +46,18 @@ def replay (s : Encoding.Source) (t : Machine) (p : Site) (w : Witness) : Bool :
     let y := w.right.map moveOf
     decide (AtSite s p c x y) && (follow t c x).any accepted && (follow t c y).any accepted
 
-def check (b : LR.Builder) (sites : List Site) (runs : List Witness) : Bool :=
-  let s := source b
-  let t := control s s.states
-  !sites.isEmpty && decide sites.Nodup && sites.length == runs.length &&
-    (sites.zip runs).all fun (p,w) => replay s t p w
+abbrev Evidence := List Site × List Witness
+
+def check (b : LR.Builder) : Option Evidence → Except String Unit
+  | none => .ok ()
+  | some (sites,runs) =>
+    let s := source b
+    let t := control s s.states
+    if sites.length ≠ runs.length then
+      .error s!"incomplete ambiguity evidence (reported {sites.length}, completed {runs.length})"
+    else if !sites.isEmpty && decide sites.Nodup &&
+        (sites.zip runs).all (fun (p,w) => replay s t p w) then .ok ()
+    else .error "invalid ambiguity evidence"
 
 variable {t : Machine} {c d : Config} {xs ys : Trace}
 
@@ -100,12 +107,20 @@ theorem replay_sound {s p w} (ok : replay s (control s s.states) p w = true) : V
       have heads := congrArg List.head? (List.append_cancel_left eq)
       exact diff (Option.some.inj (a.symm.trans (heads.trans b)))
 
-theorem check_sound {b sites runs} (lr : LR.checkBuilder b = .ok ())
-    (ok : check b sites runs = true) :
-    b.Valid ∧ sites ≠ [] ∧ sites.Nodup ∧ sites.length = runs.length ∧
-      ∀ pair ∈ sites.zip runs, Valid (source b) pair.1 pair.2 := by
-  simp only [check,Bool.and_eq_true,Bool.not_eq_true',decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at ok
-  have ne : sites ≠ [] := by rintro rfl; simp at ok
-  exact ⟨LR.checkBuilder_sound lr,ne,ok.1.1.2,ok.1.2,fun ⟨_,_⟩ mem => replay_sound (ok.2 _ mem)⟩
+def Certified (b : LR.Builder) (claims : Option Evidence) : Prop :=
+  ∀ e ∈ claims, e.1 ≠ [] ∧ e.1.Nodup ∧ e.1.length = e.2.length ∧
+    ∀ pair ∈ e.1.zip e.2, Valid (source b) pair.1 pair.2
+
+theorem check_sound {b claims} (ok : check b claims = .ok ()) : Certified b claims := by
+  intro ⟨sites,runs⟩ mem
+  obtain rfl := Option.mem_def.mp mem
+  simp only [check] at ok
+  split at ok <;> try contradiction
+  rename_i lengths
+  split at ok <;> try contradiction
+  rename_i all
+  simp only [Bool.and_eq_true,Bool.not_eq_true',decide_eq_true_eq,List.all_eq_true] at all
+  have ne : sites ≠ [] := by rintro rfl; simp at all
+  exact ⟨ne,all.1.2,Decidable.of_not_not lengths,fun ⟨_,_⟩ h => replay_sound (all.2 _ h)⟩
 
 end RustyLR.Conflict

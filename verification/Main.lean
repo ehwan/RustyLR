@@ -138,6 +138,11 @@ structure Emission where
   route : DFS.Route
   payload : Encoding.Payload
   counted : Option Counted.Plan
+  ambiguities : Option Conflict.Evidence
+
+private def ambiguityRecord : Option (String × Json) → Except String (Option Conflict.Evidence)
+  | some ("ambiguities", data) => some <$> decode data
+  | _ => .ok none
 
 /-- Normalization may expand optional cycles or rotate a repetition.
     Use the actual post-normalization grammar to check production numbers
@@ -148,7 +153,8 @@ def emission (header : Header) (before : Option Rewrites) (records : Records) :
   let some ("encoding", payload) := records.back? | throw "missing encoding"
   let p : Encoding.Payload ← decode payload
   let source := p.source
-  let mut tables := records.extract 2 (records.size-1)
+  let ambiguities ← ambiguityRecord records[2]?
+  let mut tables := records.extract (if ambiguities.isSome then 3 else 2) (records.size-1)
   let mut counted : Option Counted.Plan := none
   if let some ("counted", data) := tables.back? then
     unless header.optimized && tables.size == 4 do throw "wrong counted passes"
@@ -162,7 +168,7 @@ def emission (header : Header) (before : Option Rewrites) (records : Records) :
   -- Sharing.verify compares the compression output directly to source.states.
   if route.sharing.isNone && rows != source.states then throw "encoding a different LR table"
   let declared := (before.map (fun (r : Rewrites) => r.trace.lr)).getD builder.trace.lr
-  return ⟨original,declared,path.toList,builder,final,route,p,counted⟩
+  return ⟨original,declared,path.toList,builder,final,route,p,counted,ambiguities⟩
 
 /-- Internal hooks are also used for grammars that never reach emission. -/
 def fragment (records : Records) : Except String Unit := do
@@ -187,11 +193,7 @@ def fragment (records : Records) : Except String Unit := do
       (Language.normalize builder.trace changes).toList
     checkSharing route.sharing (productionShapes header.final) output
     LR.checkBuilder builder
-    if let some (_,data) := records[1]? then
-      let (sites,runs) : List Conflict.Site × List Conflict.Witness ← decode data
-      if sites.length != runs.length then
-        throw s!"incomplete ambiguity evidence (reported {sites.length}, completed {runs.length})"
-      unless Conflict.check builder sites runs do throw "invalid ambiguity evidence"
+    Conflict.check builder (← ambiguityRecord records[1]?)
   | #[("encoding",v)] =>
     let p : Encoding.Payload ← decode v
     -- A counted layout also needs the private productions and the row map.
@@ -260,6 +262,7 @@ def Emission.check (out : Emission) : Except String Unit := do
   unless out.linked do throw "grammar and production metadata disagree"
   Language.verify (Language.view out.original) (Language.view out.grammar) out.transformations
   Marked.verify out.original out.grammar out.payload.source out.builder
+  Conflict.check out.builder out.ambiguities
   checkSharing out.route.sharing out.payload.source.rules out.payload.source.states
   DFS.verify out.payload
   out.handles
@@ -284,6 +287,7 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
     ∃ out, validatedPayload records = .ok out ∧ out.Linked ∧
       Language.languages (Language.view out.original) = Language.languages (Language.view out.grammar) ∧
       Completeness.Valid out.grammar out.payload.source out.builder ∧
+      Conflict.Certified out.builder out.ambiguities ∧
       Encoding.verify out.payload = .ok () ∧ DFS.Ordered out.payload ∧
       (∀ s ∈ out.route.sharing, s.Valid out.payload.source) ∧ out.route.Realized out.payload ∧
       DFS.Simulates (DFS.control out.payload.source out.builder.raw.states)
@@ -303,7 +307,7 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
   split at ok <;> try contradiction
   rename_i linked
   simp only [join_checks] at ok
-  obtain ⟨words,builder,merge,dfs,handles,early,layout,counted⟩ := ok
+  obtain ⟨words,builder,ambiguities,merge,dfs,handles,early,layout,counted⟩ := ok
   obtain ⟨m,hm,encoding,_⟩ := DFS.verify_sound dfs
   unfold Emission.handles at handles
   split at handles <;> try contradiction
@@ -321,7 +325,7 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
   have compiled := DFS.Route.compiled realized ordered short
   obtain ⟨policy,_,_,_,_,_,_,_,starts,tokens⟩ := Emission.linked_sound linked
   have recognition := Recognition.sound starts tokens same sound complete compiled
-  exact ⟨out,parsed,Emission.linked_sound linked,same,complete,
+  exact ⟨out,parsed,Emission.linked_sound linked,same,complete,Conflict.check_sound ambiguities,
     by simp [Encoding.verify,hm,bind,Except.bind,encoding],ordered,shared,realized,short,compiled,
     recognition,by rw [policy]; exact Marked.preserved starts tokens checked recognition,
     finite,sound,Counted.verify_sound counted⟩

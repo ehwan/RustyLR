@@ -215,7 +215,7 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
 
     // Materialize one common continuation for Lean, preserving the token
     // already tested at the merge. Keep this work off the diagnostic budget.
-    #[cfg(any(test, feature = "verification-tests"))]
+    #[cfg(any(test, feature = "verification"))]
     pub(super) fn completion(
         &self,
         stack: &[usize],

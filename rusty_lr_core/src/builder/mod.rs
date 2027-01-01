@@ -17,12 +17,12 @@ pub use grammar::{DiagnosticUsage, Grammar};
 pub use lookahead::{LookaheadReason, LookaheadWitness};
 pub use state::State;
 
-#[cfg(feature = "verification-tests")]
+#[cfg(feature = "verification")]
 type Runs<T> = (Vec<T>, [Vec<Option<usize>>; 2]);
 
-/// The test checker compares reported sites with independently completed runs.
+/// The checker compares reported sites with independently completed runs.
 /// A missing completion must remain visible even before display sampling.
-#[cfg(feature = "verification-tests")]
+#[cfg(feature = "verification")]
 #[doc(hidden)]
 #[derive(Debug, Clone)]
 pub struct AmbiguityEvidence<T> {
@@ -30,7 +30,7 @@ pub struct AmbiguityEvidence<T> {
     pub runs: Vec<Runs<T>>,
 }
 
-#[cfg(feature = "verification-tests")]
+#[cfg(feature = "verification")]
 impl<T> Default for AmbiguityEvidence<T> {
     fn default() -> Self {
         Self {

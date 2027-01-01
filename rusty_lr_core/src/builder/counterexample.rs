@@ -1029,7 +1029,7 @@ where
 
 pub(super) struct ConflictAnalysis<'a, T, N> {
     primary: Analysis<'a, T, N>,
-    #[cfg(feature = "verification-tests")]
+    #[cfg(feature = "verification")]
     pub(super) evidence: Option<super::AmbiguityEvidence<TerminalSymbol<T>>>,
     tracking: Option<Box<AmbiguityTracking<'a, T, N>>>,
 }
@@ -1048,7 +1048,7 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> ConflictAnalysis<'a, T, N> {
     ) -> Self {
         Self {
             primary: Analysis::new(grammar, states),
-            #[cfg(feature = "verification-tests")]
+            #[cfg(feature = "verification")]
             evidence: grammar
                 .ambiguity_evidence
                 .as_ref()
@@ -1147,7 +1147,7 @@ where
             if !lr.confirm_merge(
                 augmented_name,
                 &a.stack.state_key(),
-                #[cfg(feature = "verification-tests")]
+                #[cfg(feature = "verification")]
                 // Extra shift-item probes do not issue another report.
                 search.evidence.as_mut().filter(|_| pending.is_empty()),
                 [&a.stack, &b.stack]
@@ -1579,7 +1579,7 @@ where
             Some(analysis),
         ) {
             // Use the pair actually reported, even when suffix search failed.
-            #[cfg(feature = "verification-tests")]
+            #[cfg(feature = "verification")]
             if let Some(out) = &mut analysis.evidence
                 && let ConflictCounterexample::Ambiguous {
                     branch1_action,

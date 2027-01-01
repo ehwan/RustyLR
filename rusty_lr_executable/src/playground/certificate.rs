@@ -122,6 +122,22 @@ fn generator(
         "Final grammar".into(),
         format!("{} productions · {level}", grammar.builder.rules.len()),
     )];
+    if records
+        .as_slice()
+        .first()
+        .is_some_and(|(k, _)| k == "ambiguities")
+    {
+        let evidence = take(&mut records, "ambiguities")?;
+        let Some([Value::Array(sites), Value::Array(runs)]) =
+            evidence.as_array().map(Vec::as_slice)
+        else {
+            return Err("Malformed ambiguity evidence.".into());
+        };
+        if sites.is_empty() || sites.len() != runs.len() {
+            return Err("Incomplete ambiguity evidence.".into());
+        }
+        details.push(("Ambiguity witnesses".into(), sites.len().to_string()));
+    }
     let mut previous = None;
     // Lookahead merging adds one table and a guard record after compression.
     // Inspect the envelope here. Lean validates the guard sets themselves.

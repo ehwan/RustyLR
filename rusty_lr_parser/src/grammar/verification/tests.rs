@@ -5,7 +5,7 @@ use quote::quote;
 // Collect the two independent lists actually sent to the checker. Requiring
 // an exact size prevents a disabled hook from satisfying a positive fixture.
 fn witnesses<const N: usize>(g: &Grammar) -> ([Value; N], [Value; N]) {
-    let (sites, runs) = g.ambiguities();
+    let (sites, runs) = g.ambiguities().unwrap();
     (sites.try_into().unwrap(), runs.try_into().unwrap())
 }
 
@@ -66,7 +66,8 @@ fn ambiguity_replays_the_held_token_before_the_fork() {
 
     let _ = g.emit_compiletime();
     let records: Vec<Value> = serde_json::from_str(&g.verify_emission().unwrap().unwrap()).unwrap();
-    assert!(records.iter().all(|r| r[0] != "ambiguities"));
+    let i = records.iter().position(|r| r[0] == "early").unwrap();
+    assert_eq!(records[i + 1], json!(["ambiguities", [[site], [run]]]));
 }
 
 #[test]

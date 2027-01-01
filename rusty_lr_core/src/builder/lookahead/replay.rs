@@ -135,7 +135,7 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
         &mut self,
         augmented: N,
         stack: &Stack,
-        #[cfg(feature = "verification-tests")] mut evidence: Option<
+        #[cfg(feature = "verification")] mut evidence: Option<
             &mut crate::builder::AmbiguityEvidence<Token<T>>,
         >,
         [left, right]: [impl DoubleEndedIterator<Item = &'t DerivationTree<Token<T>, N>>; 2],
@@ -189,7 +189,7 @@ impl<T: Copy + Ord, N: Copy + Ord> Analysis<'_, T, N> {
                             })
                             .collect::<Vec<_>>()
                     };
-                    #[cfg(feature = "verification-tests")]
+                    #[cfg(feature = "verification")]
                     if let Some(out) = &mut evidence
                         && let Some(suffix) = this.completion(stack, t, Budget(CANDIDATE_WORK))
                     {

@@ -15,12 +15,28 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 | `lr1_with_verification!` | Explicit opt-in for one macro. A missing checker produces a warning. |
 | LSP and analysis without code generation | Never. No parser is emitted. |
 
-Use a compatible checker built from the same revision. A prebuilt executable for your host needs no Lean installation. Set `RUSTYLR_CHECKER` to its absolute path, or put `rustylr-check` on `PATH`. An explicit setting overrides all other locations. A CLI or build script running inside the checkout that built the generator checks its local Lake output before `PATH`. Macro expansion runs in the compiler process. For macros or an external target directory, set `RUSTYLR_CHECKER` or use `PATH`. Only absolute `PATH` entries are searched. The host executable receives the grammar and Rust action text on standard input.
+### Install the checker
 
-To build it yourself, install [elan](https://github.com/leanprover/elan) and use the [pinned toolchain](lean-toolchain). Run the following from the repository root. Rebuild with Lake after changing Lean sources.
+`rustylr-check` is a separate native program built from the Lean proofs and checks in this directory. Use a trusted checker built for the computer running code generation, from the same revision as the generator. It receives grammar and Rust action text on standard input.
+
+If you already have the executable, add the directory containing `rustylr-check` (`rustylr-check.exe` on Windows) to `PATH`. No Lean installation is needed to run it.
+
+To build it from source, install [elan](https://github.com/leanprover/elan). It selects the [pinned Lean toolchain](lean-toolchain). From the root of a matching [RustyLR checkout](https://github.com/ehwan/RustyLR), run the following commands on Linux, macOS or WSL.
 
 ```sh
 (cd verification && lake build)
+export PATH="$PWD/verification/.lake/build/bin:$PATH"
+```
+
+On Windows, run `lake build` in `verification` and add the absolute path to `verification\.lake\build\bin` to `PATH`. To select one specific executable, set `RUSTYLR_CHECKER` to its absolute path. This setting overrides all other locations.
+
+A CLI or build script running inside the checkout that built the generator checks its local Lake output before `PATH`. Only absolute `PATH` entries are searched. Macro expansion runs in the compiler process, so use `PATH` or `RUSTYLR_CHECKER` for macros. Rebuild the checker after changing Lean sources.
+
+### Verify a grammar
+
+Use `rustylr --require-verification my.rustylr out.rs` to confirm that an installed CLI can find and run the checker. For an unreleased revision, build both tools from the same checkout. After `lake build`, try the included calculator from the repository root.
+
+```sh
 export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
 cargo build -p rustylr
 mkdir -p target/certificates
@@ -101,6 +117,7 @@ must use the checked rows and production metadata.
 | [Grammar rewrites](Grammar.md) | Replay terminal partitions, reachability, productivity, unit substitution and compaction. The unit proofs cover nested helper execution order for any interpreter. |
 | [Normalization](Grammar.md#normalization) | Replay optional expansions, marker trials, reduction cycle checks and repetition rotations. Match the ordered productions and priorities supplied to the LR builder. |
 | [Early LR states](Grammar.md#early-lr-states) | Reconstruct LR closure, conflict resolution and compatible cores for all trials. Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
+| [Ambiguity replay](#ambiguity-replay) | Replay both reported actions on one input through EOF. |
 | [LR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Minimization can identify equivalent rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
 | [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the affected cells of the compressed table. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
@@ -109,6 +126,16 @@ must use the checked rows and production metadata.
 | [Ordered syntax paths](#ordered-syntax-paths) | Check virtual starts, EOF, decoded choices, stack safety and termination on all finite inputs. |
 
 `Tables.check_sound` states that successful replay gives logical tables that agree from the root along **every finite path**, including paths looping through a cycle. A path selects successor positions. At the endpoint both walks fail or both expose the same ordered row after renaming destinations. Observations include reductions, preferences, shift and goto labels, push flags, folds and multiplicities. The physical interpretation of a chain is part of the model.
+
+## Ambiguity replay
+
+During verified generation the [builder](../rusty_lr_core/src/builder/counterexample.rs) records each ambiguity it reports after precedence resolution and suppression, before display sampling. An optional `ambiguities` record after `early` pairs those sites with [completed runs](../rusty_lr_core/src/builder/lookahead/replay.rs). The checker validates them in the same invocation as the rest of the certificate.
+
+[Conflict.check_sound](RustyLR/Conflict.lean) and [validate_sound](Main.lean) establish that each recorded site has two distinct accepting [DFS executions](RustyLR/Postorder.lean) on `early.raw` before compression. They share the virtual start, input and history, including reductions on the held lookahead. Both take the specified actions from the same stack and consume the entire word through EOF. A missing completion, including an exhausted search budget, fails verification and leaves the diagnosis unchanged.
+
+Standalone replay checks the claims in the file. Use `--verify-certificate` against the original grammar to detect removal of the whole record. An absent record gives no guarantee of unambiguity. The proof covers syntax paths and leaves search completeness, individual source items behind a shift, Rust actions and recovery outside its scope.
+
+Try [multiple.rustylr](../example/diagnostics/multiple.rustylr). Only the `+` conflict among its four examples reports an ambiguity. The [CLI tests](check.py) replay its certificate and reject corrupted evidence. The [generator tests](../rusty_lr_parser/src/grammar/verification/tests.rs) use the same checker on `--fragment` inputs, including grammars that stop before emission.
 
 ## Lookahead merging
 
@@ -240,16 +267,3 @@ The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `ver
 [Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 
 CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.
-
-### Ambiguity replay
-
-The generator's `verification-tests` unit tests collect each reported ambiguity before display sampling. The [conflict search](../rusty_lr_core/src/builder/counterexample.rs) records the state, lookahead and action pair. Separately, the [builder](../rusty_lr_core/src/builder/lookahead/replay.rs) keeps the selected follow token and searches for one common continuation through EOF. Exhausting that budget leaves the completion unknown and fails the test for missing evidence. It cannot change the diagnostic.
-
-Only the internal `--fragment` check accepts an `ambiguities` record alongside `tables`. [Conflict.check_sound](RustyLR/Conflict.lean) requires distinct reported sites and a witness for each. On the reconstructed `early.raw` table, the two [DFS executions](RustyLR/Postorder.lean) share a virtual start, input word and history, including reductions on the held token. Both must take the reported actions from the same configuration and accept through EOF. This verifies the supplied syntax claims. It does not establish search completeness, source items behind a shift, semantic acceptance or recovery behavior.
-
-After building the checker, run the focused tests from the repository root.
-
-```sh
-cargo test -p rusty_lr_parser --features verification-tests --lib grammar::verification::tests::ambiguity
-cargo test -p rusty_lr_core --features builder --lib completion_holds_the_follow
-```
