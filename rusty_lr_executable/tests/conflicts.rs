@@ -28,6 +28,56 @@ fn grammar(dir: &Path, rules: &str) {
 }
 
 #[test]
+fn grammar_warnings_are_independent_of_conflict_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let src = "%deny conflicts; %left '+'; S: 'a' | | 'b' '+' $sep(Item, ',', +); Item: 'x'?;";
+    grammar(d, src);
+    let run_check = || run(d, &["--analyze", "-c", "-r", "g"], 0);
+    let output = run_check();
+    for name in [
+        "empty_alternative",
+        "nullable_list_item",
+        "unused_precedence",
+    ] {
+        assert_eq!(output.matches(&format!("[{name}]")).count(), 1, "{output}");
+    }
+    grammar(
+        d,
+        &format!(
+            "%allow empty_alternative(S); %allow nullable_list_item; %allow unused_precedence('+'); {src}"
+        ),
+    );
+    let output = run_check();
+    assert!(!output.contains("warning["), "{output}");
+}
+
+#[test]
+fn precedence_ties_and_unused_exceptions_follow_surviving_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let args = ["--analyze", "-c", "-r", "g"];
+    grammar(d, &format!("%deny conflicts; %precedence '+'; {EXPR}"));
+    let text = run(d, &args, 1);
+    assert!(text.contains("shift_reduce_conflict"), "{text}");
+    for (directive, stale) in [("precedence", false), ("left", true)] {
+        grammar(
+            d,
+            &format!(
+                "%deny conflicts; %{directive} '+'; %allow shift_reduce_conflict('+'); {EXPR}"
+            ),
+        );
+        let text = run(d, &args, 0);
+        assert_eq!(
+            text.matches("[unused_conflict_allow]").count(),
+            usize::from(stale),
+            "{text}"
+        );
+        assert!(!text.contains("[unused_precedence]"), "{text}");
+    }
+}
+
+#[test]
 fn ignores_state_numbers_locations_and_rule_order_but_catches_same_count_replacement() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();

@@ -782,8 +782,8 @@ mod disjoint_after_precedence {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %left 'z';
-        %left 'x' 'y';
+        %precedence 'z';
+        %precedence 'x' 'y';
         S(char): X T { 'A' } | Y T { 'B' } | A 'b' 'x' 'u' { 'A' } | B 'b' 'y' 'v' { 'B' };
         X: A 'b' %prec 'z'; Y: B 'b' %prec 'z';
         A: 'p' 'q'; B: 'p' 'q'; T: 'x' 's' | 'y' 's';

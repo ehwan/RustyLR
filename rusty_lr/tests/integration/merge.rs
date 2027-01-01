@@ -6,8 +6,6 @@ mod interleaved {
         %location Range<usize>;
         %start S;
         %allow reduce_reduce_conflict(';');
-        %allow shift_reduce_conflict(';');
-        %allow reduce_reduce_conflict($);
         %merge A {
             let _: &Range<usize> = @$;
             assert_eq!(@$, &(10..11));
@@ -153,7 +151,6 @@ mod same_position_shift {
         %tokentype char;
         %start S;
         %merge M { lhs + rhs };
-        %allow reduce_reduce_conflict(';');
         %allow shift_reduce_conflict(';');
         S(usize): M ';' { M } | 'x' ';' {{ 4 }};
         M(usize): A {{ 1 }} | B {{ 2 }};

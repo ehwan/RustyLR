@@ -702,11 +702,16 @@ fn suppressing_one_token_does_not_hide_its_siblings() {
 #[test]
 fn a_shared_nonterminal_needs_a_common_terminal_expansion() {
     let src = include_str!("../../../../example/diagnostics/precedence.rustylr");
+    let original = "%precedence 'z';\n%precedence 'x' 'y';";
+    assert!(src.contains(original));
     for (order, expected) in [
-        ("%left 'z';\n%left 'x' 'y';", DiagnosticSeverity::HINT),
-        ("%left 'x' 'y';\n%left 'z';", DiagnosticSeverity::WARNING),
+        (original, DiagnosticSeverity::HINT),
+        (
+            "%precedence 'x' 'y';\n%precedence 'z';",
+            DiagnosticSeverity::WARNING,
+        ),
     ] {
-        let source = src.replace("%left 'z';\n%left 'x' 'y';", order);
+        let source = src.replace(original, order);
         let d = compile_and_get_diagnostics(&source);
         let conflict = d
             .iter()
@@ -1080,6 +1085,162 @@ fn list_fix_only_replaces_the_declared_type_on_standalone_starts() {
             ),
             "{unsafe_src}: {actions:?}"
         );
+    }
+}
+
+#[test]
+fn grammar_warnings_have_precise_ranges_and_scoped_suppressions() {
+    use lsp_types::{CodeActionOrCommand, Uri};
+    for (code, body, marked, target) in [
+        ("empty_alternative", "S: 'a' | | 'b';", "| |", "S"),
+        (
+            "valueless_reference",
+            "S(char): A 'b' { $1 }; A:'a';",
+            "$1",
+            "S",
+        ),
+        (
+            "empty_terminal_set",
+            r"S: [^'\0'-'\u{10ffff}'];",
+            r"[^'\0'-'\u{10ffff}']",
+            "S",
+        ),
+        ("mixed_case_range", "S: ['A'-'z'];", "'A'-'z'", "S"),
+        (
+            "overlapping_set_items",
+            "S: ['a'-'f' 'c'-'m'];",
+            "'c'-'m'",
+            "S",
+        ),
+        (
+            "ambiguous_binding",
+            "S((char,char)): T T { (T,$2) }; T(char): ['a'-'b'];",
+            "T",
+            "S",
+        ),
+        (
+            "unused_binding",
+            "S((char,char)): l=T r=T { (l,l) }; T(char): ['a'-'b'];",
+            "r",
+            "S",
+        ),
+        (
+            "unused_conflict_allow",
+            "%allow shift_reduce_conflict('+'); S: 'n' '+' 'n';",
+            "'+'",
+            "shift_reduce_conflict",
+        ),
+        (
+            "unused_associativity",
+            "%allow shift_reduce_conflict_resolved; %left '+'; %right Neg; S: S '+' S | '-' S %prec Neg | 'n';",
+            "right",
+            "Neg",
+        ),
+        (
+            "unused_precedence_symbol",
+            "%allow shift_reduce_conflict_resolved; %left '+' '-'; S: S '+' S | '-' 'n' | 'n';",
+            "'-'",
+            "'-'",
+        ),
+        (
+            "unused_prec_override",
+            "%allow shift_reduce_conflict_resolved; %left '+'; S: S '+' S | 'n' %prec '+';",
+            "'+'",
+            "S",
+        ),
+        (
+            "nullable_list_item",
+            "S: $sep(Item, ',', +); Item: 'a'?;",
+            "Item",
+            "S",
+        ),
+        (
+            "unused_precedence",
+            "%left '+'; S: 'a' '+' 'a';",
+            "left",
+            "'+'",
+        ),
+    ] {
+        let src = format!("%%\r\n%tokentype char; %start S;\r\n/*🦀*/ {body}");
+        let diagnostics = compile_and_get_diagnostics(&src);
+        let [warning] = diagnostics.as_slice() else {
+            panic!("{diagnostics:?}")
+        };
+        assert_eq!(warning.severity, Some(DiagnosticSeverity::WARNING));
+        assert_eq!(
+            warning.code,
+            Some(lsp_types::NumberOrString::String(code.into()))
+        );
+        let start = position_to_offset(&src, warning.range.start);
+        let end = position_to_offset(&src, warning.range.end);
+        assert_eq!(&src[start..end], marked);
+        if code == "unused_prec_override" {
+            assert_eq!(start, src.rfind(marked).unwrap());
+        }
+        let uri: Uri = "file:///test.rustylr".parse().unwrap();
+        let actions = super::code_actions(&src, uri.clone(), None, diagnostics);
+        let [CodeActionOrCommand::CodeAction(action)] = actions.as_slice() else {
+            panic!("{actions:?}")
+        };
+        let edits = action
+            .edit
+            .clone()
+            .unwrap()
+            .changes
+            .unwrap()
+            .remove(&uri)
+            .unwrap();
+        let fixed = apply_edits(&src, edits);
+        assert_eq!(
+            fixed,
+            src.replace("%%", &format!("%%\r\n%allow {code}({target});"))
+        );
+        assert!(compile_and_get_diagnostics(&fixed).is_empty());
+    }
+}
+
+#[test]
+fn grammar_warnings_link_the_exact_declarations_and_conflicting_items() {
+    use super::super::{diagnostics::compile_and_get_diagnostics_in, position::Source};
+    use lsp_types::Uri;
+    let uri: Uri = "file:///related.rustylr".parse().unwrap();
+    for (body, primary, other) in [
+        ("S(char): A 'b' { $1 }; A:'a';", "$1", vec![("A:", 1)]),
+        ("S: ['a'-'f' 'c'-'m'];", "'c'-'m'", vec![("'a'-'f'", 7)]),
+        (
+            "S((char,char)): T T { (T,$2) }; T(char): ['a'-'b'];",
+            "T,$2",
+            vec![("T T", 1), ("T {", 1)],
+        ),
+        (
+            "S: T T { let _=@T; }; T: ['a'-'b'];",
+            "T;",
+            vec![("T T", 1), ("T {", 1)],
+        ),
+    ] {
+        let src = format!("%%\r\n%tokentype char; %start S;\r\n/*🦀*/ {body}");
+        let source = Source::document(uri.clone(), src.clone());
+        let diagnostics = compile_and_get_diagnostics_in(&source);
+        let [warning] = diagnostics.as_slice() else {
+            panic!("{diagnostics:?}")
+        };
+        let offset = src.find(primary).unwrap();
+        let len = if primary.starts_with('T') {
+            1
+        } else {
+            primary.len()
+        };
+        assert_eq!(warning.range, source.range(offset..offset + len), "{body}");
+        let related = warning.related_information.as_ref().unwrap();
+        assert_eq!(related.len(), other.len());
+        for (note, (pattern, width)) in related.iter().zip(other) {
+            let start = src.find(pattern).unwrap();
+            assert_eq!(
+                note.location,
+                lsp_types::Location::new(uri.clone(), source.range(start..start + width)),
+                "{body}"
+            );
+        }
     }
 }
 

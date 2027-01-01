@@ -36,7 +36,8 @@ fn collect_parsed<T>(items: impl IntoIterator<Item = Parsed<T>>, issues: &mut Ve
 %moduleprefix ::rusty_lr_core;
 
 %deny conflicts;
-
+// Groups such as (A | ) can have an empty alternative.
+%allow nullable_list_item(Pattern);
 
 // The lexer supplies indices into SpanManager. The optimizer recognizes
 // that merging one integer range preserves it. Convert to Location only
@@ -419,8 +420,8 @@ TerminalSet(Parsed<TerminalSet>)
     ;
 
 %left minus;
-%left quantifier_reduce;
-%left star plus question exclamation bounds;
+%precedence quantifier_reduce;
+%precedence star plus question exclamation bounds;
 %precedence empty_action;
 %precedence error;
 

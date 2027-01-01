@@ -4,6 +4,7 @@ use quote::quote;
 mod codegen_and_optim;
 mod parsing;
 mod type_and_diagnostics;
+mod warnings;
 
 pub(super) fn build_grammar_only(input: proc_macro2::TokenStream) -> Grammar {
     let args = Grammar::parse_args(input).expect("Failed to parse grammar args");

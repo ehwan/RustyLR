@@ -57,6 +57,32 @@ pub struct Rule<Term, NonTerm> {
     pub shift_reduce_order: Option<ShiftReduceOrder>,
 }
 
+/// Evidence for source diagnostics from the actual table construction.
+/// Lookaheads and reduction IDs are recorded separately to avoid storing
+/// every pair. Suppression matches are recorded before example search.
+#[derive(Debug, Clone)]
+pub struct DiagnosticUsage<Term> {
+    pub compared_levels: BTreeSet<usize>,
+    pub compared_shifts: BTreeSet<Term>,
+    pub compared_reductions: BTreeSet<usize>,
+    pub tied_levels: BTreeSet<usize>,
+    pub suppressed_shifts: BTreeSet<Term>,
+    pub suppressed_reductions: BTreeSet<Term>,
+}
+
+impl<Term> Default for DiagnosticUsage<Term> {
+    fn default() -> Self {
+        Self {
+            compared_levels: BTreeSet::new(),
+            compared_shifts: BTreeSet::new(),
+            compared_reductions: BTreeSet::new(),
+            tied_levels: BTreeSet::new(),
+            suppressed_shifts: BTreeSet::new(),
+            suppressed_reductions: BTreeSet::new(),
+        }
+    }
+}
+
 /// A struct for Context Free Grammar and DFA construction
 #[derive(Debug, Clone)]
 pub struct Grammar<Term, NonTerm> {
@@ -85,6 +111,10 @@ pub struct Grammar<Term, NonTerm> {
     /// confirmations omitted from the display sample. Replaced on each build.
     pub reduce_ambiguities: Option<super::ReduceAmbiguities<Term>>,
 
+    /// Enable with `Some(Default::default())` for per-symbol comparison
+    /// and conflict suppression evidence. Replaced on each build.
+    pub diagnostic_usage: Option<Box<DiagnosticUsage<Term>>>,
+
     /// precedence level for each terminal symbol
     pub precedence_levels: HashMap<Term, usize>,
 
@@ -102,6 +132,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             expand_cache: Default::default(),
             confirmed_ambiguities: None,
             reduce_ambiguities: None,
+            diagnostic_usage: None,
 
             precedence_levels: Default::default(),
             precedence_types: Vec::new(),
@@ -655,6 +686,26 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
     }
 
+    // Include ties even when the grammar leaves associativity unspecified.
+    fn record_comparison(
+        &mut self,
+        term: TerminalSymbol<Term>,
+        rule: usize,
+        shift: usize,
+        reduce: usize,
+    ) where
+        Term: Ord,
+    {
+        if let Some(usage) = &mut self.diagnostic_usage {
+            usage.compared_levels.extend([shift, reduce]);
+            usage.compared_shifts.insert(term);
+            usage.compared_reductions.insert(rule);
+            if shift == reduce {
+                usage.tied_levels.insert(shift);
+            }
+        }
+    }
+
     /// check for any shift/reduce or reduce/reduce conflicts and report them to `diags`.
     fn check_conflicts(
         &mut self,
@@ -681,22 +732,20 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         // A production pair may occur in several contexts. Suppression
         // previews need the full group key, without additional shift replays.
         let mut ambiguities = self.reduce_ambiguities.take();
+        let mut usage = self.diagnostic_usage.take();
         let mut analysis = super::counterexample::ConflictAnalysis::new(self, states);
         let mut prefixes: Option<StatePrefixes<TerminalSymbol<Term>, NonTerm>> = None;
 
         for (state_id, state) in states.iter().enumerate() {
             for (&term, reduce_rules) in state.reduce_map.iter() {
                 if let Some(&next_shift_state) = state.shift_goto_map_term.get(&term) {
-                    // check if this can be resolved by operator precedence
-                    if self.precedence_levels.contains_key(&term)
-                        && reduce_rules
-                            .iter()
-                            .all(|&rule| self.rules[rule].rule.precedence.is_some())
-                    {
-                        continue;
-                    }
-
+                    // Precedence has already pruned the table. Two fixed
+                    // levels can still tie without an associativity, so
+                    // both reporting and suppression must see this cell.
                     if diags.suppressed_shifts.contains(&term) {
+                        if let Some(usage) = &mut usage {
+                            usage.suppressed_shifts.insert(term);
+                        }
                         continue;
                     }
                     let shift_rules: Vec<_> =
@@ -755,6 +804,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     );
                 } else if reduce_rules.len() > 1 {
                     if diags.suppressed_reductions.contains(&term) {
+                        if let Some(usage) = &mut usage {
+                            usage.suppressed_reductions.insert(term);
+                        }
                         continue;
                     }
                     let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
@@ -798,6 +850,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
         self.confirmed_ambiguities = analysis.into_confirmed();
         self.reduce_ambiguities = ambiguities;
+        self.diagnostic_usage = usage;
     }
 
     /// build full LR(1) parser table from given grammar
@@ -815,6 +868,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
         if let Some(groups) = &mut self.reduce_ambiguities {
             groups.clear();
+        }
+        if let Some(usage) = self.diagnostic_usage.as_deref_mut() {
+            *usage = DiagnosticUsage::default();
         }
         self.calculate_first();
         self.calculate_expand_cache()?;
@@ -1047,7 +1103,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
     /// build new state with given production rules
     fn build_recursive(
-        &self,
+        &mut self,
         mut rules: ItemSet<TerminalSymbol<Term>>,
         states: &mut Vec<State<TerminalSymbol<Term>, NonTerm>>,
         state_map: &mut BTreeMap<ItemSet<TerminalSymbol<Term>>, usize>,
@@ -1147,7 +1203,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     continue;
                 };
 
-                // compare precedence
+                self.record_comparison(term, reduce_rule, shift_prec, reduce_prec);
                 match reduce_prec.cmp(&shift_prec) {
                     Ordering::Less => {
                         // reduce < shift => remove reduce

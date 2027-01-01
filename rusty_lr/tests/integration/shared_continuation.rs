@@ -55,7 +55,6 @@ mod epsilon {
         %start S;
         %error u8;
         %allow shift_reduce_conflict('x');
-        %allow reduce_reduce_conflict('x');
 
         S(u8): A 'x' '!' { A } | 'x' '!' {{ 3 }};
         A(u8): { Err(1)? }

@@ -342,6 +342,13 @@ impl Bounds {
     }
 }
 
+/// Source occurrences must be checked before equivalent patterns are interned.
+#[derive(Default)]
+pub(crate) struct PatternChecks<'a> {
+    pub owner: Option<&'a Located<String>>,
+    pub list_items: Vec<(Location, Pattern)>,
+}
+
 /// Parsed arguments for a pattern.
 #[derive(Clone)]
 pub enum PatternArgs {
@@ -528,6 +535,17 @@ impl PatternArgs {
         grammar: &mut Grammar,
         put_exclamation: bool,
     ) -> Result<Pattern, ParseError> {
+        self.lower(grammar, put_exclamation, &mut PatternChecks::default())
+    }
+
+    // Capture each written one-or-more list before identical patterns share a
+    // generated production. A zero-or-more list can also create a '+' helper.
+    pub(crate) fn lower(
+        self,
+        grammar: &mut Grammar,
+        put_exclamation: bool,
+        checks: &mut PatternChecks<'_>,
+    ) -> Result<Pattern, ParseError> {
         let pretty_name = format!("{}", self);
         match self {
             PatternArgs::Ident(ident) => {
@@ -547,14 +565,14 @@ impl PatternArgs {
             }
             PatternArgs::Plus { base, lazy, .. } => Ok(Pattern {
                 internal: PatternInternal::Plus(
-                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    Box::new(base.lower(grammar, put_exclamation, checks)?),
                     lazy,
                 ),
                 pretty_name,
             }),
             PatternArgs::Star { base, lazy, .. } => Ok(Pattern {
                 internal: PatternInternal::Star(
-                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    Box::new(base.lower(grammar, put_exclamation, checks)?),
                     lazy,
                 ),
                 pretty_name,
@@ -563,7 +581,7 @@ impl PatternArgs {
                 base, bounds, lazy, ..
             } => Ok(Pattern {
                 internal: PatternInternal::Counted(
-                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    Box::new(base.lower(grammar, put_exclamation, checks)?),
                     bounds.min,
                     bounds.max,
                     lazy,
@@ -572,14 +590,16 @@ impl PatternArgs {
             }),
             PatternArgs::Question { base, lazy, .. } => Ok(Pattern {
                 internal: PatternInternal::Question(
-                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    Box::new(base.lower(grammar, put_exclamation, checks)?),
                     lazy,
                 ),
                 pretty_name,
             }),
-            PatternArgs::Exclamation { base, .. } => base.into_pattern(grammar, true),
+            PatternArgs::Exclamation { base, .. } => base.lower(grammar, true, checks),
             PatternArgs::TerminalSet(terminal_set) => {
-                let (negate, terminal_set) = terminal_set.to_terminal_set(grammar)?;
+                let location = terminal_set.location();
+                let (negate, terminal_set) = terminal_set.resolve(grammar, checks.owner, true)?;
+                grammar.warn_empty_set(checks.owner, location, negate, &terminal_set);
                 let pattern = Pattern {
                     internal: PatternInternal::TerminalSet(negate, terminal_set),
                     pretty_name: pretty_name.clone(),
@@ -596,18 +616,18 @@ impl PatternArgs {
             PatternArgs::Group { alternatives, .. } => {
                 if alternatives.len() == 1 && alternatives[0].len() == 1 {
                     let line = alternatives.into_iter().next().unwrap();
-                    return line
-                        .into_iter()
-                        .next()
-                        .unwrap()
-                        .into_pattern(grammar, put_exclamation);
+                    return line.into_iter().next().unwrap().lower(
+                        grammar,
+                        put_exclamation,
+                        checks,
+                    );
                 }
 
                 let patterns = alternatives
                     .into_iter()
                     .map(|line| {
                         line.into_iter()
-                            .map(|p| p.into_pattern(grammar, put_exclamation))
+                            .map(|p| p.lower(grammar, put_exclamation, checks))
                             .collect::<Result<_, _>>()
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -685,7 +705,8 @@ impl PatternArgs {
                 }
             }
             PatternArgs::Minus { .. } => {
-                let (negate, terminal_set) = self.to_terminal_set(grammar)?;
+                let (negate, terminal_set) = self.resolve_set(grammar, checks.owner)?;
+                grammar.warn_empty_set(checks.owner, self.location(), negate, &terminal_set);
                 let pattern = Pattern {
                     internal: PatternInternal::TerminalSet(negate, terminal_set),
                     pretty_name: pretty_name.clone(),
@@ -707,8 +728,12 @@ impl PatternArgs {
                 trailing,
                 ..
             } => {
-                let base = base.into_pattern(grammar, put_exclamation)?;
-                let delimiter = delimiter.into_pattern(grammar, false)?;
+                let item_location = base.location();
+                let base = base.lower(grammar, put_exclamation, checks)?;
+                if at_least_one && trailing.is_none() && checks.owner.is_some() {
+                    checks.list_items.push((item_location, base.clone()));
+                }
+                let delimiter = delimiter.lower(grammar, false, checks)?;
                 let pattern = Pattern {
                     internal: PatternInternal::Sep {
                         base: Box::new(base),
@@ -729,8 +754,18 @@ impl PatternArgs {
         &self,
         grammar: &mut Grammar,
     ) -> Result<(bool, BTreeSet<usize>), ParseError> {
+        self.resolve_set(grammar, None)
+    }
+
+    // Set difference can intentionally subtract punctuation from a broad
+    // range. Check overlaps in each operand, and emptiness only on the result.
+    fn resolve_set(
+        &self,
+        grammar: &mut Grammar,
+        owner: Option<&Located<String>>,
+    ) -> Result<(bool, BTreeSet<usize>), ParseError> {
         match self {
-            PatternArgs::TerminalSet(terminal_set) => terminal_set.to_terminal_set(grammar),
+            PatternArgs::TerminalSet(terminal_set) => terminal_set.resolve(grammar, owner, false),
             PatternArgs::Ident(ident) => {
                 if let Some(idx) = grammar
                     .terminals_index
@@ -746,10 +781,10 @@ impl PatternArgs {
                 Err(ParseError::OnlyTerminalSet(self.location()))
             }
             PatternArgs::Question { .. } => Err(ParseError::OnlyTerminalSet(self.location())),
-            PatternArgs::Exclamation { base, .. } => base.to_terminal_set(grammar),
+            PatternArgs::Exclamation { base, .. } => base.resolve_set(grammar, owner),
             PatternArgs::Group { alternatives, .. } => {
                 if alternatives.len() == 1 && alternatives[0].len() == 1 {
-                    alternatives[0][0].to_terminal_set(grammar)
+                    alternatives[0][0].resolve_set(grammar, owner)
                 } else {
                     Err(ParseError::OnlyTerminalSet(self.location()))
                 }
@@ -775,8 +810,8 @@ impl PatternArgs {
             PatternArgs::ByteString(_) => Err(ParseError::OnlyTerminalSet(self.location())),
             PatternArgs::String(_) => Err(ParseError::OnlyTerminalSet(self.location())),
             PatternArgs::Minus { base, exclude } => {
-                let (negate_lhs, mut lhs_set) = base.to_terminal_set(grammar)?;
-                let (negate_rhs, mut rhs_set) = exclude.to_terminal_set(grammar)?;
+                let (negate_lhs, mut lhs_set) = base.resolve_set(grammar, owner)?;
+                let (negate_rhs, mut rhs_set) = exclude.resolve_set(grammar, owner)?;
 
                 // A - B = A and B^c
 
@@ -788,8 +823,8 @@ impl PatternArgs {
                         lhs_set.append(&mut rhs_set);
                         Ok((true, lhs_set))
                     }
-                    // L and R
-                    (false, true) => Ok((true, lhs_set.intersection(&rhs_set).copied().collect())),
+                    // Subtracting the complement keeps exactly L ∩ R.
+                    (false, true) => Ok((false, lhs_set.intersection(&rhs_set).copied().collect())),
 
                     // L^c and R
                     (true, true) => Ok((false, rhs_set.difference(&lhs_set).copied().collect())),

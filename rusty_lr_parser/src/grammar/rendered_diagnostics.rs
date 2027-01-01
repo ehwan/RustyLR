@@ -824,7 +824,130 @@ impl Grammar {
         let code = Some(warning.name());
         let allow_suggestion = Some(warning.suggestion(self));
 
+        let single = |location, label: &str, help: &str| RenderedDiagnostic {
+            level: DiagnosticLevel::Warning,
+            code,
+            title: warning.short_message(self),
+            labels: vec![DiagnosticLabel {
+                location,
+                is_primary: true,
+                message: label.into(),
+            }],
+            notes: Vec::new(),
+            helps: vec![help.into()],
+            allow_suggestion: allow_suggestion.clone(),
+            backtrace_notes: Vec::new(),
+        };
+
         match warning {
+            Warning::ValuelessReference {
+                symbol,
+                location,
+                position,
+                ..
+            } => {
+                let mut report = single(
+                    *location,
+                    "this position has no value",
+                    &format!(
+                        "Give `{symbol}` a result type, or use `@{position}` if you need its location"
+                    ),
+                );
+                report.labels.push(DiagnosticLabel {
+                    location: symbol.location(),
+                    is_primary: false,
+                    message: format!("`{symbol}` carries no semantic value"),
+                });
+                report
+            }
+            Warning::EmptyTerminalSet { location, .. } => single(
+                *location,
+                "no token can match here",
+                "Check the included ranges, exclusions and complements",
+            ),
+            Warning::MixedCaseRange { location, .. } => single(
+                *location,
+                "this range crosses the gap between upper and lower case",
+                "Use separate ranges if you only want ASCII letters",
+            ),
+            Warning::OverlappingSetItems {
+                location, previous, ..
+            } => {
+                let mut report = single(
+                    *location,
+                    "this item overlaps an earlier item",
+                    "Check the bounds or combine the overlapping ranges",
+                );
+                report.labels.push(DiagnosticLabel {
+                    location: *previous,
+                    is_primary: false,
+                    message: "the same token is included here".into(),
+                });
+                report
+            }
+            Warning::AmbiguousBinding {
+                location,
+                first,
+                last,
+                ..
+            } => {
+                let mut report = single(
+                    *location,
+                    "this name refers to the last binding",
+                    "Use distinct names or refer to positions such as `$1` and `@1`",
+                );
+                for (loc, message) in [
+                    (first, "earlier binding"),
+                    (last, "binding selected by this name"),
+                ] {
+                    report.labels.push(DiagnosticLabel {
+                        location: *loc,
+                        is_primary: false,
+                        message: message.into(),
+                    });
+                }
+                report
+            }
+            Warning::UnusedBinding { binding, .. } => single(
+                binding.location(),
+                "unused binding",
+                "Check for a repeated operand in the action, or omit the binding name",
+            ),
+            Warning::UnusedConflictAllow { location, .. } => single(
+                *location,
+                "this exception does not suppress a conflict",
+                "Check the target and conflict kind, or remove the exception if it is obsolete",
+            ),
+            Warning::UnusedAssociativity { location, .. } => single(
+                *location,
+                "only the precedence level was used",
+                "Consider `%precedence` if equal levels should leave the choice unresolved",
+            ),
+            Warning::UnusedPrecedenceSymbol { symbol } => single(
+                symbol.location(),
+                "this member was never compared",
+                "Check the other members and any explicit `%prec` references before editing the declaration",
+            ),
+            Warning::UnusedPrecOverride { location, .. } => single(
+                *location,
+                "this production's precedence was never compared",
+                "Check which production actually competes with a shift on this lookahead",
+            ),
+            Warning::EmptyAlternative { location, .. } => single(
+                *location,
+                "this alternative consumes no input",
+                "Remove one `|` if the empty alternative was accidental",
+            ),
+            Warning::NullableListItem { location, .. } => single(
+                *location,
+                "this item can derive the empty string",
+                "Require the item to consume input if you want to exclude empty fields",
+            ),
+            Warning::UnusedPrecedence { location, .. } => single(
+                *location,
+                "this level was never compared",
+                "Check the lookahead and the production's precedence, including any `%prec` override",
+            ),
             Warning::BindingShadow {
                 binding, previous, ..
             } => RenderedDiagnostic {

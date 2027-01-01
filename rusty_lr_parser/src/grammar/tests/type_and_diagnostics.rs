@@ -3,6 +3,116 @@ use crate::error::{Info, ParseError, Warning};
 use crate::terminal_info::TerminalName;
 
 #[test]
+fn empty_alternative_requires_two_bars_and_no_action_or_modifiers() {
+    let source = "%tokentype char; %start S; %left '+'; S: 'a' | | 'b';";
+    let grammar = build_grammar_only(source.parse().unwrap());
+    let w = grammar
+        .warnings
+        .iter()
+        .find(|w| w.name() == "empty_alternative")
+        .unwrap();
+    let loc = w.locations()[0];
+    assert_eq!(
+        &source[grammar.span_manager.get_byterange(&loc).unwrap()],
+        "| |"
+    );
+    assert_eq!(w.suggestion(&grammar), "%allow empty_alternative(S);");
+    assert_eq!(
+        w.to_compile_warning(&grammar, &grammar.span_manager)
+            .to_string()
+            .matches("deprecated")
+            .count(),
+        1
+    );
+    let grammar = build_grammar_only(quote! {
+        %tokentype char; %start S; %precedence Low;
+        S: | 'a' | { } | 'b' | %prec Low | 'c' | %dprec 1 | 'd' | ;
+        Empty: ;
+    });
+    assert!(
+        !grammar
+            .warnings
+            .iter()
+            .any(|w| w.name() == "empty_alternative")
+    );
+}
+
+#[test]
+fn nullable_list_item_tracks_written_occurrences_and_forward_references() {
+    let source = "%tokentype char; %start A; %start B; %allow nullable_list_item(A);
+        A: $sep(Item, ',', +) ($sep(Item, ',', +) 'x')!;
+        B: $sep(Item, ',', +?) $sep(Item, ',') $sep(('x' Item), ',', +);
+        Item: Inner; Inner: 'x'?;";
+    let g = build_grammar_only(source.parse().unwrap());
+    let warnings: Vec<_> = g
+        .warnings
+        .iter()
+        .filter(|w| w.name() == "nullable_list_item")
+        .collect();
+    assert_eq!(warnings.len(), 3);
+    for (i, w) in warnings.iter().enumerate() {
+        assert_eq!(g.is_warning_allowed(w), i < 2);
+        let loc = g.span_manager.get_byterange(&w.locations()[0]).unwrap();
+        assert_eq!(loc.start, source.match_indices("Item").nth(i).unwrap().0);
+        assert_eq!(&source[loc], "Item");
+    }
+    assert_eq!(warnings[2].suggestion(&g), "%allow nullable_list_item(B);");
+}
+
+#[test]
+fn unused_precedence_tracks_comparisons_even_if_reports_are_hidden() {
+    for mode in [quote! {}, quote! {%optimize none;}] {
+        let g = build_full(quote! {
+            %tokentype char; %start E; #mode
+            %allow shift_reduce_conflict_resolved;
+            %left '+' '-'; %precedence Unary; %right Other;
+            E: E '+' E | '-' E %prec Unary | 'n';
+        });
+        let suggestions: Vec<_> = g
+            .warnings
+            .iter()
+            .filter(|w| w.name() == "unused_precedence")
+            .map(|w| w.suggestion(&g))
+            .collect();
+        assert_eq!(suggestions, ["%allow unused_precedence(Other);"]);
+
+        // An equal non-associative level is compared but discards neither branch.
+        let g = build_full(quote! {
+            %tokentype char; %start E; #mode
+            %allow shift_reduce_conflict('+'); %precedence '+';
+            E: E '+' E | 'n';
+        });
+        assert!(!g.warnings.iter().any(|w| w.name() == "unused_precedence"));
+    }
+}
+
+#[test]
+fn unused_precedence_is_one_warning_per_level_in_declaration_order() {
+    let mut g = build_full(quote! {
+        %tokentype u8; %start S;
+        %left b'+' b'-'; %right b'*'; %precedence Named;
+        %allow unused_precedence(b'-'); %allow unused_precedence(Named);
+        S: b'a' b'+' b'-' b'*' %prec Named;
+    });
+    // Rebuilding for state inspection must not append a second set of warnings.
+    g.build_grammar_with_analysis_state(Some(0));
+    let warnings: Vec<_> = g
+        .warnings
+        .iter()
+        .filter(|w| w.name() == "unused_precedence")
+        .map(|w| (w.suggestion(&g), g.is_warning_allowed(w)))
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            ("%allow unused_precedence(b'+');".into(), true),
+            ("%allow unused_precedence(b'*');".into(), false),
+            ("%allow unused_precedence(Named);".into(), true),
+        ]
+    );
+}
+
+#[test]
 fn type_inference_simple_identity_multi_step_repetition_and_cycle() {
     for input in [
         quote! { %tokentype char; %start Expr; Expr(_) : 'a' { $1 }; },

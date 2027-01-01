@@ -81,6 +81,29 @@ mod lists {
     }
 }
 
+mod empty_fields {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Fields;
+        %deny conflicts;
+        %allow nullable_list_item(Fields);
+        Fields(_): $sep(Field, ',', +);
+        Field(String): letters=['a'-'z']* { letters.into_iter().collect() };
+    }
+
+    #[test]
+    fn a_final_separator_starts_an_empty_field() {
+        for (input, expected) in [
+            ("", &[""][..]),
+            (",", &["", ""]),
+            ("a,", &["a", ""]),
+            ("a,,b", &["a", "", "b"]),
+        ] {
+            assert_eq!(FieldsContext::new().parse(input).unwrap(), expected);
+        }
+    }
+}
+
 mod splits {
     rusty_lr::lr1! {
         %tokentype char;

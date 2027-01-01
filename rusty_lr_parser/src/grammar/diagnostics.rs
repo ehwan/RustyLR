@@ -91,7 +91,7 @@ impl Grammar {
             .collect()
     }
 
-    fn is_symbol_allowed(
+    pub(super) fn is_symbol_allowed(
         &self,
         term: &TerminalSymbol<TerminalClass>,
         scopes: &[Option<ResolvedAllowTarget>],
@@ -154,7 +154,52 @@ impl Grammar {
                                 return true;
                             }
                         }
-                        Warning::ListAllocator { nonterm_name, .. }
+                        Warning::UnusedConflictAllow { diagnostic, .. } => {
+                            if matches!(target, ResolvedAllowTarget::Name(name) if name == diagnostic.value())
+                            {
+                                return true;
+                            }
+                        }
+                        Warning::UnusedPrecedenceSymbol { symbol } => {
+                            let matches_symbol = match target {
+                                ResolvedAllowTarget::Name(name) => {
+                                    matches!(symbol, crate::IdentOrLiteral::Ident(id) if id.value() == name)
+                                }
+                                ResolvedAllowTarget::Terminals(set) => set.iter().any(|&term| {
+                                    self.terminals[term]
+                                        .precedence
+                                        .is_some_and(|level| level.location() == symbol.location())
+                                }),
+                            };
+                            if matches_symbol {
+                                return true;
+                            }
+                        }
+                        Warning::UnusedPrecedence { level, .. }
+                        | Warning::UnusedAssociativity { level, .. } => {
+                            let matches_level = match target {
+                                ResolvedAllowTarget::Name(name) => self.precedence_levels.iter().any(
+                                    |(symbol, declared)| declared.value() == level
+                                        && matches!(symbol, crate::parser::args::IdentOrLiteral::Ident(id) if id.value() == name),
+                                ),
+                                ResolvedAllowTarget::Terminals(set) => set.iter().any(|&t| {
+                                    self.terminals[t].precedence.is_some_and(|p| p.value() == level)
+                                }),
+                            };
+                            if matches_level {
+                                return true;
+                            }
+                        }
+                        Warning::ValuelessReference { nonterm_name, .. }
+                        | Warning::EmptyTerminalSet { nonterm_name, .. }
+                        | Warning::MixedCaseRange { nonterm_name, .. }
+                        | Warning::OverlappingSetItems { nonterm_name, .. }
+                        | Warning::AmbiguousBinding { nonterm_name, .. }
+                        | Warning::UnusedBinding { nonterm_name, .. }
+                        | Warning::UnusedPrecOverride { nonterm_name, .. }
+                        | Warning::EmptyAlternative { nonterm_name, .. }
+                        | Warning::NullableListItem { nonterm_name, .. }
+                        | Warning::ListAllocator { nonterm_name, .. }
                         | Warning::AmbiguousRepetition { nonterm_name, .. }
                         | Warning::BindingShadow { nonterm_name, .. }
                         | Warning::NonTermUnreachable { nonterm_name }

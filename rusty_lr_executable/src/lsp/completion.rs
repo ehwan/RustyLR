@@ -236,7 +236,45 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
         CompletionMode::AllowTarget => match line_variables.location_type {
             LocationType::Outside => {
                 if let Some(diagnostic) = allow_target_diagnostic(line_prefix(content, offset)) {
-                    add_allow_target_items(&mut builder, &names(), diagnostic);
+                    if matches!(
+                        diagnostic,
+                        "unused_precedence" | "unused_associativity" | "unused_precedence_symbol"
+                    ) {
+                        // Include precedence-only names and literal terminals.
+                        if let Some(args) = parsed {
+                            for (directive, members) in &args.precedences {
+                                for member in members {
+                                    builder.keyword(
+                                        member,
+                                        "precedence level",
+                                        keyword_documentation(directive),
+                                    );
+                                }
+                            }
+                        } else {
+                            // An unclosed '(' prevents tokenizing the document.
+                            // Omit the incomplete directive for this request.
+                            let start = offset - line_prefix(content, offset).len();
+                            let end = content[offset..]
+                                .find(['\r', '\n'])
+                                .map_or(content.len(), |n| offset + n);
+                            if let Ok(args) =
+                                parse_args(&format!("{}{}", &content[..start], &content[end..]))
+                            {
+                                for (_, _, members) in args.precedences {
+                                    for member in members {
+                                        builder.keyword(
+                                            &member.to_string_repr(),
+                                            "precedence level",
+                                            None,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        add_allow_target_items(&mut builder, &names(), diagnostic);
+                    }
                 }
             }
             LocationType::NonTerminalDefinition
@@ -254,6 +292,9 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
                 // Inside a ReduceAction: suggest named bindings and ReduceAction-specific keywords.
                 for (name, ty) in &line_variables.value_types {
                     if let Some(reference) = line_variables.value_references.get(name) {
+                        if reference.valueless {
+                            continue;
+                        }
                         builder.variable(
                             name,
                             &hover::reduce_action_binding_detail(name, ty),
@@ -432,6 +473,12 @@ fn add_allow_target_items(
     if diagnostic == "substitution_typo" {
         return;
     }
+    if diagnostic == "unused_conflict_allow" {
+        for kind in ["shift_reduce_conflict", "reduce_reduce_conflict"] {
+            builder.keyword(kind, "conflict kind", allow_diagnostic_documentation(kind));
+        }
+        return;
+    }
     let target_kind = allow_target_kind(diagnostic);
     if target_kind.includes_nonterminals() {
         for (name, documentation) in &names.nonterminals {
@@ -492,6 +539,15 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         | "nonterm_unproductive"
         | "ambiguous_repetition"
         | "binding_shadow"
+        | "valueless_reference"
+        | "empty_terminal_set"
+        | "mixed_case_range"
+        | "overlapping_set_items"
+        | "ambiguous_binding"
+        | "unused_binding"
+        | "unused_prec_override"
+        | "empty_alternative"
+        | "nullable_list_item"
         | "list_allocator"
         | "unused_nonterm_data"
         | "optional_expanded"
@@ -512,6 +568,9 @@ fn add_positional_value_items(builder: &mut CompletionBuilder, line_variables: &
         let (detail, documentation) = if let Some(reference) =
             line_variables.position_references.get(&index)
         {
+            if reference.valueless {
+                continue;
+            }
             (
                 format!("${index}: {}", reference.ty),
                 Some(hover::reduce_action_binding_reference_documentation(
@@ -861,6 +920,8 @@ impl Default for LocationType {
 #[derive(Clone, Debug)]
 pub(crate) struct ReduceActionReference {
     pub(crate) ty: String,
+    // Locations are available even if the slot carries no semantic value.
+    pub(crate) valueless: bool,
     pub(crate) production: String,
     pub(crate) marker: String,
     pub(crate) index: usize,
@@ -1039,18 +1100,28 @@ fn production_token_references(
         let start = production.chars().count();
         production.push_str(token_text);
         let width = token_text.chars().count().max(1);
-        token_spans.push((start, width, hover::pattern_final_type(grammar, pattern)));
+        let valueless = matches!(pattern, PatternArgs::Ident(name)
+            if matches!(grammar.nonterminal_type(name.value()), Some((None, _))));
+        token_spans.push((
+            start,
+            width,
+            hover::pattern_final_type(grammar, pattern),
+            valueless,
+        ));
     }
 
     token_spans
         .into_iter()
         .enumerate()
-        .map(|(idx, (start, width, ty))| ReduceActionReference {
-            ty,
-            production: production.clone(),
-            marker: format!("{}{}", " ".repeat(start), "^".repeat(width)),
-            index: idx + 1,
-        })
+        .map(
+            |(idx, (start, width, ty, valueless))| ReduceActionReference {
+                ty,
+                valueless,
+                production: production.clone(),
+                marker: format!("{}{}", " ".repeat(start), "^".repeat(width)),
+                index: idx + 1,
+            },
+        )
         .collect()
 }
 
@@ -1276,6 +1347,89 @@ pub(crate) fn allow_diagnostic_documentation(name: &str) -> Option<String> {
     if name == "deprecated_directive" {
         return Some(format!(
             "Suppress warnings for obsolete directives with `%allow deprecated_directive;`.\n\n[Diagnostic names]({SYNTAX_URL}#valid-diagnostic-names)"
+        ));
+    }
+    let entry = match name {
+        "valueless_reference" => Some((
+            "A positional reference reads a nonterminal that carries no semantic value.",
+            "Pair",
+            "Result types",
+            "result-types",
+        )),
+        "empty_terminal_set" => Some((
+            "No input token can match this terminal set.",
+            "Letter",
+            "Terminal sets",
+            "terminal-sets",
+        )),
+        "mixed_case_range" => Some((
+            "An ASCII range with an uppercase start and lowercase end includes punctuation.",
+            "Letter",
+            "Terminal sets",
+            "terminal-sets",
+        )),
+        "overlapping_set_items" => Some((
+            "Two entries of one set include the same terminal.",
+            "Letter",
+            "Terminal sets",
+            "terminal-sets",
+        )),
+        "ambiguous_binding" => Some((
+            "An action uses the last of several bindings with the same name. At least one is implicit.",
+            "Pair",
+            "Named variables",
+            "named-variables",
+        )),
+        "unused_binding" => Some((
+            "An explicit binding contributes neither a value nor a location to the action.",
+            "Pair",
+            "Named variables",
+            "named-variables",
+        )),
+        "unused_conflict_allow" => Some((
+            "A targeted conflict exception matches no unresolved conflict. Target the conflict kind.",
+            "shift_reduce_conflict",
+            "Diagnostic suppression",
+            "diagnostic-suppression",
+        )),
+        "unused_associativity" => Some((
+            "Precedence comparisons never needed to break a tie. Target any member of the level.",
+            "Neg",
+            "Operator precedence",
+            "operator-precedence",
+        )),
+        "unused_precedence_symbol" => Some((
+            "Other members of this precedence level were compared. Target the unused member.",
+            "'-'",
+            "Operator precedence",
+            "operator-precedence",
+        )),
+        "unused_prec_override" => Some((
+            "This alternative's explicit precedence was never compared. Target the enclosing nonterminal.",
+            "Expr",
+            "Explicit precedence",
+            "explicit-precedence-prec",
+        )),
+        _ => None,
+    };
+    if let Some((description, target, section, anchor)) = entry {
+        return Some(format!(
+            "{description} Suppress it with `%allow {name}({target});`.\n\n[{section}]({SYNTAX_URL}#{anchor})"
+        ));
+    }
+    if name == "empty_alternative" {
+        return Some(format!(
+            "An empty alternative between two `|` separators consumes no input. Suppress it with `%allow empty_alternative(S);`.\n\n[Production rules]({SYNTAX_URL}#production-rules)"
+        ));
+    }
+    if name == "nullable_list_item" {
+        return Some(format!(
+            "A one-or-more separated list can match empty input when its item can. Suppress it with `%allow nullable_list_item(Args);`.\n\n[Repetition and lists]({SYNTAX_URL}#repetition-and-lists)"
+        ));
+    }
+    if name == "unused_precedence" {
+        return Some(format!(
+            "No shift/reduce comparison used this level. Target any member to suppress the whole level, as in `%allow unused_precedence('+');`.\n\n[Operator precedence]({SYNTAX_URL}#operator-precedence)"
         ));
     }
     if name == "binding_shadow" {

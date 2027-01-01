@@ -181,6 +181,29 @@ fn completes_dollar_helpers_in_actions_vs_production_lines() {
 }
 
 #[test]
+fn valueless_slots_keep_location_completions_and_do_not_renumber_values() {
+    for prefix in ["$", "@"] {
+        let src = format!(
+            "%%\n%tokentype char; %start S; S: blank=A B 'c' {{ {prefix} }}; A: 'a'; B(_): 'b';"
+        );
+        let offset = src.find(&format!("{prefix} }}")).unwrap() + 1;
+        let names = labels(completions(&src, offset_to_position(&src, offset)));
+        assert!(
+            names.contains(&format!("{prefix}2")) && names.contains(&format!("{prefix}3")),
+            "{names:?}"
+        );
+        assert_eq!(
+            names.contains(&format!("{prefix}1")),
+            prefix == "@",
+            "{names:?}"
+        );
+        if prefix == "@" {
+            assert!(names.contains("@blank"));
+        }
+    }
+}
+
+#[test]
 fn completes_start_and_allow_directive_targets() {
     let start_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start ;\n%token num Token::Num(_);\nExpr : num { num };\nTerm : num { num };\n";
     let s_labels = labels(completions(
@@ -235,7 +258,20 @@ fn completes_start_and_allow_directive_targets() {
             && !nt_labels.contains("$")
     );
 
-    for name in ["optional_expanded", "recursive_merge", "binding_shadow"] {
+    for name in [
+        "optional_expanded",
+        "recursive_merge",
+        "binding_shadow",
+        "empty_alternative",
+        "nullable_list_item",
+        "valueless_reference",
+        "empty_terminal_set",
+        "mixed_case_range",
+        "overlapping_set_items",
+        "ambiguous_binding",
+        "unused_binding",
+        "unused_prec_override",
+    ] {
         let source = nt_g.replace("nonterm_unreachable", name);
         let prefix = format!("{name}(");
         let offset = source.find(&prefix).unwrap() + prefix.len();
@@ -277,6 +313,41 @@ fn completes_start_and_allow_directive_targets() {
             ..position_to_offset(pref_g, edit.range.end)],
         "pl"
     );
+}
+
+#[test]
+fn unused_precedence_targets_include_literals_and_precedence_only_names() {
+    for name in [
+        "unused_precedence",
+        "unused_associativity",
+        "unused_precedence_symbol",
+    ] {
+        let source = &format!(
+            "%%\n%tokentype char; %start E;\n%left '+' '-'; %precedence Unary;\n%allow {name}(Unary);\nE: 'x';"
+        );
+        let offset = source.find("(Unary").unwrap() + 1;
+        let targets = labels(completions(source, offset_to_position(source, offset)));
+        assert!(
+            targets.contains("'+'") && targets.contains("'-'") && targets.contains("Unary"),
+            "{targets:?}"
+        );
+        assert!(!targets.contains("E"));
+        let incomplete = source.replace("(Unary);", "(");
+        let editing = labels(completions(
+            &incomplete,
+            offset_to_position(&incomplete, offset),
+        ));
+        assert_eq!(targets, editing);
+    }
+}
+
+#[test]
+fn unused_conflict_allow_targets_only_conflict_kinds() {
+    let src = "%%\n%tokentype char; %start S;\n%allow unused_conflict_allow(\nS: 'a';";
+    let offset = src.find("allow(").unwrap() + "allow(".len();
+    let kinds = labels(completions(src, offset_to_position(src, offset)));
+    assert_eq!(kinds.len(), 2, "{kinds:?}");
+    assert!(kinds.contains("shift_reduce_conflict") && kinds.contains("reduce_reduce_conflict"));
 }
 
 #[test]
