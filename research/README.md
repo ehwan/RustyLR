@@ -4,6 +4,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 
 | Previous approach | Outcome |
 |---|---|
+| [Shipping the Lean checker](#shipping-the-lean-checker) | The stock executable links GMP. Rebuilding the native runtime separately keeps the CLI and checker usable without a Lean installation. |
 | [Bounding logical LR stack depth](#bounding-logical-lr-stack-depth) | Reusing the DFS ranking bounds individual stacks. Inactive rows and error-only paths affect the estimate differently. |
 | [Opening CLI diagnostics in the Playground](#opening-cli-diagnostics-in-the-playground) | Select a pair by its cell and ordered actions. A replay needs both aligned operations. |
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
@@ -25,6 +26,10 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
+
+## Shipping the Lean checker
+
+The default Lake link uses GMP on both release platforms. Removing a single linker flag leaves C++ objects compiled for the GMP integer layout. The SDK allocator object also expects its original C++ standard library. Rebuilding the runtime, kernel and allocator together resolves both issues. Windows can run the resulting checker from an MSVC Cargo build as a separate process. The [binary release guide](../scripts/dist/README.md) records the source pins, link and license checks. Revisit a single executable if Lean offers a portable, supported runtime distribution for this use.
 
 ## Bounding logical LR stack depth
 

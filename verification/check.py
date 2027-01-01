@@ -9,9 +9,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from check_bundle import check_bundle
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-CHECKER = HERE / ".lake/build/bin/rustylr-check"
+CHECKER = Path(os.environ.get("RUSTYLR_CHECKER", HERE / ".lake/build/bin/rustylr-check"))
+if os.name == "nt" and not CHECKER.suffix:
+    CHECKER = CHECKER.with_suffix(".exe")
 
 
 def run(*args, reject=False, data=None, env=None):
@@ -614,7 +618,8 @@ def generation_policy(cli, tmp):
     skipped = b"RustyLR skipped verification"
     warning = run(*args, env=missing).stderr
     if (warning.count(skipped) != 1 or b"PATH" not in warning
-            or b"README.md#verification-with-lean" not in warning):
+            or b"https://github.com/ehwan/RustyLR/releases" not in warning
+            or b"verification/README.md#install-the-checker" not in warning):
         raise RuntimeError("expected one warning with a link to the checker setup")
     run(*args, "--check", env=missing)
     original = parser.read_bytes()
@@ -878,6 +883,7 @@ def classifier_mutations(files):
 
 
 def main(cli, tmp):
+    check_bundle(cli, CHECKER)
     generation_policy(cli, tmp)
     ambiguity = ambiguity_replay(cli, tmp)
     empty_set_mutations(cli, tmp)

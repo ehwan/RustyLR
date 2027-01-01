@@ -1,0 +1,94 @@
+"""Exercise the two installed files outside the checkout, without Lean on PATH."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+def check_bundle(generator, verifier):
+    with TemporaryDirectory(prefix="RustyLR install ") as directory:
+        root = Path(directory).resolve()
+        install, other, project = root / "bin", root / "other", root / "project"
+        for folder in (install, other, project):
+            folder.mkdir()
+        cli = install / generator.name
+        checker = install / verifier.name
+        shutil.copy2(generator, cli)
+        shutil.copy2(verifier, checker)
+        grammar = project / "calculator.rustylr"
+        shutil.copyfile(Path(__file__).resolve().parents[1] / "example/calculator/src/parser.rustylr", grammar)
+        parser, certificate = project / "calculator.rs", project / "certificate.json"
+        generate = (cli, grammar, parser)
+        required = (*generate, "--require-verification")
+        unique = (cli, Path(__file__).resolve().parent / "examples/unique.rustylr",
+                  project / "unique.rs", "--require-unique", "--no-format")
+        # Neither a malicious current directory nor an empty/relative PATH
+        # entry should enable verification in an untrusted checkout.
+        (project / checker.name).write_bytes(b"invalid executable")
+        (other / checker.name).write_bytes(b"invalid executable")
+        env = {k: v for k, v in os.environ.items()
+               if k.upper() in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME")}
+        env["PATH"] = str(other)
+
+        def run(*cmd, status=0, data=b"", contains=b""):
+            result = subprocess.run(cmd, cwd=project, env=env, input=data,
+                                    capture_output=True, timeout=60)
+            if result.returncode != status or contains not in result.stderr:
+                raise RuntimeError(f"{cmd} exited {result.returncode}, expected {status} "
+                                   f"and {contains!r}\n{result.stderr[-900:]!r}")
+            return result
+
+        # The companion wins over a broken executable on PATH.
+        run(*required)
+        run(*unique)
+        run(*generate, "--emit-certificate", certificate)
+        run(*generate, "--verify-certificate", certificate)
+        data = certificate.read_bytes()
+        run(checker, data=data)
+        report = run(checker, "--stack-depth", certificate)
+        bound = json.loads(report.stdout)
+        if bound != {"fixed": 3, "perToken": 1}:
+            raise RuntimeError(f"Unexpected calculator stack bound {bound}")
+        # Exercise Lean's large-integer backend beyond a machine word.
+        tokens = 2**128 + 7
+        limit = (checker, "--stack-depth", "--limit", str(tokens))
+        run(*limit, str(tokens + 3), data=data)
+        run(*limit, str(tokens + 2), data=data, status=3, contains=str(tokens + 3).encode())
+        records = json.loads(data)
+        table = next(value for kind, value in records if kind == "table")
+        table["image"][0] = None
+        for bad in (json.dumps(records).encode(), b"["):
+            run(checker, data=bad, status=1, contains=b"certificate rejected")
+        certificate.write_bytes(json.dumps(records).encode())
+        run(*generate, "--verify-certificate", certificate, status=1, contains=b"Certificate differs")
+
+        # Explicit settings never fall through, even with a working companion.
+        env["RUSTYLR_CHECKER"] = checker.name
+        run(*generate, status=1, contains=b"absolute path")
+        env["RUSTYLR_CHECKER"] = str(root / "absent")
+        run(*required, status=1, contains=b"Update RUSTYLR_CHECKER")
+        del env["RUSTYLR_CHECKER"]
+        checker.replace(other / checker.name)
+        run(*required)
+        checker.mkdir()
+        run(*generate, status=1, contains=b"could not start")
+        env["RUSTYLR_CHECKER"] = str(other / checker.name)
+        run(*required)
+        del env["RUSTYLR_CHECKER"]
+        checker.rmdir()
+        env["PATH"] = os.pathsep.join(("", ".", "../other"))
+        url = b"https://github.com/ehwan/RustyLR/releases"
+        warning = run(*generate, contains=url).stderr
+        if warning.count(b"RustyLR skipped verification") != 1 or b"together" not in warning:
+            raise RuntimeError(f"Expected one actionable installation warning, got {warning!r}")
+        run(*required, status=1, contains=url)
+        run(*unique, status=1, contains=url)
+    print("Checked companion lookup, PATH, overrides, certificate replay, corruption and large naturals")
+
+
+if __name__ == "__main__":
+    check_bundle(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())

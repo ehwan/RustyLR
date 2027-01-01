@@ -155,7 +155,10 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with = "analyze")]
     pub check: bool,
 
-    /// Fail if the checker is missing. By default generation continues with a warning.
+    /// Fail if rustylr-check is missing. By default generation continues with a warning.
+    ///
+    /// Keep the matching checker beside rustylr, add its directory to PATH,
+    /// or set RUSTYLR_CHECKER to its absolute path to override discovery.
     #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub require_verification: bool,
 

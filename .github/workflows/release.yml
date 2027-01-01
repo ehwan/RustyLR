@@ -1,0 +1,111 @@
+name: Release binaries
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  # Rehearse packaging changes on the same hosts, without publishing.
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/dist/**'
+      - 'verification/check_bundle.py'
+      - 'verification/lean-toolchain'
+  # Manual runs only build and test Actions artifacts, even on a tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: binaries-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+          - os: windows-2025
+            platform: windows-x86_64
+            target: x86_64-pc-windows-gnullvm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: '1.101.0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install Rust for the CLI and offline viewer
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
+            --target "wasm32-unknown-unknown,$TARGET"
+      - run: python -B -m unittest discover -s scripts/dist
+      - name: Build and test the extracted pair
+        env:
+          RUSTYLR_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: python -B scripts/dist/build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.platform }}
+          path: target/dist/out/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.repository == 'ehwan/RustyLR' && vars.RUSTYLR_PUBLISH_BINARIES == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: github-release
+    permissions:
+      contents: write
+    steps:
+      # No repository checkout or execution of downloaded code in this job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          digest-mismatch: error
+      - name: Check both digests and publish the existing tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          linux="rustylr-$TAG-linux-x86_64.tar.gz"
+          windows="rustylr-$TAG-windows-x86_64.zip"
+          check_bundle() {
+            local dir="$1" name="$2"
+            (cd "$dir" && sha256sum "$name" | cmp - "$name.sha256")
+            cp "$dir/$name" "$name"
+          }
+          check_bundle dist-linux-x86_64 "$linux"
+          check_bundle dist-windows-x86_64 "$windows"
+          sha256sum "$linux" "$windows" > SHA256SUMS
+          verify_ref() {
+            local commit
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$TAG" --jq .sha)
+            [[ "$commit" == "$GITHUB_SHA" ]]
+          }
+          verify_ref
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "RustyLR $TAG" --generate-notes "$linux" "$windows" SHA256SUMS
+          verify_ref
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
