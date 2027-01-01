@@ -1,4 +1,5 @@
 import RustyLR.Policy
+import RustyLR.RecoveryDFS
 
 /-! Exercise the syntax model on actual generated tables, independently
     of the user action dispatcher. See the fixtures in check.py. -/
@@ -447,6 +448,7 @@ private def baseline (text : String) : Except String Unit := do
     throw "reference disagrees with the pre-selection LR trial"
   if ref.raw.rules == early.raw.rules then throw "expected final markers to change the LR rules"
   let payload : Encoding.Payload ← fromJson? (← get "encoding")
+  let _ ← Recovery.Table.load payload
   Marked.verify a stages.target payload.source ⟨false,stages.lr,stages,early.raw⟩
 
 -- Every string of operators has a parse. Check the reduction order as
@@ -489,10 +491,11 @@ private def test (text : String) (fixture : Fixture) : Except String Unit := do
   let doc ← (← Json.parse text).getArr?
   let some last := doc.back? | throw "empty certificate"
   let p : Encoding.Payload ← fromJson? (← last.getArrVal? 1)
-  DFS.verify p
+  -- Also check that the physical frames determine every chain cursor
+  -- on the same dense, sparse and packed programs used by the DFS tests.
+  let compiled ← Recovery.Table.load p
   let m ← Encoding.logical p
-  let rows ← decodeProgram p m
-  let t := machine p.source rows
+  let t := compiled.machine
   match fixture with
   | .operators => operators doc p t
   | .priority win => priority doc p t win
@@ -502,7 +505,7 @@ private def test (text : String) (fixture : Fixture) : Except String Unit := do
     corrupt p m
   | .merge planned => sharing doc p t planned
   | .lists shared =>
-    compact p rows
+    compact p (← decodeProgram p m)
     if shared then
       unless p.packing == "shared" do throw "expected shared packed rows"
       corruptPacked p m

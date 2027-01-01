@@ -101,6 +101,7 @@ fi
 # Always rebuild after source changes. Lake reuses the CI build when current.
 (cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean) || exit 1
 export RUSTYLR_CHECKER="$rustylr_path/verification/.lake/build/bin/rustylr-check"
+sh "$rustylr_path/verification/recovery/check.sh" || exit 1
 cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
 if [ $? -ne 0 ]; then
     echo "Error: failed to build rustylr binary"

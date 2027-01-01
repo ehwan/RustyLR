@@ -119,7 +119,7 @@ must use the checked rows and production metadata.
 | [Early LR states](Grammar.md#early-lr-states) | Reconstruct LR closure, conflict resolution and compatible cores for all trials. Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
 | [Ambiguity replay](#ambiguity-replay) | Replay both reported actions on one input through EOF. |
 | [LR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Minimization can identify equivalent rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
-| [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the affected cells of the compressed table. |
+| [Lookahead merging](#lookahead-merging) | Check an optional extension of reduction masks, its exact quotient and the affected cells of the compressed table. See [panic recovery](#panic-recovery) for the effect on recovery candidates. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 | [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
 | [Syntax recognition](Grammar.md#syntax-recognition) | Check equality of the unfiltered grammar languages and preservation of success and failure under the declared conflict policy for every start and finite input. |
@@ -238,8 +238,95 @@ a separate proof of their private transitions and values.
 
 These results concern a fixed table. Ties across builds, Rust callbacks,
 `%merge` and error recovery are outside the syntax model. A reduce action
-can reject a syntax path. The Rust implementation of checkpoint storage,
-buffering and replay still requires separate tests.
+can reject a syntax path. [Panic recovery](#panic-recovery) reuses this
+traversal for one lookahead and checks observations from Rust.
+
+## Panic recovery
+
+[Recovery.lean](RustyLR/Recovery.lean) uses the same logical stacks and
+`Lookahead.Plan` as the merge check. A plan must reach a shift on the
+current symbol after zero or more reductions. An empty list from a
+completed search means `NoAction`. A cutoff or a broken pop or goto gives
+no answer. The checker never needs to choose a search bound to accept a
+certificate.
+
+[RecoveryReplay.lean](RustyLR/RecoveryReplay.lean) keeps the first result
+and a suspended tail. On resumption, a branch must pass every buffered
+symbol before it can contribute to the current decision. The first viable
+plan closes the gate for the entire position, even if every action on
+that plan rejects. If all current stacks miss, the gate keeps every
+occurrence of the original stacks in encounter order.
+
+| Result | What it establishes |
+| --- | --- |
+| `plans_iff`, `prefix_panic_iff` | After a completed prefix and probe, recovery starts exactly when it is enabled, the lookahead is a real terminal, and a nonempty list of current stacks all have `NoAction`. The theorem starts at state zero and includes the virtual start. |
+| `unwind_iff`, `recover_iff` | For the LR interpreter with a pure route predicate, every recovered result shifts `error` at the nearest prefix with a plan. Then it shifts the same terminal or discards it on a second syntax miss. Rejection drops that path. All successful alternatives at that prefix contribute. |
+| `replay_eq`, `eof_only` | Draining the suspended alternatives gives the eager list for any finite input, including duplicates. Each step consumes one position. EOF may resume earlier alternatives but never starts recovery. |
+| `checked_policy` | Whenever `Lookahead.check` succeeds, absence of finite plans and the closest error routes agree before and after extension, without a search bound. |
+| `checked_replay` | Under the same certificate premise, completed probes with a shared pure route interpreter agree on the ordered list of moves and stacks after any prefix and on the next decision, including candidates that may all fail. The two search bounds can differ. |
+
+The lookahead results above use the original state IDs before quotienting.
+The following checks operate on the emitted table. They run in tests and
+leave the production certificate format and acceptance criteria unchanged.
+
+### Checkpoint and stack observations
+
+[RecoveryDFS.lean](RustyLR/RecoveryDFS.lean) runs `DFS.verify` on the
+encoding and uses the very same decoded choices as the [ordered syntax
+proof](#ordered-syntax-paths). `project_sound` decomposes a successful
+one-symbol trace into its ordered reductions and one final shift.
+`retry_syntax` characterizes discard by the absence of any successful DFS
+execution on the retried symbol. Rejecting all actions drops the branch.
+
+[RecoveryStack.lean](RustyLR/RecoveryStack.lean) restricts the proposed
+predecessor graph to edges on which the preceding position and stored
+state ID determine a unique chain position. It reruns the independent
+progress check on that graph. `represented` and `after_step` recover every
+position of a valid stack, including the implicit bottom and the offsets
+of buried chains. This covers pushes, gotos and folded appends. For a
+shared cut, `split_shared` proves that inserting the retained prefix below
+the old suffix preserves the frames, live cursor and checkpoint node ID.
+`coherent_sound` checks the effective cursor of each segment and requires
+all observations of a node at the same instant to agree on its contents
+and parent path. A released ID can be reused at a later instant.
+
+[RecoveryCheckpoint.lean](RustyLR/RecoveryCheckpoint.lean) checks a
+newest-first sequence of calls to `resume_checkpoint` against the saved
+Rust fields. `pop_order` and `drain_order` use `DFS.resume_order` and preserve
+the node, index, checkpoint kind, reduction ID or delayed shift, and error
+span. Only the last alternative releases the pin. `siblings_sound` relates
+the stored choices to a suffix of successful syntax routes. Replaying
+one such choice can create more work. An earlier miss or rejection removes
+that path before the current decision. For a single live call, `step_sound`
+also checks the entire post-call list, including updates to every alias
+of the released pin. `repin_order` shows that these updates preserve all
+remaining controls and decoded stacks.
+
+[RecoverySnapshot.lean](RustyLR/RecoverySnapshot.lean) relates an accepted
+boundary observation to replay from the virtual start and to the complete
+ordered list of alternatives obtained by discarding branches in Rust.
+
+| Result | What it establishes for a checked observation |
+| --- | --- |
+| `checked_step` | A live resume takes exactly the next job and preserves the ordered remainder. An ordinary or error move starts a successful syntax execution on its own lookahead. A parked panic branch has no such execution on the original real token. |
+| `checked_log` | When the result iterator runs to exhaustion, every job visible at any observed pop occurs in the rest of the checked log in order, including duplicates. New jobs may run first. This does not require a caller to consume a lazy iterator. |
+| `checked_gate` | For a completed probe, the expected gate event contains the absolute input position and every physical candidate in order exactly when recovery is enabled, the token is real and no current stack admits a `DFS.Exec`. |
+| `checked_search` | A sufficient depth exists for each observed stack and lookahead. The DFS iterator enumerates those traces in order and restores the older jobs. The test rejects an insufficient bound. |
+| `checked_unwind`, `checked_miss` | The retained segment prefix is the nearest prefix with an error plan, its effective cursor is zero and every parked stack is preserved. A reported miss excludes all physical prefixes. |
+| `checked_routes` | At the retained prefix, the ordered reduction sequences and shift targets in the error plan agree with the full `DFS.Runs` enumeration for any preview window. |
+
+The [Rust observer](../rusty_lr_core/src/parser/nondeterministic/dfs/verification.rs)
+is behind `rusty_lr_core/verification-tests`. The [fixture checker](recovery/Check.lean)
+compares the actual gate log, including failed recovery attempts, with the
+expected events. The live resume hook records control before and after
+each call, including choices created during a single feed or at EOF.
+It distinguishes an insertion from a covered span of any width.
+Boundary observations on independent copies also include range endpoints.
+Rust extraction, ownership, allocation, callback effects,
+location construction and semantic merges remain outside these proofs.
+They impose no additional requirements on [failure histories](../SYNTAX.md#reporting-failures).
+The [experiment log](../research/panic-recovery/README.md) records the
+counterexamples and fixture-specific assumptions.
 
 ## Trust boundary
 
@@ -256,11 +343,18 @@ Arbitrary Rust callbacks and shared-state effects remain subject to the [action]
 ## Development checks
 
 ```sh
+sh verification/recovery/check.sh
 (cd verification && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
 cargo test -p rusty_lr_parser --features verification-tests --lib
 RUSTYLR_REQUIRE_MACRO_VERIFICATION=1 cargo check -p rusty_lr --features derive,verification --tests
 python3 -B verification/check.py target/debug/rustylr
 ```
+
+The [recovery check](recovery/check.sh) builds the Lean proof modules
+and checks generated parsers in a separate Cargo workspace.
+It uses the native checker in CI. Without `RUSTYLR_CHECKER` it interprets
+`Main.lean` for a focused local run. Ordinary parser builds do not import
+the recovery model.
 
 The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `verification`-enabled proc macro with mandatory checking for all expansions, including existing `lr1!` fixtures. Set `RUSTYLR_CHECKER` first. Ordinary builds do not set this variable.
 

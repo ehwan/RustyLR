@@ -127,6 +127,60 @@ mod replay {
     }
 }
 
+mod recovery_gate {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %optimize none;
+        %allow reduce_reduce_conflict('b');
+        %error &'static str;
+        S(char): A 'b' ['w' 'x'] { 'A' } | B 'b' 'y' { 'B' }
+               | B 'b' Bad ['w' 'z'] { '!' } | error ['y' 'z'] { '?' };
+        A: 'a';
+        B: 'a';
+        Bad: { Err::<(), _>("rejected")? };
+    }
+
+    #[test]
+    fn only_paths_reaching_the_current_token_decide_recovery() {
+        // B has a plan for z. Even when its action rejects, A cannot recover.
+        let err = SContext::new()
+            .parse("abz")
+            .unwrap_err()
+            .into_syntax()
+            .unwrap();
+        // Diagnostics may omit failed paths. Only A can report NoAction.
+        let reported_a = err
+            .branch_errors
+            .iter()
+            .any(|e| e.reduce_action_error().is_none());
+        let expected = err.expected_token_str().map(|it| it.collect::<Vec<_>>());
+        assert_eq!(expected, reported_a.then_some(vec!["'w'", "'x'"]));
+
+        // Replaying B stops on x (syntax) or w (action) before the final y.
+        // Both candidates miss '?' and must contribute a recovered result.
+        for (input, want) in [
+            ("aby", "B"),
+            ("abw", "A"),
+            ("abxy", "?"),
+            ("abwy", "?"),
+            ("ab?y", "??"),
+        ] {
+            for cut in 0..=input.len() {
+                let mut ctx = SContext::new();
+                ctx.feed_many(&input[..cut]).unwrap();
+                let results = ctx
+                    .parse_all(&input[cut..])
+                    .unwrap_or_else(|e| panic!("{input} split at {cut} failed with {e}"));
+                assert!(
+                    results.map(Result::unwrap).eq(want.chars()),
+                    "{input} split at {cut}"
+                );
+            }
+        }
+    }
+}
+
 mod recovery {
     use std::cell::Cell;
     thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }

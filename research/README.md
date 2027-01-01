@@ -6,7 +6,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 |---|---|
 | [Opening CLI diagnostics in the Playground](#opening-cli-diagnostics-in-the-playground) | Select a pair by its cell and ordered actions. A replay needs both aligned operations. |
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
-| [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
+| [Playground error recovery](#playground-error-recovery) | Recovering too early adds results. Combining equal stacks drops duplicates. A stale stack can change a recovered answer into an ordinary one without changing the count. |
 | [Runtime bounds on repetition](#runtime-bounds-on-repetition) | A checked loop reduces table rows for bounded fields. Some short failures and incremental inputs take longer. |
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
@@ -47,6 +47,8 @@ A representative production alone mislabeled `(A|B)+` on `abba` after terminal m
 The [browser timeline](../playground/README.md#follow-error-recovery) keeps the failed stacks for the current token until all ordinary alternatives have been exhausted. Recovering immediately would add a result for `aby`. Deduplicating stacks would lose one of the two results for `ab?y`. An earlier replay failure on a buffered token is ineligible. Explore choices on the synthetic symbol before resuming the next saved stack.
 
 The last `@error` alone hides earlier ranges. [Nested JSON recovery](optimization-contracts.md#recovery-and-diagnostic-lifetime) can discard a completed subtree and its diagnostic. Track the synthetic nodes on the selected path and retain the unwind that removed each one. The [tests](../playground/recovery.test.js) cover both surviving and discarded errors. Revisit semantic rejection and merges if the generated parser can supply trusted events.
+
+**2027-01-01 · `40b95f1a` · [Panic recovery across buffered input](panic-recovery/README.md).** Replaying a stale branch on `abxy` can preserve the count while replacing a recovery with an ordinary answer. The ordered DFS proof now lets us check [Rust checkpoint and chain observations](../verification/README.md#checkpoint-and-stack-observations) against the decoded program. Boundary snapshots miss choices created and consumed in one feed. Comparing only flattened stacks misses an obsolete parent link after a shared split. Checking each pop alone misses a skipped sibling. The remaining question is how to establish the observation relation for every Rust mutation, including semantic merges, without assuming a faithful export.
 
 ## Runtime bounds on repetition
 
