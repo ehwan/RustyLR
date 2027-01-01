@@ -363,7 +363,10 @@ run_cmd do
 open Lean in
 def readPayload (text : String) : Except String Payload := do
   let records : Array (String × Json) ← fromJson? (← Json.parse text)
-  unless records[0]? == some ("version", toJson 3) do throw "expected a v3 certificate"
+  -- Only the final encoding is used here. Its schema is shared by the
+  -- original study and the version with input classifier evidence.
+  unless records[0]? == some ("version", toJson 3) || records[0]? == some ("version", toJson 4) do
+    throw "expected a v3 or v4 certificate"
   let some ("encoding",data) := records.back? | throw "missing encoding"
   let p : Payload ← fromJson? data
   unless toJson p == data do throw "unexpected encoding fields"

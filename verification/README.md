@@ -109,14 +109,32 @@ incompatible contexts. The bound can therefore be conservative. See the
 
 In [Main.lean](Main.lean), `validateDepth_erase` proves that requesting the
 report preserves the ordinary verification result and rejection message.
-All checks, including [ambiguity replay](#ambiguity-replay) and the
-counted layout check, must succeed before the checker prints a bound.
+All checks, including [ambiguity replay](#ambiguity-replay), counted layout
+and [checkpoint queries](#checkpoint-queries), must succeed before the
+checker prints a bound.
 `validateDepth_sound` covers all finite prefixes of the decoded machine,
 including failures and branches skipped by preview. `DFS.Bounded.jobs`
 applies the budget to each active or saved stack separately.
 `DFS.Bounded.suspended` extends this to an incremental pause. After the
 virtual start, the bound can use the number of ordinary tokens received
 so far, since EOF alone completes the framing even for a failing input.
+
+[Queries.Depth](RustyLR/QueryDepth.lean) covers the live stacks obtained
+after replay and every reduction or shift visited by an EOF probe on an
+ordinary prefix of length **n**. Use **n + 1** for a candidate ordinary
+token, even if that probe never shifts. Every current stack must be
+reachable on the prefix, as proved at an exhaustive syntax pause.
+The synthetic `error` probe can exceed both budgets. For example, in
+`S: 'x' | 'y' A B C D error 'z';` with four empty productions, probing
+`error` after `y` pushes all four frames before shifting. They contribute
+nothing to the cost of an ordinary token. The budget therefore does not
+cover the entire `expected_token()` search.
+
+`Queries.LocalDepth` gives a separate bound from any valid stack. Add
+`Ranking.cost` for the actual replay columns and the proposed lookahead,
+including `error`, to the starting height. In the example the initial
+frame, virtual start, `y`, four reductions and error shift reach the
+bound of eight frames. This theorem needs no accepting continuation.
 
 The number of checkpoints, replay storage, total search work and allocated
 bytes remain outside the bound. The [counted driver](Encoding.md#counted-repetitions),
@@ -166,12 +184,14 @@ table. It does not assign ranks to semantic results across translations.
 
 ## What is checked
 
-[Main.lean](Main.lean) accepts version 3 certificates. The generator records
+[Main.lean](Main.lean) accepts version 4 certificates. The generator records
 the emitted grammar, the production usage mask and the declarations needed
 to reconstruct LR tables. The checker compares precedence, associativity,
 error precedence and the fallback terminal across the original grammar,
-normalization and emission. Version 2 lacks this evidence. Rebuild the
-generator and checker together and regenerate older files.
+normalization and emission. Version 4 adds the input classifier, literal
+ranges, pattern order and empty fallback to the generator header. Older
+certificates lack this evidence. Rebuild the generator and checker together
+and regenerate older files.
 
 All builds include normalization, early LR states, pruning and encoding.
 An [empty terminal set](Grammar.md#empty-terminal-sets) also requires a
@@ -195,6 +215,7 @@ must use the checked rows and production metadata.
 | [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
 | [Syntax recognition](Grammar.md#syntax-recognition) | Check equality of the unfiltered grammar languages and preservation of success and failure under the declared conflict policy for every start and finite input. |
 | [Ordered syntax paths](#ordered-syntax-paths) | Check virtual starts, EOF, decoded choices, stack safety and termination on all finite inputs. |
+| [Checkpoint queries](#checkpoint-queries) | Check classification, one-token shifts, goto reports, buffered alternatives, EOF and diagnostic scope. |
 
 `Tables.check_sound` states that successful replay gives logical tables that agree from the root along **every finite path**, including paths looping through a cycle. A path selects successor positions. At the endpoint both walks fail or both expose the same ordered row after renaming destinations. Observations include reductions, preferences, shift and goto labels, push flags, folds and multiplicities. The physical interpretation of a chain is part of the model.
 
@@ -401,6 +422,123 @@ They impose no additional requirements on [failure histories](../SYNTAX.md#repor
 The [experiment log](../research/panic-recovery/README.md) records the
 counterexamples and fixture-specific assumptions.
 
+## Checkpoint queries
+
+For a complete certificate, [`validate_sound`](Main.lean) supplies
+[`Classifier.Valid`](RustyLR/Classifier.lean) and
+[`Queries.Valid`](RustyLR/QueryTables.lean) for the same grammar, start
+symbols, conflict policy and physical table. No example inputs or user
+actions are needed to check these results.
+
+| Query | Meaning in a valid snapshot |
+| --- | --- |
+| `can_feed(token)` | The class of the token can shift after zero or more reductions on that same lookahead from at least one current stack. |
+| `can_accept()` | The same test on EOF, equivalent to success with exactly EOF remaining. |
+| `expected_token().0` | All shiftable public classes, in discriminant order without duplicates. This includes a shiftable `error` or EOF and omits an empty literal fallback. |
+| `expected_token().1` | All goto labels visible before or during a reduction prefix, including a prefix with no final shift. Each prefix uses one fixed lookahead. |
+| Failure diagnostics | Only the `NoAction` stacks at the reported input index contribute. The result excludes `error` and the empty fallback. The result is `None` if there are no such stacks. A stack with no visible shift can give `Some([])`. |
+
+[Classification](RustyLR/Classifier.lean) checks byte and ASCII lookup
+tables and non-ASCII arms against the recorded intervals of the original
+terminal identities. Checking the breakpoints of both partitions covers
+all 256 bytes and every Unicode scalar value, excluding surrogates. Each
+visible literal class has a concrete witness. Merging the fallback with
+an explicit range can keep that class visible even when the ranges cover
+the entire domain. For custom tokens, the theorem quantifies over all
+outcomes of the Rust patterns in declaration order. It preserves the
+first match, including an earlier pattern mapped to the fallback.
+Each ordinary custom class has a symbolic witness. One pattern matches
+or every pattern fails. Whether such a Rust value exists depends on the
+token type and the patterns.
+
+[Replay](RustyLR/QueryReplay.lean) starts with the active stack and the
+untried moves in each checkpoint. A saved move must be enabled at the
+recorded stack and lead to a shift of the saved lookahead. Its continuation
+must consume the entire remaining buffer. A saved recovery can finish its
+error shift, retry the offending token once and absorb it only if that
+retry has no shift. A saved panic search takes the deepest eligible prefix. Later
+misses cannot start fresh recovery. Missing input at a checkpoint gives
+no contribution in the model. An inactive context has no current stacks.
+Dropping exhausted cursors, trimming up to the oldest remaining checkpoint
+and rebasing the buffer indices preserve all three answers.
+
+[The single-lookahead search](RustyLR/Queries.lean) derives its bound
+from the checked DFS rank, including nullable reductions. Theorems cover
+all stacks built by machine moves and recovery pops, and all finite
+buffers. [Memoization](RustyLR/QueryMemo.lean) can suppress repeated
+visits to the same stack on one lookahead and coalesce equal stacks after
+each replayed shift. This preserves membership. The ordered parser must
+still retain the individual branches.
+
+[The query decoder](RustyLR/QueryLayout.lean) reconstructs keys,
+gotos, chain offsets and rule shapes from the occupied flat or shared
+packed slots. [Enumerating only those keys](RustyLR/QueryEnumeration.lean)
+and immediately reporting reduction-free cells gives exactly the same
+answers as testing all columns. Only the initial row can have a virtual
+start key. No shift, including a folded append, can expose the initial
+row at the top. Consequently, the physical key iterators need no additional
+filter for virtual starts after the start shift. Every goto key is in
+range and chain rows have no gotos. [The answer proofs](RustyLR/QueryAnswers.lean)
+cover normalization and the separate failure scope. When the failure
+stacks at the reported position have exactly the same membership as the
+live stacks of an active context, only the `error` class is removed.
+
+[Incremental search](RustyLR/QueryOnline.lean) projects the active job
+and saved DFS cursors into a single buffer. Each saved cursor represents
+the exact suffix left after at least one choice. [Direct replay](RustyLR/QueryCursor.lean)
+can read the saved reductions in reverse storage order and push only
+the target state of a delayed shift. This gives the same stack list as
+checking the choices again. For a supplied recovery checkpoint the saved
+actions must belong to the error cell, and a delayed shift must have
+competed with a reduction. Virtual start columns cannot reduce or retain a
+pending choice. Removing the start restores zero-based ordinary token
+indices and preserves the remaining cursors and their input positions.
+At the first exhaustive syntax pause, the union of current stacks equals
+the stacks reachable by reading the prefix from the root. This holds for
+every partition, including empty chunks, and every preview window.
+`Queries.RawShifts` equates the next shift with consuming that longer
+prefix in the original conflict-resolved LR rows, before forced units
+and folds. For every declared start and legal input prefix,
+`Queries.Recognizes` equates `can_accept` with recognition under the
+original conflict policy. A specified suffix after a proposed token,
+followed by EOF, gives the corresponding theorem for the longer word.
+`Completable` quantifies over all finite suffixes of inhabited ordinary
+classes. It is equivalent to the existence of an accepting input suffix,
+using symbolic outcomes for custom patterns. The synthetic `error` token,
+EOF, virtual starts and empty fallback cannot serve as input witnesses.
+The one-token shift alone need not have **any**
+accepting continuation. [The counterexample](QueryTests.lean) checks an
+EOF-free closed set of states of a [generated grammar](../rusty_lr/tests/checkpoint_queries.rs).
+
+[A failed syntax-only attempt](RustyLR/QueryFailure.lean) can also be
+checked by replaying the prefix from the root. If no current stack can
+shift the proposed lookahead, no suffix can rescue that prefix and token.
+Before recovery, the failing stacks at that token coincide with the
+current stacks. Earlier failures and action rejections add no classes.
+This result requires an exhaustive syntax pause. It applies even when
+there are no current stacks, in which case there is no diagnostic there.
+
+A further refill extends the remaining jobs. Discarding a branch removes
+only the active job, even if an untried sibling reaches an equal stack.
+A filtered search or a snapshot after recovery has the local replay
+contract. It need not contain every derivation of the original prefix.
+
+[Stack transport](RustyLR/QueryTransport.lean) starts at the table after
+forced reductions and folds. It covers [ordinary state maps](RustyLR/QueryAlignment.lean),
+[lookahead merging](RustyLR/QuerySharing.lean) and compression, including
+replay at saved positions and diagnostics for the same failure log.
+`Lookahead.same_plans` preserves productive choices and
+`Lookahead.same_reports` allows a different witness for a whole goto
+prefix. The checker also compares goto columns that no successful
+reduction uses. Goto labels refer to the emitted grammar. Earlier grammar
+rewrites may remove nonterminals.
+
+The model has no action dispatcher. The proof does not determine which
+actions reject, which checkpoints a Rust driver stores, or which failure
+position and stacks it selects. It assumes faithful storage of the recorded
+logical stacks and input classes. Allocation, callbacks, token pattern
+execution and implementation of the query loops remain outside this proof.
+
 ## Trust boundary
 
 [Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
@@ -409,8 +547,9 @@ The trusted steps include parsing and typing the original grammar, extracting
 the declarations, Rust emission, compilation and the runtime. The checker
 reconstructs the builder's LR rows from the recorded productions and policy.
 The [recognition proof](Grammar.md#syntax-recognition) compares syntax
-on the original token identities. It assumes the classifier and generated
-Rust implement the recorded identities and the checked operations.
+on the original token identities. The classifier proof uses the recorded
+source ranges or pattern outcomes. Extracting those inputs and emitting
+Rust that implements the checked operations remain trusted.
 Arbitrary Rust callbacks and shared-state effects remain subject to the [action](../SYNTAX.md#reduce-actions) and [result-order](../RUNTIME.md#result-order) contracts.
 
 ## Development checks
@@ -431,6 +570,35 @@ the recovery model.
 
 The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `verification`-enabled proc macro with mandatory checking for all expansions, including existing `lr1!` fixtures. Set `RUSTYLR_CHECKER` first. Ordinary builds do not set this variable.
 
-[Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
+[Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. [Query tests](QueryTests.lean) use certificates from the same grammar sources as the API regressions and compare queries with fresh DFS searches. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 
 CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.
+
+### Tagged stack plans
+
+With `verification-tests`, the generator unit tests also check a separate
+`stack` fragment during emission. The [emitter](../rusty_lr_parser/src/grammar/emit/stack.rs)
+uses one plan to generate Rust and report the reads, locations and result
+store for each eligible reduction. The [checker](RustyLR/Stack.lean) derives
+the required production IDs from the final grammar, action summaries and LR
+rows. Each ID must appear exactly once in production order, with every RHS
+occurrence in pop order. Generated list patterns retain this requirement
+even when a private accumulator changes their storage type.
+
+The check covers eager, typed custom actions that move the payload out of
+the first RHS slot and reuse that slot in the tagged stack. Actions with
+aliases or inlined helpers are excluded.
+The generator supplies the location type and private accumulator types.
+Lean checks the repetition and wrapper relationships, the physical type
+keys including boxing, the source of each binding and the goto guard.
+It assumes the Rust list rewrite is valid. Column storage, other reduction
+shapes and the driver's computation of the parent span remain outside this check.
+
+`SemanticStack.verify_sound` relates accepted entries to the required
+sequence. Given incoming frames that supply the expected slots and an
+allowed goto, `matchesPlan_valid` establishes the premises of
+`reduction_sound`. The latter preserves the named inputs, caller stacks,
+result or rejection for a fixed action and parent span. The ordinary
+generator certificate and CLI replay omit this development fragment. The
+[executable study](../research/semantic-stack/README.md) compares actual
+generated methods and checks unit paths, mutations and corpus coverage.

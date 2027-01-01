@@ -1,0 +1,25 @@
+[workspace]
+
+[package]
+name = "semantic-stack"
+version = "0.0.0"
+publish = false
+edition = "2024"
+rust-version = "1.101"
+
+[dependencies]
+rusty_lr = { path = "../../rusty_lr" }
+
+[build-dependencies]
+rusty_lr_parser = { path = "../../rusty_lr_parser", features = ["certificate-data"] }
+serde_json = "1"
+syn = { version = "3.0", features = ["full", "extra-traits"] }
+quote = "1"
+
+[dev-dependencies]
+rusty_lr_parser = { path = "../../rusty_lr_parser", features = ["certificate-data"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = false

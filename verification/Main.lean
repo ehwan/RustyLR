@@ -2,10 +2,13 @@ import RustyLR.Conflict
 import RustyLR.Counted
 import RustyLR.DFSTables
 import RustyLR.Early
+import RustyLR.GeneratorHeader
 import RustyLR.GrammarPath
 import RustyLR.LR
 import RustyLR.MergeOrder
 import RustyLR.Policy
+import RustyLR.QueryTables
+import RustyLR.Stack
 import RustyLR.StackDepth
 import RustyLR.Values
 
@@ -51,13 +54,6 @@ def checkGrammarPasses (input changes output : Json)
     unless (starts ++ merges).qsort (· < ·) == t.roots do throw "changed protected roots"
   return ⟨a,t,d⟩
 
-structure Header where
-  optimized : Bool
-  final : Values.Snapshot
-  used : Array Bool
-  lr : LR.Policy
-  deriving FromJson, ToJson
-
 def productionShapes (final : Values.Snapshot) : Array (Nat × Nat) := Id.run do
   let mut rules := #[]
   for n in [:final.ir.nts.size] do
@@ -79,7 +75,7 @@ structure Assembly where
 
 /-- Ordinary passes can be checked here. Keep a merge and its compression
     together for one check against the rules and rows of the encoding. -/
-def checkTables (header : Header) (stages records : Records)
+def checkTables (header : GeneratorHeader) (stages records : Records)
     (before : Option Values.Snapshot) : Except String Assembly := do
   let optimized := header.optimized
   let final := header.final
@@ -136,6 +132,7 @@ structure Emission where
   transformations : List Language.Step
   builder : LR.Builder
   grammar : Values.Snapshot
+  classifier : Classifier.Evidence
   route : DFS.Route
   payload : Encoding.Payload
   counted : Option Counted.Plan
@@ -148,7 +145,7 @@ private def ambiguityRecord : Option (String × Json) → Except String (Option 
 /-- Normalization may expand optional cycles or rotate a repetition.
     Use the actual post-normalization grammar to check production numbers
     and arities in every layout, including completely unoptimized builds. -/
-def emission (header : Header) (before : Option Rewrites) (records : Records) :
+def emission (header : GeneratorHeader) (before : Option Rewrites) (records : Records) :
     Except String Emission := do
   let final := header.final
   let some ("encoding", payload) := records.back? | throw "missing encoding"
@@ -169,7 +166,7 @@ def emission (header : Header) (before : Option Rewrites) (records : Records) :
   -- Sharing.verify compares the compression output directly to source.states.
   if route.sharing.isNone && rows != source.states then throw "encoding a different LR table"
   let declared := (before.map (fun (r : Rewrites) => r.trace.lr)).getD builder.trace.lr
-  return ⟨original,declared,path.toList,builder,final,route,p,counted,ambiguities⟩
+  return ⟨original,declared,path.toList,builder,final,header.classifier,route,p,counted,ambiguities⟩
 
 /-- Internal hooks are also used for grammars that never reach emission. -/
 def fragment (records : Records) : Except String Unit := do
@@ -195,6 +192,9 @@ def fragment (records : Records) : Except String Unit := do
     checkSharing route.sharing (productionShapes header.final) output
     LR.checkBuilder builder
     Conflict.check builder (← ambiguityRecord records[1]?)
+  | #[("stack",v)] =>
+    let (h,rows,plans) ← decode (α := GeneratorHeader × Array Encoding.State × SemanticStack.Report) v
+    SemanticStack.verify h.final h.optimized h.used rows plans
   | #[("encoding",v)] =>
     let p : Encoding.Payload ← decode v
     -- A counted layout also needs the private productions and the row map.
@@ -204,9 +204,9 @@ def fragment (records : Records) : Except String Unit := do
 
 /-- Check one complete versioned envelope, including all LR trials. -/
 def validatedPayload (records : Records) : Except String Emission := do
-  unless records[0]? == some ("version", toJson 3) do throw "unsupported generator certificate version"
+  unless records[0]? == some ("version", toJson 4) do throw "unsupported generator certificate version"
   let some ("generator", raw) := records[1]? | throw "missing generator header"
-  let header : Header ← decode raw
+  let header : GeneratorHeader ← decode raw
   let empty := match records[2]? with
     | some ("emptySets",v) => some v
     | _ => none
@@ -235,7 +235,8 @@ def Emission.linked (out : Emission) : Bool :=
   out.builder.raw.rules == (Normalization.productions g.ir).map Normalization.builderRule &&
   s.rules == productionShapes g && s.starts == g.starts.size &&
   s.terminals == g.ir.classes.size && s.nonterms == g.ir.nts.size &&
-  out.original.starts.size == g.starts.size && out.original.ir.owners.size == g.ir.owners.size
+  out.original.tokenType == g.tokenType && out.original.starts.size == g.starts.size &&
+  out.original.ir.owners.size == g.ir.owners.size
 
 def Emission.Linked (out : Emission) : Prop :=
   let s := out.payload.source
@@ -245,7 +246,8 @@ def Emission.Linked (out : Emission) : Prop :=
   out.builder.raw.rules = (Normalization.productions g.ir).map Normalization.builderRule ∧
   s.rules = productionShapes g ∧ s.starts = g.starts.size ∧
   s.terminals = g.ir.classes.size ∧ s.nonterms = g.ir.nts.size ∧
-  out.original.starts.size = g.starts.size ∧ out.original.ir.owners.size = g.ir.owners.size
+  out.original.tokenType = g.tokenType ∧ out.original.starts.size = g.starts.size ∧
+  out.original.ir.owners.size = g.ir.owners.size
 
 theorem Emission.linked_sound {out : Emission} (ok : out.linked = true) : out.Linked := by
   simp only [linked,Bool.and_eq_true,beq_iff_eq,and_assoc] at ok
@@ -259,6 +261,10 @@ def Emission.shortcuts (out : Emission) : Except String Unit :=
   if out.route.shortcuts out.payload.source out.builder.raw.states then .ok ()
   else .error "unproven forced reductions"
 
+def Emission.classification (out : Emission) : Except String Unit :=
+  if Classifier.check out.classifier out.grammar out.declared.otherToken out.payload.source.terminals
+  then .ok () else .error "invalid terminal classifier or empty fallback"
+
 private def Emission.prepare (out : Emission) : Except String Unit := do
   unless out.linked do throw "grammar and production metadata disagree"
   Language.verify (Language.view out.original) (Language.view out.grammar) out.transformations
@@ -266,19 +272,23 @@ private def Emission.prepare (out : Emission) : Except String Unit := do
   Conflict.check out.builder out.ambiguities
   checkSharing out.route.sharing out.payload.source.rules out.payload.source.states
 
-private def Emission.finish (out : Emission) : Except String Unit := do
+private def Emission.finish (out : Emission) (m : Encoding.Logical) : Except String Unit := do
   out.handles
   out.shortcuts
-  out.route.checkLayout out.payload
+  out.route.checkRows out.payload.source m
   Counted.verify out.grammar out.payload out.counted
+  Queries.Layout.verifyRows out.payload m
+  out.classification
 
 -- Inspect the witness once and release it before the remaining checks.
 -- Only a fully checked emission can return a report.
 private def Emission.checkWith {α : Type} (out : Emission)
     (report : DFS.Table → DFS.Ranking → α) : Except String α := do
   out.prepare
-  let x ← DFS.verifyWith out.payload report
-  out.finish
+  -- Share logical rows. The physical decoders still read their own evidence.
+  let m ← Encoding.logical out.payload
+  let x ← DFS.verifyRowsWith out.payload m report
+  out.finish m
   return x
 
 def Emission.check (out : Emission) : Except String Unit :=
@@ -296,9 +306,19 @@ def validateDepth (records : Records) : Except String DFS.StackDepth :=
 
 private theorem Emission.checkWith_ok {α : Type} {out : Emission} {x : α} {report}
     (ok : out.checkWith report = .ok x) :
-    out.prepare = .ok () ∧ DFS.verifyWith out.payload report = .ok x ∧ out.finish = .ok () := by
-  cases hp : out.prepare <;> cases hd : DFS.verifyWith out.payload report <;>
-    cases hf : out.finish <;> simp_all [checkWith,bind,Except.bind,pure,Except.pure]
+    out.prepare = .ok () ∧ DFS.verifyWith out.payload report = .ok x ∧
+      ∃ m, Encoding.logical out.payload = .ok m ∧ out.finish m = .ok () := by
+  unfold checkWith at ok
+  cases hp : out.prepare with
+  | error => simp [hp,bind,Except.bind] at ok
+  | ok =>
+    cases hm : Encoding.logical out.payload with
+    | error => simp [hp,hm,bind,Except.bind] at ok
+    | ok m =>
+      refine ⟨rfl,?_,m,rfl,?_⟩ <;>
+        cases hd : DFS.verifyRowsWith out.payload m report <;>
+        cases hf : out.finish m <;>
+        simp_all [DFS.verifyWith,bind,Except.bind,pure,Except.pure]
 
 /-- Asking for a report preserves both acceptance and the rejection diagnostic. -/
 theorem validateDepth_erase (records : Records) :
@@ -308,11 +328,19 @@ theorem validateDepth_erase (records : Records) :
   | error => rfl
   | ok out =>
     have erase := DFS.verifyWith_erase out.payload (DFS.depthReport out.payload.source)
-    unfold DFS.verify at erase
+    unfold DFS.verify DFS.verifyWith at erase
     simp only [Emission.check,Emission.checkWith,bind,Except.bind]
-    rw [← erase]
-    cases out.prepare <;> cases DFS.verifyWith out.payload (DFS.depthReport out.payload.source) <;>
-      cases out.finish <;> rfl
+    cases out.prepare with
+    | error => rfl
+    | ok =>
+      cases hm : Encoding.logical out.payload with
+      | error => rfl
+      | ok m =>
+        simp only [hm,bind,Except.bind] at erase
+        simp only
+        rw [← erase]
+        cases DFS.verifyRowsWith out.payload m (DFS.depthReport out.payload.source) <;>
+          cases out.finish m <;> rfl
 
 theorem validateDepth_sound {records : Records} {d : DFS.StackDepth}
     (ok : validateDepth records = .ok d) :
@@ -347,19 +375,31 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
       Marked.Preserved out.original out.grammar out.payload out.declared ∧
       DFS.Terminates out.payload.source out.builder.raw.states ∧
       Handles.Valid out.grammar out.payload.source out.builder.raw ∧
-      Counted.Valid out.grammar out.payload out.counted := by
+      Counted.Valid out.grammar out.payload out.counted ∧
+      Classifier.Valid out.classifier out.grammar out.declared.otherToken out.payload.source.terminals ∧
+      Queries.Valid out.classifier out.original out.grammar out.declared out.payload out.route
+        out.builder.raw.states := by
   unfold validate at ok
   split at ok <;> try contradiction
   rename_i out parsed
-  obtain ⟨before,dfs,after⟩ := Emission.checkWith_ok ok
+  obtain ⟨before,dfs,m,hm,after⟩ := Emission.checkWith_ok ok
   unfold Emission.prepare at before
   split at before <;> try contradiction
   rename_i linked
   unfold Emission.finish at after
   simp only [join_checks] at before after
   obtain ⟨words,builder,ambiguities,merge⟩ := before
-  obtain ⟨handles,early,layout,counted⟩ := after
-  obtain ⟨m,hm,encoding,_⟩ := DFS.verify_sound dfs
+  obtain ⟨handles,early,aligned,counted,physical,cls⟩ := after
+  have layout : out.route.checkLayout out.payload = .ok () := by
+    rw [DFS.Route.checkLayout,hm]; exact aligned
+  have queries : Queries.Layout.verify out.payload = .ok () := by
+    rw [Queries.Layout.verify,hm]; exact physical
+  unfold Emission.classification at cls
+  split at cls <;> try contradiction
+  rename_i classifier
+  obtain ⟨_,eq,encoding,_⟩ := DFS.verify_sound dfs
+  rw [hm] at eq
+  cases eq
   unfold Emission.handles at handles
   split at handles <;> try contradiction
   rename_i handleOK
@@ -374,12 +414,15 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
   have sound := Handles.verify_sound handleOK
   obtain ⟨complete,finite,checked⟩ := Marked.verify_sound builder same sound
   have compiled := DFS.Route.compiled realized ordered short
-  obtain ⟨policy,_,_,_,_,_,_,_,starts,tokens⟩ := Emission.linked_sound linked
+  obtain ⟨policy,_,_,_,_,_,_,_,_,starts,tokens⟩ := Emission.linked_sound linked
   have recognition := Recognition.sound starts tokens same sound complete compiled
+  have preserved := Marked.preserved starts tokens checked recognition
+  rw [← policy] at preserved
+  have classes := Classifier.check_sound classifier
   exact ⟨out,parsed,Emission.linked_sound linked,same,complete,Conflict.check_sound ambiguities,
     by simp [Encoding.verify,hm,bind,Except.bind,encoding],ordered,shared,realized,short,compiled,
-    recognition,by rw [policy]; exact Marked.preserved starts tokens checked recognition,
-    finite,sound,Counted.verify_sound counted⟩
+    recognition,preserved,finite,sound,Counted.verify_sound counted,classes,
+    Queries.verify_sound tokens dfs queries classes preserved short shared layout⟩
 
 private inductive Request
   | ordinary

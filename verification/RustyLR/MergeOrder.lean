@@ -29,7 +29,7 @@ def machine (m : Model) (symbol : Nat → Encoding.Symbol) (ext : Bool) : Machin
 
 -- A predecessor edge is required at each actual pop, including a pop
 -- exposing a frame pushed before the current lookahead.
-private def linked (m : Model) : List Position → Prop
+def linked (m : Model) : List Position → Prop
   | q :: b :: xs => b.1 ∈ m.pred q.1 ∧ linked m (b :: xs)
   | _ => True
 
@@ -46,7 +46,7 @@ private theorem dropped {stack : List Position} (ok : linked m stack) (n : Nat) 
       | nil => trivial
       | cons => rw [linked] at ok; exact ok.2
 
-private theorem exposed {k q xs b ys} (ok : linked m (q :: xs))
+theorem exposed {k q xs b ys} (ok : linked m (q :: xs))
     (pop : (q :: xs).drop k = b :: ys) :
     Pop m k q.1 (xs.map Prod.fst) b.1 (ys.map Prod.fst) := by
   induction k generalizing q xs with
@@ -60,7 +60,7 @@ private theorem exposed {k q xs b ys} (ok : linked m (q :: xs))
       rw [linked] at ok
       exact .step ok.1 (ih ok.2 pop)
 
-private theorem preserved (t : Nat → Encoding.Symbol) (b : Bool)
+theorem preserved (t : Nat → Encoding.Symbol) (b : Bool)
     {c : Config} (ok : linked m c.stack) (act : Move) :
     linked m (child (machine m t b) c act).stack := by
   rcases c with ⟨_|⟨q,xs⟩,_|⟨a,as⟩,h⟩ <;>
@@ -150,7 +150,7 @@ private theorem live_moves (agree : Compatible m) {c : Config} {n : Nat}
   obtain ⟨atShift,trace,plan⟩ := first_plan ok live
   simp [moves,machine,agree _ atShift _ _ trace ext plan]
 
-private theorem common_child (m : Model) (s : Nat → Encoding.Symbol) (c : Config) (act : Move) :
+theorem common_child (m : Model) (s : Nat → Encoding.Symbol) (c : Config) (act : Move) :
     child (machine m s false) c act = child (machine m s true) c act := by
   rcases c with ⟨_|⟨q,xs⟩,_|⟨a,as⟩,h⟩ <;> cases act <;> rfl
 
@@ -218,6 +218,7 @@ def Sharing.verify (s : Sharing) (rules : Array (Nat × Nat))
 def Sharing.Valid (s : Sharing) (source : Encoding.Source) : Prop :=
   ∃ m, prepare source.rules s.proposal = .ok m ∧
     m.before = s.proposal.input ∧ m.rules = source.rules ∧ m.Ordered ∧
+    check source.rules s.proposal = .ok () ∧
     s.proposal.output = s.compression.input ∧ s.compression.output = source.states ∧
     Tables.Correspond {s.proposal with pass := "Minimize", input := m.rows}
       s.compression source.states ∧
@@ -239,7 +240,7 @@ theorem Sharing.sound {s : Sharing} {source : Encoding.Source}
       obtain ⟨m,prepared,ordered⟩ := same_order first
       obtain ⟨src,rules,exactMap⟩ := quotient prepared
       simp only [first,last,bind,Except.bind] at ok
-      refine ⟨m,prepared,src,rules,ordered,linked.1.2,linked.2,?_,guards_sound ok,ok⟩
+      refine ⟨m,prepared,src,rules,ordered,first,linked.1.2,linked.2,?_,guards_sound ok,ok⟩
       rw [← linked.2]
       exact Tables.compose exactMap last rfl linked.1.1 linked.1.2
 

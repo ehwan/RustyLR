@@ -125,7 +125,7 @@ def timings(checker, certs):
         print(path.stem, *(f"{v:.3f}" for v in stats), flush=True)
 
 
-def check(cli, folder, cases, cost, timed):
+def check(cli, folder, cases, cost, timed, static_only=False):
     checker = os.environ.get("RUSTYLR_CHECKER", VERIFY / ".lake/build/bin/rustylr-check")
     certs = []
     for name, (source, _) in cases.items():
@@ -137,7 +137,7 @@ def check(cli, folder, cases, cost, timed):
         cert = folder / f"{name}.json"
         log = run(cli, "--no-format", "--emit-certificate", cert, path, cert.with_suffix(".rs"))
         records = json.loads(cert.read_bytes())
-        assert records[0] == ["version", 3]
+        assert records[0] == ["version", 4]
         if name == "slope":
             check_two_frames(dict(records)["encoding"]["source"])
         if name == "multiple":
@@ -174,6 +174,8 @@ def check(cli, folder, cases, cost, timed):
         print(run(cost.resolve(), *certs), end="")
     if timed:
         timings(checker, certs)
+    if static_only:
+        return
 
     # Compile the emitted modules against this tree's runtime only.
     (folder / "Cargo.toml").write_text(f"""
@@ -201,6 +203,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path)
     parser.add_argument("--corpus", action="store_true", help="also inspect 14 repository tables")
+    parser.add_argument("--static-only", action="store_true", help="skip the generated Rust probe")
     parser.add_argument("--cost", type=Path, help="native Cost.lean benchmark executable")
     parser.add_argument("--timings", action="store_true", help="measure paired end-to-end replay")
     args = parser.parse_args()
@@ -208,4 +211,4 @@ if __name__ == "__main__":
     target.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=target) as tmp:
         check(args.cli.resolve(), Path(tmp), CASES | CORPUS if args.corpus else CASES,
-              args.cost, args.timings)
+              args.cost, args.timings, args.static_only)

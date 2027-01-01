@@ -14,6 +14,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
 | [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
 | [Merging resolved LR states](#merging-resolved-lr-states) | Checked partial merging kept the priority split and reduced 334 states to 94. An unchecked union revived a discarded path. |
+| [Expected tokens across checkpoints](#expected-tokens-across-checkpoints) | A shift may have no accepting suffix. Only fully replayed alternatives contribute to live queries. Reported failures can have a different set. |
 | [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
 | [Navigating large Playground trees](#navigating-large-playground-trees) | Center the current root. Compare branch choices on their shared path, since the last restore can belong to a later split. |
 | [Editing large Playground grammars](#editing-large-playground-grammars) | Render visible lines and handle a single very long line separately. A keyboard jump must consume Enter before focusing the source. |
@@ -23,7 +24,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Moving the JSON parser alone reversed the Batch and Speed ranking. Branch misses depended on the function address. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
-| [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
+| [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
 
 ## Shipping the Lean checker
@@ -93,6 +94,12 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 Looking farther ahead cannot recover the caller when two prefixes have the same remaining input. The [stack check](../verification/README.md#lookahead-merging) keeps the current token fixed. A witness for an expected nonterminal cannot restart at an intermediate goto. Checking every reduction in the driver slowed whitespace-heavy JSON considerably. Testing the exposed caller before collapsing the ignored suffix restored the fast path. Measure guard costs separately from state counts. Semantic merges, arbitrary action effects on impossible paths and globally minimal partitions remain outside the guarantee.
 
 With the same checkout and only adoption of this pass toggled, [four release layouts](../benchmark/README.md#reading-a-layout-comparison) gave 0.993× across 84 cases and 0.981× across the 24 cases whose tables shrank. JSON went from 120 states to 102 at 1.046×. The large DSL went from 838 to 592 at 0.930× and the calculator with locations went from 30 to 26 at 0.884×. The latter two slowed down at every offset. A trial using a spare length bit on short productions cut calculator instruction counts by 2–3% but changed direction across offsets. Can an estimate of guard cost improve automatic selection without requiring representative inputs?
+
+## Expected tokens across checkpoints
+
+**2027-01-01 · `89e5f49a`, revisited on `f4acb4e9`.** The [integrated query checker](../verification/README.md#checkpoint-queries) replaces the prototype after the ordered DFS and recognition proofs landed. The checked ranking and suspended jobs now connect the single-stack merge results to buffered alternatives in real generated tables. In a smaller version of [pruned](../example/diagnostics/pruned.rustylr), `S: 'a' Y 'y' | 'b'; Y: 't' | Y E 'y'; E: %prec 'y';` with `%left 'y';` can shift `t` after `a`. Every `y` extends `Y`, so the caller can never finish. Keep completion separate from a one-token query.
+
+On [`sxp`](../rusty_lr/tests/checkpoint_queries.rs), the live set contains `a b d u` and EOF. One alternative cannot replay `p`. Another can replay it syntactically but rejects the earlier `x` in an action. Feeding `d` therefore reports only `a b u` and EOF. Exhaustive syntax-only failure before recovery gives the live classes except for `error`. After action rejection the checked diagnostic contract uses the supplied failure log. Extending it to Rust execution still requires showing how the driver constructs that log, records recovery and stores the logical stacks. Two unvisited branches can reach the same stack. Coalescing them in a query preserves membership, but doing so in the parser can lose a result after a discard.
 
 ## Shared packed parse forests
 
@@ -178,6 +185,10 @@ The [integrated verifier](../CONTRIBUTING.md#verify-lr-table-transformations) re
 **2026-12-31 follow-up at `aad94949`.** An unused, retained `Unused(char): 'x' 'y'!;` still needs the value of `'x'` to compile. Starting from observable effects alone would miss clearing the terminal’s `data_used` flag. The [demand check](../verification/RustyLR/Values.lean) now follows dependencies of retained computations too. It trusts the action summaries. The [unit substitution check](../verification/Grammar.md#action-timing-and-priority) also checks how the helper definitions arise.
 
 **2026-12-31 follow-up to `eba528ae`.** [Lean validation](../verification/README.md) now shares grammar snapshots across both value passes and the intervening rewrite trace. Swapping the names in `a=E b=E { a - b }` preserves both read positions but changes the result. Keep binding identity and merge bodies in the evidence. The table proof covers arbitrary finite walks and emission checks the final row image against the encoder input.
+
+**2027-01-01 · `89e5f49a` · [Semantic stack bindings](semantic-stack/README.md).** With the grammar and action unchanged, swapping two generated `char` reads in `lhs=Atom sep=Skip rhs=Atom` changed the difference on `932` from 7 to −7. Swapping only the locations kept 7. Lean rejected both and caught a missing operand even when the added discard agreed with the push bit. An incorrect parent span still reached the action.
+
+The [shared plan experiment](semantic-stack/README.md#corpus-and-output-identity) preserved all 140 generated outputs. Comparing actual variant keys fixed two false alarms on nested generics. A valueless symbol sharing a name with a Rust constant exposed a separate false alarm. Checking only submitted plans missed a deleted calculator reduction. Exempting pattern consumers then missed a deleted AST reduction. The [generator test checker](../verification/README.md#tagged-stack-plans) now derives the required sequence independently of the plans, with separate storage keys for private accumulators. It caught all 642 single omissions. Extending the proof to the list rewrite itself still requires a relation between a materialized list and its accumulator.
 
 ## Preserving semantics during optimization
 

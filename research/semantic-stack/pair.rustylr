@@ -1,0 +1,16 @@
+%%
+%tokentype char;
+%location std::ops::Range<usize>;
+%error &'static str;
+%start Pair;
+
+Pair((i32, usize, usize, usize, usize)): lhs=Atom sep=Skip rhs=Atom {
+    (lhs as i32 - rhs as i32, @lhs.start, @sep.start, @rhs.start, @$.end)
+};
+Skip: Atom! | '-'!;
+Atom(char): Digit | 'a' 'x'!;
+Digit(char): ['0'-'9'] | ch='z' {
+    assert_eq!(@ch, *@$);
+    if @ch.start == 7 { return Err("rejected digit"); }
+    ch
+};

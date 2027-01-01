@@ -8,6 +8,87 @@ use rusty_lr_core::parser::nonterminal::NonTerminalType;
 use rusty_lr_core::parser::state::IntermediateState;
 use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
 
+#[cfg(feature = "certificate-data")]
+#[test]
+fn tagged_stack_plan_records_occurrences_and_storage() {
+    use serde_json::json;
+
+    let g = build_full(quote! {
+        %tokentype box Token; %start Pair; %location Span;
+        %token item Token::Item(_); %token bar Token::Bar; %token other Token::Other;
+        Pair(Output<Option<Token> , usize>): lhs=item bar! rhs=item { pair(lhs, rhs, @2) }
+                                          | x=other { pair(x, $1, @x) };
+    });
+    let header = g.certificate_header();
+    let (code, stack) = g.emit_compiletime_with_stack_plans();
+    assert_eq!(code.to_string(), g.emit_compiletime().to_string());
+    assert_eq!(g.certificate_header(), header);
+    // The second action introduces a named alias for a positional read.
+    let plans = stack["entries"].as_array().unwrap();
+    assert_eq!(plans.len(), 1);
+    let discard = json!({"bind": null, "keep": false});
+    assert_eq!(
+        plans[0],
+        json!({
+            "rule": 0, "origins": [2, 1, 0], "plan": {
+                "data": [
+                    {"bind": ["rhs", ["Token", true]], "keep": false},
+                    discard,
+                    {"bind": ["lhs", ["Token", true]], "keep": true}
+                ],
+                "locations": [
+                    discard, {"bind": ["__rustylr_location_1", ["Span", false]], "keep": false}, discard
+                ],
+                "moved": false,
+                "result": ["Output < Option < Token >, usize >", false],
+                "conditional": false
+            }
+        })
+    );
+}
+
+#[cfg(feature = "certificate-data")]
+#[test]
+fn tagged_stack_plan_keeps_spans_for_valueless_names() {
+    // Marker can refer to a Rust constant. The two-token alternatives
+    // prevent the grammar optimizer from replacing Marker with a token.
+    let g = build_full(quote! {
+        %tokentype char; %start S; %location Span;
+        S(usize): Marker n='b' { Marker + n as usize }
+                | n='c' Marker { Marker + n as usize + @Marker.start };
+        Marker: 'a'! 'm'! | 'd'! 'q'!;
+    });
+    let (_, stack) = g.emit_compiletime_with_stack_plans();
+    let entries = stack["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["rule"], 1);
+    let plan = &entries[0]["plan"];
+    assert_eq!(
+        plan["data"][0],
+        serde_json::json!({"bind":null, "keep":false})
+    );
+    assert_eq!(plan["locations"][0]["bind"][0], "__rustylr_location_Marker");
+}
+
+#[cfg(feature = "certificate-data")]
+#[test]
+fn tagged_stack_plans_exclude_columns_and_non_reused_slots() {
+    let rules = quote! {
+        %tokentype char; %start Tree;
+        Tree(Node): l=Tree r=Tree '+'! { join(l,r) } | x='x' { leaf(x) };
+    };
+    let g = build_full(quote!(%optimize speed; #rules));
+    let (code, plans) = g.emit_compiletime_with_stack_plans();
+    assert!(code.to_string().contains("__typed_Tree_0"));
+    assert_eq!(plans["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(g.emit_compiletime_with_stack_plans().1, plans);
+    let plain = build_full(quote!(%optimize none; #rules));
+    assert_eq!(
+        plain.emit_compiletime_with_stack_plans().1["entries"],
+        serde_json::json!([])
+    );
+}
+
 #[test]
 fn shift_reduce_order_and_codegen_validity() {
     use rusty_lr_core::production::ShiftReduceOrder;

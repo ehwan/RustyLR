@@ -92,7 +92,7 @@ Try `04/31;` and enter `run`, then press Enter twice to stop before `;`. The gra
 
 To inspect your own parser, read `state_stack()` and `checkpoint_count()` between calls to `feed()`. The state numbers refer to the final parser table and can change with the grammar or optimization level. For a grammar file, inspect a state with [`rustylr --analyze --state N`](rusty_lr_executable/README.md#check-a-grammar) using the same generation settings.
 
-The `expected_token_str()` query also includes alternatives reachable through checkpoints without running Rust actions. After an error, read `branch_errors` on the [diagnostic](SYNTAX.md#reporting-failures) instead.
+The `expected_token_str()` query includes alternatives reachable through checkpoints without running Rust actions. After an error, use [the diagnostic](SYNTAX.md#reporting-failures). Its `expected_tokens()` reflects the reported syntax failures and `branch_errors` gives individual reasons.
 
 A single call can create and consume checkpoints without changing `checkpoint_count()`. These stops show only token boundaries. The example uses [`%optimize none;`](SYNTAX.md#optimization-levels) to keep the choice visible at the slash. Optimizations can move it to the semicolon.
 
@@ -109,7 +109,9 @@ cargo run -q -p rusty_lr --features derive --example completion -- 'paris to vie
 
 A flight can end at the destination or continue with `nonstop`. A night train requires `sleeper`. At a word boundary, `expected_token()` reports terminal classes from the active branch and viable checkpoints. The example maps those classes to words and displays EOF as `<end>`. For a partial word, it uses `can_feed()` to check each matching candidate. Use `can_accept()` to check just EOF.
 
-These queries simulate the context-free grammar without running Rust actions. For example, `paris to paris ` still offers all three suggestions. Feeding either keyword or calling `accept()` runs the route check, which rejects the trip because the cities match.
+These queries test a single shift. Even when the grammar can shift a word, there may be no way to complete the sentence. Omit the synthetic `error` class from suggestions for grammars with recovery. See [Checkpoint queries](verification/README.md#checkpoint-queries) for the generation-time guarantees.
+
+The queries also skip Rust actions. For example, `paris to paris ` still offers all three suggestions. Feeding either keyword or calling `accept()` runs the route check, which rejects the trip because the cities match.
 
 ## Reusing a context
 

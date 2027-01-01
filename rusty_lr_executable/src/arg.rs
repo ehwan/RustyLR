@@ -93,7 +93,7 @@ pub struct PlaygroundArgs {
     #[arg(long, requires = "profile", conflicts_with = "json")]
     pub ask: bool,
 
-    /// Compare a local generator v3 certificate with the current grammar.
+    /// Compare a local generator v4 certificate with the current grammar.
     #[arg(long, value_name = "FILE", conflicts_with_all = ["analyze", "diagram", "state", "samples", "replay", "input", "start"])]
     pub inspect_certificate: Option<std::path::PathBuf>,
 

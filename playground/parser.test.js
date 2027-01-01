@@ -879,7 +879,7 @@ test("separators, deep stacks and custom locations affect planned folds", async 
 
 test("the certificate inspector rejects obsolete, partial and oversized documents", async () => {
   const { grammar } = examples[0];
-  for (const data of ["", "[]", '[["version",1]]', '[["version",2]]', '[["version",3]]', '[["version",3],["generator",{}]]']) {
+  for (const data of ["", "[]", '[["version",1]]', '[["version",2]]', '[["version",3]]', '[["version",4]]', '[["version",4],["generator",{}]]']) {
     await assert.rejects(RustyLR.certificate(grammar, data), /certificate|version|optimization flag|generator/i);
   }
   await assert.rejects(RustyLR.certificate(grammar, " ".repeat(4 * 1024 * 1024 + 1)), /4 MiB/);

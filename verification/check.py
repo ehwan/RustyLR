@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -600,9 +601,11 @@ def ambiguity_replay(cli, tmp):
     reject_at(bad, "incomplete ambiguity evidence", depth=True)
     # Only a fresh build can tell that the entire claim was omitted.
     stripped = [r for r in records if r[0] != "ambiguities"]
-    cert.write_text(json.dumps(stripped, separators=(",", ":"), ensure_ascii=False))
-    if b"Certificate differs" not in run(*args, "--verify-certificate", cert, reject=True).stderr:
+    missing = tmp / "omitted.json"
+    missing.write_text(json.dumps(stripped, separators=(",", ":"), ensure_ascii=False))
+    if b"Certificate differs" not in run(*args, "--verify-certificate", missing, reject=True).stderr:
         raise RuntimeError("Missing ambiguity did not fail replay against the grammar")
+    return cert
 
 
 def generation_policy(cli, tmp):
@@ -790,10 +793,87 @@ Never: 't' Never;
     print("Checked mandatory empty set lowering in two modes and rejected six mutations")
 
 
+def query_certificates(cli, tmp):
+    """Use the same lr1! inputs as the API regressions, including the action bodies."""
+    files = {}
+    for source, modules in (
+        ("checkpoint_queries", ("buffered", "nested", "no_completion")),
+        ("integration/queries", ("byte_fallback", "merged_byte_fallback",
+                                 "scalar_fallback", "last_scalar", "precedence",
+                                 "caller_priorities", "checkpoint")),
+        ("integration/terminal_patterns", ("unused_pattern",)),
+    ):
+        text = (ROOT / f"rusty_lr/tests/{source}.rs").read_text()
+        for name in modules:
+            # Each fixture has one top-level module with a single macro.
+            module = text.split(f"mod {name} {{\n", 1)[1].split("\n}", 1)[0]
+            body, = re.findall(r"^    (?:rusty_lr::)?lr1! \{\n(.*?)^    \}", module, re.M | re.S)
+            grammar = tmp / f"{name}.rustylr"
+            grammar.write_text("%%\n" + body)
+            cert = tmp / f"{name}.json"
+            run(cli, grammar, tmp / f"{name}.rs", "--no-format", "--emit-certificate", cert)
+            run(CHECKER, cert)
+            files[name] = cert
+
+    # The ordinary input budget omits empty pushes triggered only by error.
+    grammar = tmp / "error_depth.rustylr"
+    grammar.write_text("""%%
+%tokentype char;
+%start S;
+S: 'x' | 'y' A B C D error 'z';
+A: ; B: ; C: ; D: ;
+""")
+    cert = tmp / "error_depth.json"
+    run(cli, "--optimize", "none", "--emit-certificate", cert, grammar, tmp / "error_depth.rs")
+    if json.loads(run(CHECKER, "--stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
+        raise RuntimeError("Unexpected budget for the error-only reductions")
+    files["error_depth"] = cert
+    return files
+
+
+def classifier_mutations(files):
+    """The LR rows and the whole grammar history stay intact."""
+    rejected = 0
+
+    def mutate(name, edit, reason="invalid terminal classifier or empty fallback"):
+        nonlocal rejected
+        doc = json.loads(files[name].read_bytes())
+        header = dict(doc)["generator"]
+        edit(header["classifier"])
+        # A valid DFS ranking alone must never be enough to print a depth report.
+        reject_at(doc, reason, depth=True)
+        rejected += 1
+
+    # Both kinds of literal LUT, an empty class and an inhabited merged one.
+    mutate("byte_fallback", lambda c: c["lut"].pop())
+    mutate("byte_fallback", lambda c: c["lut"].__setitem__(255, c["fallback"]))
+    mutate("byte_fallback", lambda c: c.update(empty=None))
+    mutate("byte_fallback", lambda c: c.update(fallback=0))
+    mutate("merged_byte_fallback", lambda c: c.update(empty=c["fallback"]))
+    mutate("merged_byte_fallback", lambda c: c["lut"].__setitem__(ord("Z"), 0))
+    mutate("merged_byte_fallback", lambda c: c["ranges"].reverse())
+    mutate("scalar_fallback", lambda c: c["lut"].__setitem__(127, 0))
+    mutate("scalar_fallback", lambda c: c["arms"].pop())
+    mutate("scalar_fallback", lambda c: c["ranges"][-1].__setitem__(0, 0xDFFF))
+    mutate("scalar_fallback", lambda c: c["arms"][0][0].__setitem__(1, 0xD800))
+    mutate("scalar_fallback", lambda c: c.update(empty=None))
+    mutate("last_scalar", lambda c: c["arms"][0][0].__setitem__(1, 0x10FFFF))
+    mutate("last_scalar", lambda c: c.update(empty=c["fallback"]))
+    mutate("last_scalar", lambda c: c.pop("empty"), "unexpected or missing certificate fields")
+    # The earlier pattern belongs to the fallback and shadows the later one.
+    mutate("unused_pattern", lambda c: c["patterns"].reverse())
+    mutate("unused_pattern", lambda c: c["patterns"].pop(0))
+    mutate("unused_pattern", lambda c: c["patterns"][0].__setitem__(1, 1))
+    mutate("unused_pattern", lambda c: c.update(empty=c["fallback"]))
+    # The ambiguity proof on the LR rows is still valid when the LUT is corrupt.
+    mutate("ambiguity", lambda c: c["lut"].__setitem__(ord("+"), c["fallback"]))
+    print(f"Rejected {rejected} classifier and visibility mutations")
+
+
 def main(cli, tmp):
     check_bundle(cli, CHECKER)
     generation_policy(cli, tmp)
-    ambiguity_replay(cli, tmp)
+    ambiguity = ambiguity_replay(cli, tmp)
     empty_set_mutations(cli, tmp)
     class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
@@ -1024,6 +1104,17 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
                     certificates["priority"], certificates["reversed"], certificates["choices"],
                     certificates["operators"]], cwd=HERE, check=True)
 
+    query_dir = tmp / "queries"
+    query_dir.mkdir()
+    queries = query_certificates(cli, query_dir)
+    queries["ambiguity"] = ambiguity
+    classifier_mutations(queries)
+    subprocess.run(["lake", "env", "lean", "--run", "QueryTests.lean", *queries.values(),
+                    certificates["dfs_dense"], certificates["dfs_sparse"],
+                    certificates["dfs_packed"], certificates["dfs_folded"],
+                    certificates["real-fork"], certificates["eof-fork"],
+                    certificates["counted"]], cwd=HERE, check=True)
+
     # The file checker must reject broken links even when each swapped
     # section would be a perfectly good witness for another grammar.
     def read(name):
@@ -1107,7 +1198,8 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
     early_mutations(read("patterns"), read("dense"), other, read("optional"), read("chain"),
                     read("inline"), read("ties"), read("choices"), read("nested"))
     invalid = [[], original[1:], original[:-1], original + original[-1:],
-               [["version", 1], *original[1:]], [["version", 2], *original[1:]], original[2:]]
+               [["version", 1], *original[1:]], [["version", 2], *original[1:]],
+               [["version", 3], *original[1:]], original[2:]]
     for i in range(1, len(original)):
         invalid.append([*original[:i], other[i], *original[i+1:]])
     damaged = deepcopy(original)

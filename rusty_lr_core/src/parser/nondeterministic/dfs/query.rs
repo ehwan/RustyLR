@@ -371,14 +371,15 @@ impl<
         Ok(())
     }
 
-    /// Check if `term` can be fed to the current context according to CFG simulation.
+    /// Check whether the parser can shift `term` after zero or more reductions
+    /// on that same lookahead. A shift can lead to a state from which no
+    /// suffix reaches EOF.
     ///
-    /// This method performs pure CFG simulation
-    /// without executing reduce actions or panic-mode recovery. Because unvisited DFS checkpoints
-    /// have not replayed earlier buffered tokens yet, they are simulated across buffered tokens
-    /// using pure CFG transitions only. A checkpoint that would fail semantically on an
-    /// earlier token may temporarily still make `can_feed` return `true`
-    /// until replay occurs during `feed()`/`accept()`.
+    /// The query checks the active stack and simulates unvisited alternatives
+    /// through the buffered input. It can finish a saved recovery but never
+    /// starts recovery for `term`. It runs no reduce actions. A checkpoint
+    /// that would reject an earlier token in an action can therefore contribute
+    /// until `feed()` or `accept()` actually replays it.
     ///
     /// # Panics
     ///
@@ -431,15 +432,14 @@ impl<
     /// Get next expected `(terminals, non-terminals)` reachable from the active branch and any
     /// CFG-viable unvisited checkpoints.
     ///
-    /// Because unvisited checkpoints have not replayed earlier buffered tokens yet, they are
-    /// simulated using pure CFG transitions only (see [`Context::can_feed`]). Checkpoints that
-    /// would be pruned by a semantic error (`Err`) on an earlier token may
-    /// temporarily still contribute expected symbols here until replay occurs.
-    /// A terminal class is expected when a shift is reachable on that same
-    /// lookahead, as in [Self::can_feed] and [Self::can_accept]. Generated
-    /// `u8` and `char` parsers omit the fallback class when no input maps
+    /// Terminal classes use the same syntactic shift test as [`Self::can_feed`]
+    /// and [`Self::can_accept`], including their caveat about action errors.
+    /// The synthetic `error` class can appear when shiftable from a current
+    /// stack. It has no input value and is excluded from failure diagnostics.
+    /// Generated `u8` and `char` parsers omit the fallback class when no input maps
     /// to it. Custom token patterns can still leave a class unmatched.
-    /// Nonterminals include the goto choices before and during these reductions.
+    /// Nonterminals include gotos before and during reductions, even along
+    /// a reduction prefix that cannot reach a shift.
     /// Both vectors are sorted and contain no duplicates. They use the
     /// context's allocator and can outlive the context.
     ///

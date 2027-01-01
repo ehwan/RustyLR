@@ -393,7 +393,7 @@ theorem resume {jobs parts n spent paused}
           simp [Nat.succ_add,run,local_step t w j js parts later go]
           exact same later f (k+1)
 
-private theorem reaches_pause {jobs parts later n xs}
+theorem reaches_pause {jobs parts later n xs}
     (endRun : run t w n 1 jobs (parts ++ later) = some xs) :
     (suspend t w (n+1) jobs parts).isSome = true := by
   induction n generalizing jobs parts with

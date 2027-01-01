@@ -258,7 +258,7 @@ test("native and WASM agree on planning, pruned actions and their blocking token
   }
 });
 
-test("generator v3 snapshots agree without invoking a checker during inspection", {
+test("generator v4 snapshots agree without invoking a checker during inspection", {
   skip: !process.env.RUSTYLR_CHECKER && "set RUSTYLR_CHECKER to run the export test",
 }, async t => {
   const { certificate } = require("./engine.js");
@@ -281,14 +281,24 @@ test("generator v3 snapshots agree without invoking a checker during inspection"
     const option = level === "none" ? undefined : level;
     assert.deepEqual(await certificate(source, document, option), report);
     assert.match(report.scope, /Lean not run/);
-    assert.match(report.title, /v3$/);
+    assert.match(report.title, /v4$/);
+    const stale = JSON.parse(document);
+    delete stale.find(([k]) => k === "generator")[1].classifier;
+    await assert.rejects(certificate(source, JSON.stringify(stale), option), /grammar snapshot/);
     const old = JSON.parse(document);
-    old[0][1] = 2;
-    await assert.rejects(certificate(source, JSON.stringify(old), option), /version 3/);
+    old[0][1] = 3;
+    await assert.rejects(certificate(source, JSON.stringify(old), option), /version 4/);
     const bad = JSON.parse(document);
     delete bad.find(([k]) => k === "normalization")[1].choices;
     await assert.rejects(certificate(source, JSON.stringify(bad), option), /normalization/);
   }
+
+  // Optional ambiguity evidence follows the same v4 classifier header.
+  const multiple = join(root, "example/diagnostics/multiple.rustylr");
+  execFileSync(cli, ["--emit-certificate", file, multiple, parser], { stdio: "pipe" });
+  const inspected = native(multiple, "--inspect-certificate", file);
+  assert.deepEqual(await certificate(readFileSync(multiple, "utf8"), readFileSync(file, "utf8")), inspected);
+  assert.equal(new Map(inspected.details).get("Ambiguity witnesses"), "1");
 });
 
 test("DFS profiles preserve mixed outcomes, priorities and explicit weights", async () => {
