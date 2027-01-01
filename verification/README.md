@@ -19,7 +19,18 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 
 `rustylr-check` is a separate native program built from the Lean proofs and checks in this directory. Use a trusted checker built for the computer running code generation, from the same revision as the generator. It receives grammar and Rust action text on standard input.
 
-If you already have the executable, add the directory containing `rustylr-check` (`rustylr-check.exe` on Windows) to `PATH`. No Lean installation is needed to run it.
+On [GitHub Releases](https://github.com/ehwan/RustyLR/releases), look for the `linux-x86_64.tar.gz` or `windows-x86_64.zip` bundle for your revision. Check the SHA-256 digest and extract the directory intact. The tag follows the `rusty_lr` library version. `BUILD.json` records the `rustylr` CLI version and commit. A bundled checker runs without Lean. `cargo install rustylr` installs only the CLI. When no bundle matches, use the source build below.
+
+The CLI finds the checker in this order.
+
+1. If set, `RUSTYLR_CHECKER` must be an absolute path to the executable. A missing file there disables all fallbacks. Correct the setting or unset it.
+2. Look for `rustylr-check` (`rustylr-check.exe` on Windows) beside the running `rustylr` executable.
+3. For a generator running inside the checkout that built it, look in that checkout's `verification/.lake/build/bin`.
+4. Try absolute directories in `PATH` in order. Empty and relative entries are ignored.
+
+Keep both files in a trusted directory. The generator never implicitly searches the working directory or the grammar's directory. A selected executable that cannot run or rejects a certificate stops generation. RustyLR never downloads a checker automatically.
+
+A Cargo build script skips step 2. Macros run inside the compiler. For either, add the installation directory to `PATH` by its absolute path or set `RUSTYLR_CHECKER`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
 
 To build it from source, install [elan](https://github.com/leanprover/elan). It selects the [pinned Lean toolchain](lean-toolchain). From the root of a matching [RustyLR checkout](https://github.com/ehwan/RustyLR), run the following commands on Linux, macOS or WSL.
 
@@ -28,9 +39,7 @@ To build it from source, install [elan](https://github.com/leanprover/elan). It 
 export PATH="$PWD/verification/.lake/build/bin:$PATH"
 ```
 
-On Windows, run `lake build` in `verification` and add the absolute path to `verification\.lake\build\bin` to `PATH`. To select one specific executable, set `RUSTYLR_CHECKER` to its absolute path. This setting overrides all other locations.
-
-A CLI or build script running inside the checkout that built the generator checks its local Lake output before `PATH`. Only absolute `PATH` entries are searched. Macro expansion runs in the compiler process, so use `PATH` or `RUSTYLR_CHECKER` for macros. Rebuild the checker after changing Lean sources.
+On Windows, run `lake build` in `verification` and add the absolute path to `verification\.lake\build\bin` to `PATH`. Rebuild after changing Lean sources. The standard Lake build uses the toolchain's normal runtime. The [release build](../scripts/dist/README.md) uses Lean's internal integer implementation and checks the resulting binaries for GMP dependencies.
 
 ### Verify a grammar
 

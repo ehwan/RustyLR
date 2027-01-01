@@ -79,7 +79,8 @@ pub struct Builder {
     note_backtrace: bool,
     compact_lookahead: bool,
 
-    /// if true, an executable called this function
+    /// Set by the standalone CLI. Also permits looking for the checker
+    /// beside the running executable. Leave this false in build scripts.
     pub is_executable: bool,
     /// if Some, override the settings with these values
     optimization: Option<Optimization>,
@@ -1013,9 +1014,12 @@ impl Builder {
         };
 
         if emit {
-            let warning = grammar
-                .prepare_verification(self.require_verification)
-                .map_err(|msg| self.verification_error(msg))?;
+            let warning = if self.is_executable {
+                grammar.prepare_cli_verification(self.require_verification)
+            } else {
+                grammar.prepare_verification(self.require_verification)
+            }
+            .map_err(|msg| self.verification_error(msg))?;
             if let Some(warning) = warning {
                 if self.is_executable {
                     eprintln!("warning: {warning}");

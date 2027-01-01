@@ -61,6 +61,10 @@ For performance work, follow the [benchmark guide](benchmark/README.md). On the 
 
 ## Rehearse a release
 
+For the standalone CLI and checker, follow the [binary release guide](scripts/dist/README.md).
+The manual GitHub Actions run builds and tests both archives without publishing.
+The Cargo release rehearsal below covers crates.io packages.
+
 From a clean checkout with the minimum toolchain installed, run
 
 ```sh
