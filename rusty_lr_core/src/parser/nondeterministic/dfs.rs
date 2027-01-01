@@ -6,6 +6,9 @@ use crate::parser::allocation::{AllocResult, CheckedVec};
 mod direct;
 mod merge;
 mod query;
+#[cfg(feature = "verification-tests")]
+#[doc(hidden)]
+pub mod verification;
 
 use super::storage::copy_vec;
 
@@ -2698,7 +2701,9 @@ impl<
         cp_idx: usize,
     ) -> AllocResult<ResumePlan<StateIndex, Data::Location>> {
         debug_assert_eq!(cp_idx + 1, self.checkpoints.len());
-        Ok(match &mut self.checkpoints[cp_idx].kind {
+        #[cfg(feature = "verification-tests")]
+        let before = self.before_resume(cp_idx);
+        let plan = match &mut self.checkpoints[cp_idx].kind {
             CheckpointKind::PanicRecovery => {
                 let cp = self.checkpoints.pop().unwrap();
                 self.pool.unpin_node(cp.node);
@@ -2757,7 +2762,12 @@ impl<
                     None => ResumePlan::Action { branch, entry },
                 }
             }
-        })
+        };
+        #[cfg(feature = "verification-tests")]
+        if let Some(before) = before {
+            self.after_resume(before, &plan);
+        }
+        Ok(plan)
     }
 
     // After the first success no remaining branch can contribute to the
@@ -4930,6 +4940,17 @@ impl<
         Data: Clone,
     {
         let target_idx = self.next_input_index;
+        #[cfg(feature = "verification-tests")]
+        verification::entered(|| {
+            let branches = core::iter::once(&first_candidate).chain(candidates.as_slice());
+            let stacks = branches
+                .map(|b| {
+                    let states = self.pool.state_iter(b.node).collect();
+                    (states, self.pool.sub_offset(b.node))
+                })
+                .collect();
+            (target_idx, stacks)
+        });
         // Keep the original stacks only when they have no unwind target.
         // A successful recovery needs no diagnostic. A rejected action
         // reports the action rejection instead of the original NoAction.

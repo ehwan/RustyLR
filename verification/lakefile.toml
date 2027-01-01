@@ -1,9 +1,11 @@
 name = "rustylrVerification"
 version = "0.1.0"
-defaultTargets = ["rustylr-check"]
+defaultTargets = ["rustylr-check", "RustyLR"]
 
 [[lean_lib]]
 name = "RustyLR"
+# Build proof-only modules for Audit.lean without linking them into the checker.
+globs = ["RustyLR.+"]
 
 [[lean_exe]]
 name = "rustylr-check"
