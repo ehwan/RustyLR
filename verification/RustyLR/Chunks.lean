@@ -12,6 +12,10 @@ def extend (xs : List Nat) : Job → Job
   | .visit c => .visit (feed xs c)
   | .choose c p => .choose (feed xs c) p
 
+private theorem extend_append (xs ys : List Nat) (j : Job) :
+    extend ys (extend xs j) = extend (xs ++ ys) j := by
+  cases j <;> simp [extend,feed,List.append_assoc]
+
 def waiting : Job → Bool
   | .visit c | .choose c _ => c.input.isEmpty
 
@@ -239,14 +243,10 @@ theorem transfer {n k jobs chunks ans} (w : Window)
           | nil => contradiction
           | cons part rest =>
             have wait : waiting j = true := by simp_all
-            have add : ∀ j, extend rest.flatten (extend part j) =
-                extend (part ++ rest.flatten) j := by
-              intro j
-              cases j <;> simp [extend,feed,List.append_assoc]
             simp only [round, wait, List.length_nil, Nat.sub_zero, List.nil_append]
             have go := ih (jobs := (j :: js).map (extend part)) (chunks := rest)
               (n := n) (k := k+1) (ans := ans)
-              (by simpa only [List.map_map, Function.comp_def, add, List.flatten_cons] using got)
+              (by simpa only [List.map_map, Function.comp_def, extend_append, List.flatten_cons] using got)
               (by simp only [List.length_cons] at enough; omega)
             simpa using go
 
@@ -289,6 +289,51 @@ def suspend (t : Machine) (w : Window) :
 def Blocked : List Job → Prop
   | [] => True
   | j::_ => waiting j = true
+
+/-- Every suspension is reachable on any completion, after appending
+    the remaining input to all saved jobs. Preview can skip dead branches
+    which the complete execution visits before reaching these jobs. -/
+theorem suspend_runs {jobs parts n spent paused}
+    (ok : suspend t w n jobs parts = some (spent,paused)) (later : List Nat) :
+    ∃ traces, Runs t (fun _ => 0) (jobs.map (extend (parts.flatten ++ later)))
+      traces (paused.map (extend later)) := by
+  induction n generalizing jobs parts spent paused with
+  | zero =>
+    cases jobs <;> simp [suspend] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    exact ⟨[],.stop _⟩
+  | succ n ih =>
+    cases jobs with
+    | nil =>
+      simp [suspend] at ok
+      obtain ⟨rfl,rfl⟩ := ok
+      exact ⟨[],.stop _⟩
+    | cons j js =>
+      rw [suspend] at ok
+      split at ok
+      · rename_i blocked
+        simp at blocked ok
+        obtain ⟨_,rfl⟩ := blocked
+        obtain ⟨rfl,rfl⟩ := ok
+        exact ⟨[],.stop _⟩
+      · rename_i go
+        obtain ⟨⟨cost,next⟩,found,eqn⟩ := Option.map_eq_some_iff.mp ok
+        cases eqn
+        cases ready : waiting j with
+        | true =>
+          cases parts with
+          | nil => simp [ready] at go
+          | cons part rest =>
+            simp only [ready] at found
+            simpa only [List.map_map,Function.comp_def,extend_append,List.flatten_cons,
+              List.append_assoc] using ih found
+        | false =>
+          simp only [ready] at found
+          obtain ⟨_,tail⟩ := ih found
+          rw [List.map_append] at tail
+          let xs := parts.flatten ++ later
+          have skip := (tick_feed (t := t) w j (js.map (extend xs)) xs (.inl ready)).2
+          exact ⟨_,.step _ _ (skip.thenRun tail)⟩
 
 private theorem local_step (t : Machine) (w : Window) (j : Job) (js : List Job)
     (parts later : List (List Nat)) (go : ¬(waiting j && parts.isEmpty) = true) :

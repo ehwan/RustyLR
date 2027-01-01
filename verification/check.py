@@ -20,10 +20,79 @@ def run(*args, reject=False, data=None, env=None):
     return result
 
 
-def reject_at(document, expected):
-    result = run(CHECKER, data=json.dumps(document).encode(), reject=True)
+def reject_at(document, expected, *, depth=False):
+    data = json.dumps(document).encode()
+    result = run(CHECKER, data=data, reject=True)
     if expected not in result.stderr.decode():
         raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
+    if depth:
+        # A bad certificate takes precedence over an impossible budget.
+        report = run(CHECKER, "--stack-depth", "--limit", "0", "0", data=data, reject=True)
+        if report.stdout or report.stderr != result.stderr:
+            raise RuntimeError("Depth report bypassed certificate rejection")
+
+
+def stack_depth(cli, tmp, certificates):
+    """A complete replay with an optional logical frame budget."""
+    def report(path, fixed, rate, *args):
+        result = run(CHECKER, "--stack-depth", *args, path)
+        if json.loads(result.stdout) != {"fixed": fixed, "perToken": rate}:
+            raise RuntimeError(f"Wrong stack bound for {path.name}: {result.stdout!r}")
+        return result.stdout
+
+    help_text = run(CHECKER, "--help", data=b"").stdout
+    if b"--stack-depth" not in help_text or b"--limit TOKENS FRAMES" not in help_text:
+        raise RuntimeError("Missing stack depth usage")
+    missing = run(CHECKER, "--stack-depth", tmp / "missing.json", reject=True)
+    if missing.stdout or b"cannot read certificate" not in missing.stderr:
+        raise RuntimeError("An unreadable file must not produce a report")
+
+    # The unproductive prefix leaves physical rows for the same four
+    # empty reductions. Only the productive prefix can push those frames.
+    reports = {}
+    for key, prefix, rate in (("inactive", "Never", 1), ("active", "'y'", 5)):
+        source = tmp / f"{key}.rustylr"
+        path = tmp / f"--{key}.json"
+        rules = "Never: Never 'y';" if key == "inactive" else ""
+        source.write_text(f"""%%
+%tokentype char;
+%start S;
+S: 'x' | {prefix} A B C D 'x';
+A: ; B: ; C: ; D: ;
+{rules}
+""")
+        run(cli, "--optimize", "none", "--emit-certificate", path, source, path.with_suffix(".rs"))
+        table = dict(json.loads(path.read_bytes()))["encoding"]["source"]
+        empty = [i for row in table["states"] for r in row["reductions"] for i in r["rules"]
+                 if table["rules"][i][1] == 0]
+        if len(set(empty)) != 4:
+            raise RuntimeError("Expected all four empty rules to remain in the table")
+        reports[key] = report(path, 3, rate)
+
+    # The empty start consumes zero ordinary tokens but needs an EOF budget.
+    report(certificates["dead_gotos"], 4, 1, "--limit", "0", "4")
+    report(certificates["dfs_packed"], 3, 1)
+    report(certificates["dfs_folded"], 3, 1)
+    active = tmp / "--active.json"
+    data = active.read_bytes()
+    if run(CHECKER, data=data).stdout:
+        raise RuntimeError("The ordinary checker must be silent")
+    # Use a token count beyond machine width to catch accidental wrapping.
+    tokens = 2**64 + 1
+    frames = 3 + 5 * tokens
+    limit = (CHECKER, "--stack-depth", "--limit", str(tokens))
+    if run(*limit, str(frames), data=data).stdout != reports["active"]:
+        raise RuntimeError("A passing budget changed the report")
+    below = subprocess.run([*limit, str(frames - 1), "--", active.name], cwd=tmp, capture_output=True)
+    if below.returncode != 3 or below.stdout or f"upper bound {frames}" not in below.stderr.decode():
+        raise RuntimeError("Expected a conservative budget failure")
+    for flags in [("--fragment",), ("--limit", "1"), ("--limit", "-1", "4"),
+                  ("--limit", "0", "NaN"), ("--limit", "1", "4", "a", "b")]:
+        bad = subprocess.run([CHECKER, "--stack-depth", *flags], input=data, capture_output=True)
+        if bad.returncode != 2 or bad.stdout or b"usage:" not in bad.stderr:
+            raise RuntimeError(f"Expected usage error for {flags}")
+    reject_at(json.loads(data)[-1:], "unsupported generator certificate version", depth=True)
+    print("Verified optional stack bounds and frame budgets")
 
 
 def dfs_mutations(records):
@@ -509,6 +578,8 @@ def ambiguity_replay(cli, tmp):
         if capture.read_bytes() != cert.read_bytes():
             raise RuntimeError("Ordinary generation checked different ambiguity evidence")
     run(CHECKER, cert)
+    if json.loads(run(CHECKER, "--stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
+        raise RuntimeError("Wrong stack bound for the ambiguity example")
     run(*args, "--verify-certificate", cert)
     records = json.loads(cert.read_bytes())
     sites, runs = dict(records)["ambiguities"]
@@ -519,10 +590,10 @@ def ambiguity_replay(cli, tmp):
         raise RuntimeError("Certificate inspector missed the reported witness")
     bad = deepcopy(records)
     dict(bad)["ambiguities"][1][0]["right"].pop()
-    reject_at(bad, "invalid ambiguity evidence")
+    reject_at(bad, "invalid ambiguity evidence", depth=True)
     bad = deepcopy(records)
     dict(bad)["ambiguities"][1].clear()
-    reject_at(bad, "incomplete ambiguity evidence")
+    reject_at(bad, "incomplete ambiguity evidence", depth=True)
     # Only a fresh build can tell that the entire claim was omitted.
     stripped = [r for r in records if r[0] != "ambiguities"]
     cert.write_text(json.dumps(stripped, separators=(",", ":"), ensure_ascii=False))
@@ -563,9 +634,17 @@ def generation_policy(cli, tmp):
     reject.chmod(0o755)
     log = tmp / "checks"
     wrapper = tmp / "checker"
-    wrapper.write_text('#!/bin/sh\necho checked >> "$LOG"\nexec "$CHECKER" "$@"\n')
+    wrapper.write_text("""#!/bin/sh
+if [ "$RUSTYLR_TEST_CLIENT" = macro ]; then
+    echo macro >> "$LOG"
+    exec "$MACRO_CHECKER" "$@"
+fi
+echo checked >> "$LOG"
+exec "$CHECKER" "$@"
+""")
     wrapper.chmod(0o755)
-    env = dict(os.environ, RUSTYLR_CHECKER=str(wrapper), LOG=str(log), CHECKER=str(CHECKER))
+    env = dict(os.environ, RUSTYLR_CHECKER=str(wrapper), LOG=str(log), CHECKER=str(CHECKER),
+               RUSTYLR_TEST_CLIENT="", MACRO_CHECKER=str(CHECKER))
     for flags in ([], ["--require-verification"], ["--emit-certificate", cert],
                   ["--verify-certificate", cert]):
         log.write_text("")
@@ -604,6 +683,7 @@ rusty_lr = {{ path = {dep}, features = ["build"] }}
     (app / "build.rs").write_text(f"""
 fn main() {{
     println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");
+    println!("cargo::rustc-env=RUSTYLR_TEST_CLIENT=macro");
     rusty_lr::build::Builder::new().file({json.dumps(str(legacy))}).build_impl().unwrap();
 }}
 """)
@@ -626,10 +706,12 @@ fn main() {{
     source.write_text(source.read_text() + expansion("lr1_with_verification"))
     log.write_text("")
     run(*cmd, env=env)
-    if log.read_text().splitlines() != ["checked"]:
-        raise RuntimeError("expected just the explicit macro to run the checker")
-    # Changing only the Rust input leaves the build script cached. The
-    # rejection must be a compile error at the opted-in invocation.
+    # Coarse filesystem timestamps can make Cargo rerun build.rs even
+    # after a lib.rs-only edit. Attribute each check to its actual caller.
+    calls = log.read_text().splitlines()
+    if calls not in (["macro"], ["checked", "macro"]):
+        raise RuntimeError(f"expected exactly one opted-in macro check, got {calls}")
+    # Reject only the macro, independently of Cargo's build script cache.
     source.write_text(source.read_text() + "// expand the macros again\n")
 
     def rejected(environment, expected):
@@ -639,7 +721,7 @@ fn main() {{
                 or b"proc macro panicked" in result.stderr):
             raise RuntimeError(result.stderr.decode()[-1200:])
 
-    rejected(dict(env, CHECKER=str(reject)), b"lr1_with_verification!")
+    rejected(dict(env, MACRO_CHECKER=str(reject)), b"lr1_with_verification!")
     # A changed checker location forces the build script to run first.
     rejected(dict(env, RUSTYLR_CHECKER=str(reject)), b"failed to run custom build command")
     absent = dict(env, RUSTYLR_CHECKER=str(tmp / "absent"))
@@ -928,6 +1010,7 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
         run(*generate, "--verify-certificate", cert)
         certificates[name] = cert
 
+    stack_depth(cli, tmp, certificates)
     subprocess.run(["lake", "env", "lean", "--run", "DFSTests.lean",
                     certificates["dfs_dense"], certificates["dfs_sparse"],
                     certificates["dfs_packed"], certificates["dfs_folded"],
@@ -986,9 +1069,11 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
     lr_mutations(read("minimal"), read("dense"), read("choices"))
     # Verify both sides of the counted boundary in a complete certificate.
     counted_doc = read("counted")
+    run(CHECKER, "--stack-depth", certificates["counted"])
     reject_at([r for r in counted_doc if r[0] != "counted"], "missing counted witness")
     dict(counted_doc)["counted"]["actions"][0] ^= 1
-    reject_at(counted_doc, "mismatched counted table")
+    # Counted layout is checked after DFS. A tentative bound must stay private.
+    reject_at(counted_doc, "mismatched counted table", depth=True)
     original, other = read("self"), read("sparse")
     scanner = read("scanner")
     encoding = dict(scanner)["encoding"]
