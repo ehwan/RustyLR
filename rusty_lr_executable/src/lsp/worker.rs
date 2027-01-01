@@ -10,13 +10,18 @@ use super::position::Source;
 use super::{ServerError, compile_diagnostics, publish_diagnostics};
 
 pub(super) struct Worker {
+    pub rust: super::rust_analyzer::Bridge,
     jobs: Sender<Arc<Source>>,
     results: Receiver<Option<Vec<Diagnostic>>>,
 }
 
 impl Worker {
     pub fn new(jobs: Sender<Arc<Source>>, results: Receiver<Option<Vec<Diagnostic>>>) -> Self {
-        Self { jobs, results }
+        Self {
+            jobs,
+            results,
+            rust: Default::default(),
+        }
     }
 
     pub fn spawn(conflict_links: bool) -> std::io::Result<Self> {
@@ -67,7 +72,17 @@ impl Worker {
                 recv(connection.receiver) -> msg => return Ok(msg.ok()),
                 recv(self.results) -> result => {
                     let diagnostics = result.map_err(|_| "diagnostics worker stopped")?;
-                    publish_diagnostics(connection, documents.finish(diagnostics))?;
+                    let uri = documents.running_uri();
+                    let notification = documents.finish(diagnostics);
+                    if notification.is_some() && let Some(doc) = uri.as_ref().and_then(|uri|documents.get(uri)) {
+                        self.rust.diagnose(doc);
+                    }
+                    publish_diagnostics(connection, notification)?;
+                }
+                recv(self.rust.results) -> result => {
+                    if let Some(msg) = result.map_err(|_| "Rust worker stopped")?.finish(documents) {
+                        connection.sender.send(msg)?;
+                    }
                 }
                 recv(timer) -> _ => {}
             }

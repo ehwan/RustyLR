@@ -555,7 +555,7 @@ fn type_stream_name(ty: &TokenStream) -> String {
     normalize_path_spacing(&ty.to_string().replace("__RustyLRAllocator", "A"))
 }
 
-fn resolve_provider_type_name(args: &GrammarArgs, name: &str) -> Option<String> {
+pub(super) fn resolve_provider_type_name(args: &GrammarArgs, name: &str) -> Option<String> {
     resolve_provider_stream(args, name, &mut Vec::new()).map(|stream| type_stream_name(&stream))
 }
 

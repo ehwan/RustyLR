@@ -9,6 +9,11 @@ let outputChannel;
 let startingClient;
 
 async function activate(context) {
+  // The version probe also runs an executable selected by the workspace.
+  if (!vscode.workspace.isTrusted) {
+    return;
+  }
+
   outputChannel = vscode.window.createOutputChannel("RustyLR LSP", { log: true });
   context.subscriptions.push(outputChannel);
 
@@ -94,6 +99,7 @@ async function doStartClient(context) {
     },
     {
       documentSelector,
+      initializationOptions: { rustAnalyzer: rustAnalyzerOptions() },
       outputChannel,
       synchronize: {
         configurationSection: "rustylr",
@@ -102,6 +108,31 @@ async function doStartClient(context) {
   );
 
   await client.start();
+}
+
+function rustAnalyzerOptions() {
+  const config = vscode.workspace.getConfiguration("rustylr.rustAnalyzer");
+  if (!vscode.workspace.isTrusted || !config.get("enabled", true)) {
+    return { enabled: false };
+  }
+  let command = config.get("command", "").trim();
+  if (!command) {
+    // Reuse the executable, never the Rust extension's running server.
+    const extension = vscode.extensions.getExtension("rust-lang.rust-analyzer");
+    if (extension) {
+      const binary = process.platform === "win32" ? "rust-analyzer.exe" : "rust-analyzer";
+      const bundled = path.join(extension.extensionPath, "server", binary);
+      if (fs.existsSync(bundled)) {
+        command = bundled;
+      }
+    }
+  }
+  return {
+    enabled: true,
+    command,
+    owners: config.get("owners", {}),
+    parents: config.get("parents", {}),
+  };
 }
 
 async function stopClient() {

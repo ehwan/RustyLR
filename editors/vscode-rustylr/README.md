@@ -17,11 +17,14 @@ Try hovering over a symbol to see its type and definition. Use **Go to Definitio
 - **Resolve a numeric block.** On an [ambiguous repetition](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#counted-repetition) warning, use **Quick Fix** to choose a numeric reduce action or an explicit repetition count.
 - **Correct a substitution.** Use **Quick Fix** on a [misspelled substitution](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#substitution-errors) to replace just the highlighted reference, such as `$Exrp` with `$Expr`.
 - **Make an inferred type explicit.** Place the cursor on `_` in `Call(_)` and choose **Refactor** to [insert the inferred result type](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#make-an-inferred-result-type-explicit).
+- **Edit embedded Rust (unreleased).** In trusted workspaces, use Rust completion, hover, signature help, navigation and diagnostics above `%%` and in reduce actions. See [Rust inside a grammar](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#rust-inside-a-grammar) for prerequisites and module selection.
 - **Write an action.** Completion suggests symbols, directives and bindings. Semantic highlighting distinguishes values, locations and substitutions. Inlay hints show inferred types and reduce actions.
 - **Trace a nonterminal (unreleased CLI).** Run **Show Call Hierarchy** on its name to [explore incoming and outgoing calls](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#call-hierarchy).
 - **Format the file.** Run **Format Document** to align directives, productions and action bodies.
 
 ## Extension settings
+
+RustyLR requires [Workspace Trust](https://code.visualstudio.com/api/extension-guides/workspace-trust). Restricted Mode prevents server startup, including the version check. Trust the selected executables and the project's Cargo and toolchain configuration before enabling the extension.
 
 The default configuration uses automatic server discovery. To select a specific executable, set both the command and its arguments in `settings.json`.
 
@@ -38,11 +41,17 @@ The default configuration uses automatic server discovery. To select a specific 
 | `rustylr.server.args` | Arguments for a custom command. Use `["lsp"]` when pointing at `rustylr`. |
 | `rustylr.server.cwd` | Working directory for the server process. |
 | `rustylr.server.documentPatterns` | File globs for the server. Defaults to `**/*.rustylr` and `**/rustylr.rs`. |
+| `rustylr.rustAnalyzer.enabled` | Enable Rust support for `.rustylr` files in trusted workspaces. Defaults to `true`. Set this in user or remote settings. |
+| `rustylr.rustAnalyzer.command` | Absolute path or command name in user or remote settings. By default, use the installed rust-analyzer extension's server or search PATH. |
+| `rustylr.rustAnalyzer.owners` | Select a module per grammar, for example `{"src/grammar.rustylr": "src/parser.rs"}`. Restart the server after changing Rust settings. |
+| `rustylr.rustAnalyzer.parents` | Edit a grammar before generating a parser. If both crate roots exist, select one with `{"src/expr.rustylr": "src/lib.rs"}`. The child module exists only in memory. Explicit `owners` entries take precedence. |
 | `rustylr.semanticTokens.enabled` | Enable semantic highlighting. Defaults to `true`. |
 
 To include [FIRST, FOLLOW and nullability in nonterminal hovers](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#nonterminal-hover) with the unreleased CLI, set the custom command above and use `["lsp", "--grammar-sets"]` for its arguments. Run **RustyLR: Restart Language Server** after changing the settings.
 
 ## If the server does not start
+
+If grammar features work but Rust features are missing, check **Output → RustyLR LSP**. Install rust-analyzer and the Rust standard library sources, then run **RustyLR: Restart Language Server**. To use grammar features alone, set `rustylr.rustAnalyzer.enabled` to `false` in user or remote settings and restart the server.
 
 Check `rustylr --version` in a terminal. Cargo normally installs binaries in `~/.cargo/bin` on Unix. If VS Code cannot find the executable, use the [custom path settings](#extension-settings) above.
 

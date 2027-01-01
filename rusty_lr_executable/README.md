@@ -348,6 +348,57 @@ Both commands reserve stdout for protocol messages and write logs and errors to 
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.
 
+### Rust inside a grammar
+
+**Unreleased.** In a trusted workspace, the [VS Code extension](../editors/vscode-rustylr/README.md#extension-settings) can start a private rust-analyzer for `.rustylr` files. Install rust-analyzer and the Rust standard library sources (`rustup component add rust-src`). The RustyLR server handles the grammar and routes requests in Rust above `%%` and in [reduce actions](../SYNTAX.md#reduce-actions). Try completing `item.` and navigating from `item` back to the pattern.
+
+```rust
+fn upper(ch: char) -> char { ch.to_ascii_uppercase() }
+%%
+%tokentype char;
+%start S;
+S(char): item='a' { upper(item) };
+```
+
+Other clients should opt in only for trusted projects by sending a local workspace `rootUri` and the following `initializationOptions`. Use an absolute executable path or a name on PATH. RustyLR skips relative PATH entries. Omit `command` to use `rust-analyzer` on PATH. The optional maps use paths relative to the workspace root with forward slashes.
+
+```json
+{
+  "rustAnalyzer": {
+    "enabled": true,
+    "command": "rust-analyzer",
+    "owners": {
+      "src/grammar.rustylr": "src/parser.rs"
+    },
+    "parents": {
+      "src/expr.rustylr": "src/lib.rs"
+    }
+  }
+}
+```
+
+**Editing before the first build.** With just `src/lib.rs` and `src/expr.rustylr` in a Cargo package, RustyLR appends a child module to a private copy of `lib.rs` in memory. A grammar can use `super::State` to refer to a type defined in that file. The same works for a binary with `src/main.rs`. This editor-only module leaves the source files untouched. Building the application still requires the normal parser generation and module declarations.
+
+RustyLR selects one module per grammar. Restart the server after changing settings.
+
+1. An explicit `owners` entry replaces the entire module in memory. Use it for a dedicated generated file or [include wrapper](../example/json/src/parser_expanded.rs) already linked into the crate.
+2. An explicit `parents` entry preserves the saved parent and adds the private child. Use it when both `lib.rs` and `main.rs` exist or the project uses a custom layout.
+3. Otherwise, RustyLR looks for a single sibling named `parser.rs` or `parser_expanded.rs` for `parser.rustylr`. Without one it looks for a conventional parent, such as `src/foo.rs` or `src/foo/mod.rs` for `src/foo/parser.rustylr`, then a unique crate root. The parent must itself belong to the crate.
+
+If rust-analyzer reports an automatically selected sibling as `unlinked-file`, RustyLR retries with a private child module. An explicit selection stays in effect and produces a hint if it is unlinked. Reopen the grammar after changing the module layout. For layouts that rust-analyzer cannot discover, such as some macro-generated modules, choose a linked parent explicitly.
+
+RustyLR checks that the grammar, selected Rust file and Cargo manifest resolve inside the workspace root. It skips embedded Rust outside the root. If the choice is ambiguous, a diagnostic suggests the relevant setting. Without a project context, rust-analyzer analyzes a detached in-memory file with standard library support. Project imports may then be unresolved.
+
+Completion, hover, signature help, definitions and references use the unsaved grammar. RustyLR gives each action its resolved inputs and expected result before grammar optimization. It preserves copied Rust text and maps named bindings back to patterns. Edits requiring extra imports and diagnostics outside mapped ranges are omitted. Rust rename and macro expansion are outside this integration. An incomplete grammar can prevent action type resolution.
+
+**If rust-analyzer is unavailable**, grammar completion, navigation and diagnostics continue to work. RustyLR logs the failure to stderr. A missing executable disables embedded Rust until restart. After a process failure, RustyLR waits 30 seconds before retrying on a subsequent request. It does not install components. If you use rustup, check that its active toolchain includes `rust-analyzer` and `rust-src`. Restart the server after fixing the installation.
+
+The private process sees the unsaved grammar and reads the parent and other modules from disk. RustyLR creates no temporary crate, generated file or target directory for these buffers. RustyLR disables build scripts, procedural macros and check-on-save and requests offline, locked Cargo metadata. It clears both Cargo compiler wrappers and disables automatic rustup toolchain installation for this process. External tools can still maintain their own caches.
+
+**Trust boundary.** These settings do not sandbox rust-analyzer. It runs with your permissions. Cargo and the toolchain can still execute local programs, read configuration from parent directories and follow dependencies outside the workspace. Only enable this integration for projects and tools you trust.
+
+Use a rust-analyzer supporting `cargo.metadataExtraArgs` and document diagnostic requests (tested with 0.3.3162). RustyLR pulls diagnostics for the current edit and combines them with grammar diagnostics. It ignores unsolicited Rust diagnostics. Run your usual build for compiler errors, generated types or build-time configuration. [`--locate`](#locate-a-rust-error-in-the-grammar) links verified tokens in saved generated code separately.
+
 ### Document Symbols
 
 **Unreleased.** Use your editor's outline to jump to a `%start`, `%token`, rule or `%merge` declaration in the open file. For example, expand `Expr: Expr '+' Term | Term;` to jump directly to `1. Expr '+' Term` or `2. Term`. Rules with one alternative appear once. The outline uses `ε` for an empty alternative.

@@ -27,6 +27,12 @@
   "engines": {
     "vscode": "^1.91.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "RustyLR runs a local language server. Cargo and toolchain configuration can run project commands."
+    }
+  },
   "categories": [
     "Programming Languages",
     "Linters",
@@ -89,6 +95,30 @@
             "**/rustylr.rs"
           ],
           "description": "Additional file globs handled by the RustyLR LSP server."
+        },
+        "rustylr.rustAnalyzer.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Enable Rust completion, hover, definitions and diagnostics in .rustylr files in trusted workspaces. Restart the RustyLR server after changing this setting."
+        },
+        "rustylr.rustAnalyzer.command": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to rust-analyzer or a command name on PATH. By default, use the installed rust-analyzer extension's server or search PATH."
+        },
+        "rustylr.rustAnalyzer.owners": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": { "type": "string" },
+          "description": "Map workspace-relative .rustylr paths to their generated Rust module or include wrapper. Use forward slashes. Restart the RustyLR server after changing the mapping."
+        },
+        "rustylr.rustAnalyzer.parents": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": { "type": "string" },
+          "description": "Map a workspace-relative .rustylr path to a parent Rust file, such as src/lib.rs. RustyLR adds a child module in memory. Explicit owners take precedence. Restart the server after changing this setting."
         },
         "rustylr.semanticTokens.enabled": {
           "type": "boolean",
