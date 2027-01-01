@@ -18,7 +18,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Comparing saved Playground inputs](#comparing-saved-playground-inputs) | Equal result counts can hide grouping changes. Preserve duplicates and compare order separately. |
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
-| [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
+| [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Moving the JSON parser alone reversed the Batch and Speed ranking. Branch misses depended on the function address. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
@@ -139,7 +139,11 @@ With pregenerated parsers and a fixed consumer build, the baseline and final exe
 
 Batch `error_recovery/periodic_errors` took 13.73% longer in the initial 12 pairs. A repeat with 16 pairs per layout measured +11.53% at the native address and −9.17% at +32 bytes. The four-layout estimate was +2.21%. Restoring the original section addresses with link-time padding in a separate control gave +1.27%. Batch `large_dsl_sparse/mixed_ddl_fn` measured +2.71% across the four layouts and +0.95% with the addresses restored. Batch `token_lang/optional_heavy` measured +5.59% across layouts and −0.20% in the control. The padding was confined to the control build. Future comparisons should record the exception table size and the placement of read-only data alongside parser function addresses.
 
-**Revisit with** a controlled change that isolates a specific cost. Keep [per-input and per-layout results](../benchmark/README.md#reading-a-layout-comparison), a same-binary control and independent rebuilds. A suite average can hide a reproducible slowdown.
+**2027-01-01 · `04ed8910` working tree · Ryzen 5 7500F, WSL2, Rust 1.101.0.** On [`json/edge_escapes`](../benchmark/bison/main.rs) (1,024 copies of `\u0041`), Batch and Speed took 28.70 and 17.39 µs in one run, then 17.53 and 28.71 µs in another. The driver built inside the output directory. Rebuilding with the same three-byte path length difference reproduced the reversal. Twelve embedded paths grew by 36 bytes in total. In each mode `.rodata` grew by 32 bytes and the JSON function moved by 32 bytes. Both modes generated identical `json.rs` and parsing tables.
+
+We relinked the same objects with padding before and after the JSON `parse` function, keeping other function and table addresses fixed. We tested four positions 16 bytes apart, reversing the order over eight runs on CPUs 4 and 10. In both modes the function took 29.7 µs at address 32 modulo 64 and 18.3–18.8 µs at the other three positions. Separate user-mode counter runs measured the same median 489,679 instructions and 97,503 branches per timed call. Median branch misses rose from 107–155 to 2,124 at the slow position. The specific branches and predictor mechanism remain unidentified.
+
+The [Bison comparison](../benchmark/bison/README.md#code-layouts) now varies the layout independently of the output path. Keep the native timing, per-offset results and actual function addresses when investigating individual inputs. A suite average can hide a reproducible slowdown.
 
 ## Checking ambiguity certificates
 

@@ -1,325 +1,1297 @@
-cpu	mode	grammar	input	tokens	results	rust_states	bison_states	peak	rust_ns	bison_ns
-10	stream	json	small_compact	169	1	114	133	18	1434.25	2049.0
-10	stream	json	medium_nested_api	4960	1	114	133	34	29181.25	47255.25
-10	stream	json	large_array_50kb	50468	1	114	133	26	300688.75	486717.25
-10	stream	json	whitespace_heavy	18226	1	114	133	113	68617.75	166302.0
-10	stream	json	keyword_heavy	16001	1	114	133	11	75513.5	113715.25
-10	stream	calc_u8	flat_long_expr	8674	1	29	25	8	40571.25	108756.0
-10	stream	calc_u8	deep_parens	4898	1	29	25	406	23212.75	64353.25
-10	stream	calc_u8	many_digits	8932	1	29	25	6	40977.25	81188.25
-10	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	115421.25	114118.5
-10	stream	calc_range_loc	deep_parens	4898	1	30	25	406	63712.5	67586.0
-10	stream	token_lang	small_prog	113	1	98	113	24	746.25	879.25
-10	stream	token_lang	large_prog	11402	1	98	113	24	56604.5	83981.25
-10	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	44215.75	63510.0
-10	stream	token_lang	optional_heavy	6125	1	98	113	24	31842.75	52811.25
-10	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12554.0	31531.25
-10	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	22988.0	79452.25
-10	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	23001.0	79284.25
-10	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	238884.0	426704.25
-10	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	239468.0	429584.75
-10	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	280149.75	491359.5
-10	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	206917.25	444591.0
-10	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	12640.75	24628.0
-10	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	8430.25	13509.0
-10	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9761.75	17739.5
-10	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	12190.75	27285.75
-10	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	8305.75	10318.5
-10	stream	ast_lang	ast_program	2802	1	78	97	22	56831.0	41360.75
-10	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	39805.0	30766.25
-10	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	56947.5	59631.5
-10	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	75559.5	75710.5
-10	stream	error_recovery	periodic_errors	1680	1	30	29	10	11225.0	12428.5
-10	stream	error_recovery	burst_errors	1600	1	30	29	9	8791.75	8983.0
-10	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2378.5	4802.0
-10	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	8488.0	19182.75
-10	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	10765.25	31111.5
-10	stream	json	edge_empty_array	2	1	114	133	5	69.0	30.0
-10	stream	json	edge_nested_1024	2048	1	114	133	2051	15483.0	28218.25
-10	stream	json	edge_escapes	6146	1	114	133	10	24487.75	79636.75
-10	stream	json	edge_empty_input	0	0	114	133	1	41.0	8.0
-10	stream	json	edge_missing_close	2047	0	114	133	2051	15568.0	28330.0
-10	stream	json	edge_truncated_escape	4101	0	114	133	8	16595.0	41644.25
-10	stream	repetition_stress	edge_empty_star	1	1	65	74	2	65.0	16.0
-10	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	65.0	15.0
-10	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	8069.75	8828.5
-10	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	74904.0	101118.25
-10	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	73790.75	20265.5
-10	stream	c_ambig_glr	ambig_decls_8	32	256	34	30	5	96632.0	3377.0
-10	stream	c_ambig_glr	semantic_prune_160	812	1	34	30	6	84250.5	26798.5
-10	stream	c_ambig_glr	none	640	1	34	30	5	14235.75	17386.75
-10	stream	c_ambig_glr	one	640	2	34	30	5	15752.75	17633.5
-10	stream	c_ambig_glr	two	640	4	34	30	5	16672.5	17657.0
-10	stream	c_ambig_glr	four	640	16	34	30	5	21303.25	18006.75
-10	stream	c_ambig_glr	eight	640	256	34	30	5	110439.0	19748.0
-10	stream	c_ambig_glr	none_int	320	1	34	30	4	7870.25	11069.5
-10	batch	json	small_compact	169	1	114	133	18	1155.0	2076.0
-10	batch	json	medium_nested_api	4960	1	114	133	34	21301.25	47481.0
-10	batch	json	large_array_50kb	50468	1	114	133	26	228486.0	495190.5
-10	batch	json	whitespace_heavy	18226	1	114	133	113	11992.5	165633.5
-10	batch	json	keyword_heavy	16001	1	114	133	11	58458.25	111238.25
-10	batch	calc_u8	flat_long_expr	8674	1	29	25	8	35218.25	109738.25
-10	batch	calc_u8	deep_parens	4898	1	29	25	406	21072.25	64376.0
-10	batch	calc_u8	many_digits	8932	1	29	25	6	21242.25	79974.75
-10	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102092.5	113291.75
-10	batch	calc_range_loc	deep_parens	4898	1	30	25	406	55973.25	66696.5
-10	batch	token_lang	small_prog	113	1	98	113	24	603.5	862.0
-10	batch	token_lang	large_prog	11402	1	98	113	24	42833.5	84470.75
-10	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31581.75	63889.75
-10	batch	token_lang	optional_heavy	6125	1	98	113	24	25614.5	52610.0
-10	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	8648.0	31537.25
-10	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	4717.25	78853.5
-10	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	4736.5	78917.5
-10	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	189664.75	415240.5
-10	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	189505.25	413821.75
-10	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	215995.25	477379.5
-10	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	160657.0	412069.25
-10	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	5515.5	22083.25
-10	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	7783.75	13182.25
-10	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	8409.0	17171.75
-10	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11272.25	26756.25
-10	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4242.5	10342.25
-10	batch	ast_lang	ast_program	2802	1	78	97	22	41110.0	41495.75
-10	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27774.0	31156.25
-10	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	47176.0	59927.0
-10	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	65435.0	75809.5
-10	batch	error_recovery	periodic_errors	1680	1	30	29	10	9169.75	12490.0
-10	batch	error_recovery	burst_errors	1600	1	30	29	9	7547.5	9088.75
-10	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1852.0	4803.0
-10	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6414.0	19172.0
-10	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9380.0	30918.75
-10	batch	json	edge_empty_array	2	1	114	133	5	69.0	30.0
-10	batch	json	edge_nested_1024	2048	1	114	133	2051	14107.0	28105.0
-10	batch	json	edge_escapes	6146	1	114	133	10	17473.75	79731.0
-10	batch	json	edge_empty_input	0	0	114	133	1	41.0	9.0
-10	batch	json	edge_missing_close	2047	0	114	133	2051	14107.75	28099.25
-10	batch	json	edge_truncated_escape	4101	0	114	133	8	4704.5	46462.25
-10	batch	repetition_stress	edge_empty_star	1	1	65	74	2	63.5	16.0
-10	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	64.0	16.0
-10	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	8052.0	8319.0
-10	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	75002.75	91423.75
-10	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	15230.5	19273.75
-10	batch	c_ambig_glr	ambig_decls_8	32	256	34	30	5	95305.5	3292.75
-10	batch	c_ambig_glr	semantic_prune_160	812	1	34	30	6	25164.25	26662.75
-10	batch	c_ambig_glr	none	640	1	34	30	5	12098.5	17352.75
-10	batch	c_ambig_glr	one	640	2	34	30	5	13611.25	17221.75
-10	batch	c_ambig_glr	two	640	4	34	30	5	14643.25	17678.25
-10	batch	c_ambig_glr	four	640	16	34	30	5	19368.5	18179.75
-10	batch	c_ambig_glr	eight	640	256	34	30	5	107059.75	19858.25
-10	batch	c_ambig_glr	none_int	320	1	34	30	4	6302.0	10757.5
-10	speed	json	small_compact	169	1	114	133	18	1101.25	2112.75
-10	speed	json	medium_nested_api	4960	1	114	133	34	20883.5	46876.5
-10	speed	json	large_array_50kb	50468	1	114	133	26	224090.75	489386.75
-10	speed	json	whitespace_heavy	18226	1	114	133	113	11972.25	165130.0
-10	speed	json	keyword_heavy	16001	1	114	133	11	58122.25	112029.75
-10	speed	calc_u8	flat_long_expr	8674	1	29	25	8	43212.5	109404.75
-10	speed	calc_u8	deep_parens	4898	1	29	25	406	27314.0	64607.75
-10	speed	calc_u8	many_digits	8932	1	29	25	6	22019.5	80810.25
-10	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	91371.75	116259.75
-10	speed	calc_range_loc	deep_parens	4898	1	30	25	406	48185.0	70354.75
-10	speed	token_lang	small_prog	113	1	98	113	24	620.0	858.75
-10	speed	token_lang	large_prog	11402	1	98	113	24	44400.75	84703.0
-10	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31619.0	63373.0
-10	speed	token_lang	optional_heavy	6125	1	98	113	24	26193.5	52426.0
-10	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	8623.75	31845.0
-10	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	4716.0	79449.5
-10	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	4733.5	79709.75
-10	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	176886.0	414347.5
-10	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	176694.25	414925.5
-10	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	208003.5	477060.5
-10	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	152463.25	417299.0
-10	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	5481.75	22044.0
-10	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	7839.0	13281.0
-10	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	8158.5	17459.0
-10	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11307.0	26708.25
-10	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4329.0	10366.25
-10	speed	ast_lang	ast_program	2802	1	78	97	22	40761.25	41845.5
-10	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27850.25	30670.0
-10	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	45213.25	59767.75
-10	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	66335.75	75653.5
-10	speed	error_recovery	periodic_errors	1680	1	30	29	10	9202.0	12464.0
-10	speed	error_recovery	burst_errors	1600	1	30	29	9	7562.0	9123.75
-10	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1798.5	4837.75
-10	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6220.75	19337.75
-10	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9376.0	30754.75
-10	speed	json	edge_empty_array	2	1	114	133	5	67.0	30.0
-10	speed	json	edge_nested_1024	2048	1	114	133	2051	13530.0	28321.25
-10	speed	json	edge_escapes	6146	1	114	133	10	17148.25	80193.25
-10	speed	json	edge_empty_input	0	0	114	133	1	41.0	9.0
-10	speed	json	edge_missing_close	2047	0	114	133	2051	13496.0	28295.5
-10	speed	json	edge_truncated_escape	4101	0	114	133	8	4696.5	41685.5
-10	speed	repetition_stress	edge_empty_star	1	1	65	74	2	64.0	16.0
-10	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	63.0	15.0
-10	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7925.5	8222.5
-10	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	73926.25	90087.75
-10	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	15431.25	19408.5
-10	speed	c_ambig_glr	ambig_decls_8	32	256	34	30	5	95158.0	3327.75
-10	speed	c_ambig_glr	semantic_prune_160	812	1	34	30	6	25113.0	26703.0
-10	speed	c_ambig_glr	none	640	1	34	30	5	12219.0	17429.5
-10	speed	c_ambig_glr	one	640	2	34	30	5	13725.0	17322.0
-10	speed	c_ambig_glr	two	640	4	34	30	5	14718.0	17503.0
-10	speed	c_ambig_glr	four	640	16	34	30	5	19449.5	17967.0
-10	speed	c_ambig_glr	eight	640	256	34	30	5	107046.0	19993.0
-10	speed	c_ambig_glr	none_int	320	1	34	30	4	6403.75	10872.5
-4	stream	json	small_compact	169	1	114	133	18	1428.0	2071.0
-4	stream	json	medium_nested_api	4960	1	114	133	34	28551.5	46800.5
-4	stream	json	large_array_50kb	50468	1	114	133	26	303412.75	489309.0
-4	stream	json	whitespace_heavy	18226	1	114	133	113	68296.0	165613.75
-4	stream	json	keyword_heavy	16001	1	114	133	11	75696.5	113170.75
-4	stream	calc_u8	flat_long_expr	8674	1	29	25	8	40452.25	108834.25
-4	stream	calc_u8	deep_parens	4898	1	29	25	406	23055.75	64143.5
-4	stream	calc_u8	many_digits	8932	1	29	25	6	40640.75	81241.5
-4	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	115484.0	114250.5
-4	stream	calc_range_loc	deep_parens	4898	1	30	25	406	64321.0	67956.5
-4	stream	token_lang	small_prog	113	1	98	113	24	757.0	885.5
-4	stream	token_lang	large_prog	11402	1	98	113	24	55797.25	85316.75
-4	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	44087.5	64708.25
-4	stream	token_lang	optional_heavy	6125	1	98	113	24	31257.0	52869.0
-4	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12792.25	31494.5
-4	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	22993.5	79392.75
-4	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	23002.5	79272.25
-4	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	240069.5	426768.25
-4	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	240096.75	427038.0
-4	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	281999.25	495384.5
-4	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	209574.0	442217.5
-4	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	12662.0	24713.5
-4	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	8508.25	13564.0
-4	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9691.25	17722.5
-4	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	12124.0	27276.25
-4	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	8340.25	10335.5
-4	stream	ast_lang	ast_program	2802	1	78	97	22	56447.0	40696.0
-4	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	39616.75	30685.25
-4	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	54282.0	59664.5
-4	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	74139.25	75733.5
-4	stream	error_recovery	periodic_errors	1680	1	30	29	10	11106.5	12426.25
-4	stream	error_recovery	burst_errors	1600	1	30	29	9	8674.25	8949.25
-4	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2383.5	4798.0
-4	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	8648.25	19223.5
-4	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	10739.75	31130.0
-4	stream	json	edge_empty_array	2	1	114	133	5	68.0	30.0
-4	stream	json	edge_nested_1024	2048	1	114	133	2051	15567.25	28304.25
-4	stream	json	edge_escapes	6146	1	114	133	10	24512.5	79928.25
-4	stream	json	edge_empty_input	0	0	114	133	1	41.0	8.0
-4	stream	json	edge_missing_close	2047	0	114	133	2051	15572.25	28345.75
-4	stream	json	edge_truncated_escape	4101	0	114	133	8	16700.25	41875.75
-4	stream	repetition_stress	edge_empty_star	1	1	65	74	2	65.5	16.0
-4	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	65.0	15.0
-4	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7891.25	8686.75
-4	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	73424.5	101348.75
-4	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	73852.75	20253.0
-4	stream	c_ambig_glr	ambig_decls_8	32	256	34	30	5	96624.25	3425.75
-4	stream	c_ambig_glr	semantic_prune_160	812	1	34	30	6	83932.5	27402.0
-4	stream	c_ambig_glr	none	640	1	34	30	5	14303.0	17456.5
-4	stream	c_ambig_glr	one	640	2	34	30	5	15861.75	17577.5
-4	stream	c_ambig_glr	two	640	4	34	30	5	16716.25	17570.25
-4	stream	c_ambig_glr	four	640	16	34	30	5	21447.0	18318.5
-4	stream	c_ambig_glr	eight	640	256	34	30	5	110960.5	19739.5
-4	stream	c_ambig_glr	none_int	320	1	34	30	4	7906.75	10742.5
-4	batch	json	small_compact	169	1	114	133	18	1133.5	2078.5
-4	batch	json	medium_nested_api	4960	1	114	133	34	21253.25	47327.25
-4	batch	json	large_array_50kb	50468	1	114	133	26	227639.25	489443.5
-4	batch	json	whitespace_heavy	18226	1	114	133	113	12164.75	166782.5
-4	batch	json	keyword_heavy	16001	1	114	133	11	58680.0	111826.75
-4	batch	calc_u8	flat_long_expr	8674	1	29	25	8	35249.5	109534.25
-4	batch	calc_u8	deep_parens	4898	1	29	25	406	20957.5	64444.25
-4	batch	calc_u8	many_digits	8932	1	29	25	6	21374.0	79876.25
-4	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102272.0	113408.75
-4	batch	calc_range_loc	deep_parens	4898	1	30	25	406	55992.0	66898.75
-4	batch	token_lang	small_prog	113	1	98	113	24	609.0	868.0
-4	batch	token_lang	large_prog	11402	1	98	113	24	42770.5	84769.0
-4	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31611.0	63974.75
-4	batch	token_lang	optional_heavy	6125	1	98	113	24	25655.5	52672.25
-4	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	8645.5	31430.25
-4	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	4711.75	78846.25
-4	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	4730.5	78790.25
-4	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	188946.75	411958.75
-4	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	189611.25	413697.25
-4	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	215771.25	475387.5
-4	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	160192.0	410774.75
-4	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	5511.5	22082.75
-4	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	7757.5	13162.0
-4	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	9036.5	17152.25
-4	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11223.25	26722.0
-4	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4238.5	10371.0
-4	batch	ast_lang	ast_program	2802	1	78	97	22	40906.25	41594.25
-4	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27714.75	31106.75
-4	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	47279.0	59608.25
-4	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	63369.5	75675.75
-4	batch	error_recovery	periodic_errors	1680	1	30	29	10	9220.75	12527.0
-4	batch	error_recovery	burst_errors	1600	1	30	29	9	7343.5	9088.25
-4	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1847.5	4797.5
-4	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6421.0	19185.5
-4	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9391.5	30973.0
-4	batch	json	edge_empty_array	2	1	114	133	5	67.5	30.0
-4	batch	json	edge_nested_1024	2048	1	114	133	2051	14039.0	28201.0
-4	batch	json	edge_escapes	6146	1	114	133	10	17501.75	79666.25
-4	batch	json	edge_empty_input	0	0	114	133	1	40.5	9.0
-4	batch	json	edge_missing_close	2047	0	114	133	2051	14019.0	28125.0
-4	batch	json	edge_truncated_escape	4101	0	114	133	8	4704.5	46147.75
-4	batch	repetition_stress	edge_empty_star	1	1	65	74	2	63.25	16.0
-4	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	63.5	16.0
-4	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7965.0	8022.75
-4	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	74139.5	90710.25
-4	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	15270.5	19228.75
-4	batch	c_ambig_glr	ambig_decls_8	32	256	34	30	5	95722.75	3299.5
-4	batch	c_ambig_glr	semantic_prune_160	812	1	34	30	6	25097.25	27349.5
-4	batch	c_ambig_glr	none	640	1	34	30	5	12051.75	17399.75
-4	batch	c_ambig_glr	one	640	2	34	30	5	13558.5	17377.0
-4	batch	c_ambig_glr	two	640	4	34	30	5	14577.5	17658.0
-4	batch	c_ambig_glr	four	640	16	34	30	5	19211.25	18047.75
-4	batch	c_ambig_glr	eight	640	256	34	30	5	107778.0	19888.25
-4	batch	c_ambig_glr	none_int	320	1	34	30	4	6322.5	11051.75
-4	speed	json	small_compact	169	1	114	133	18	1106.0	2096.75
-4	speed	json	medium_nested_api	4960	1	114	133	34	20878.25	46799.0
-4	speed	json	large_array_50kb	50468	1	114	133	26	224368.75	487358.75
-4	speed	json	whitespace_heavy	18226	1	114	133	113	11975.25	163817.75
-4	speed	json	keyword_heavy	16001	1	114	133	11	58147.25	112298.0
-4	speed	calc_u8	flat_long_expr	8674	1	29	25	8	42942.25	109225.5
-4	speed	calc_u8	deep_parens	4898	1	29	25	406	27238.75	64478.5
-4	speed	calc_u8	many_digits	8932	1	29	25	6	21980.0	80020.25
-4	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	91645.5	116145.75
-4	speed	calc_range_loc	deep_parens	4898	1	30	25	406	48663.0	70240.25
-4	speed	token_lang	small_prog	113	1	98	113	24	619.5	860.5
-4	speed	token_lang	large_prog	11402	1	98	113	24	44398.25	84749.25
-4	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31548.0	63136.5
-4	speed	token_lang	optional_heavy	6125	1	98	113	24	26395.0	52474.0
-4	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	8600.75	31792.25
-4	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	4706.75	79708.0
-4	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	4718.0	79328.25
-4	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	176964.75	415059.25
-4	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	176880.5	414532.5
-4	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	207622.75	476564.75
-4	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	152158.5	415072.0
-4	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	5434.25	22032.75
-4	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	7799.5	13291.25
-4	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	8156.75	17388.75
-4	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11322.25	26772.25
-4	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4308.5	10340.75
-4	speed	ast_lang	ast_program	2802	1	78	97	22	40675.5	41109.5
-4	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27699.75	30558.25
-4	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	45602.75	59724.75
-4	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	66226.25	75689.0
-4	speed	error_recovery	periodic_errors	1680	1	30	29	10	9397.75	12455.75
-4	speed	error_recovery	burst_errors	1600	1	30	29	9	7578.25	9124.0
-4	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1786.75	4835.0
-4	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6205.0	19345.75
-4	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9371.5	30645.5
-4	speed	json	edge_empty_array	2	1	114	133	5	68.0	30.0
-4	speed	json	edge_nested_1024	2048	1	114	133	2051	13517.75	28267.5
-4	speed	json	edge_escapes	6146	1	114	133	10	17116.75	80514.0
-4	speed	json	edge_empty_input	0	0	114	133	1	42.0	8.0
-4	speed	json	edge_missing_close	2047	0	114	133	2051	13527.25	28227.5
-4	speed	json	edge_truncated_escape	4101	0	114	133	8	4699.0	41791.5
-4	speed	repetition_stress	edge_empty_star	1	1	65	74	2	64.0	16.0
-4	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	63.75	15.0
-4	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7906.75	8025.0
-4	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	73605.75	87900.5
-4	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	15413.25	19318.25
-4	speed	c_ambig_glr	ambig_decls_8	32	256	34	30	5	94942.75	3283.75
-4	speed	c_ambig_glr	semantic_prune_160	812	1	34	30	6	25124.0	26144.5
-4	speed	c_ambig_glr	none	640	1	34	30	5	12164.0	17169.5
-4	speed	c_ambig_glr	one	640	2	34	30	5	13745.0	17280.25
-4	speed	c_ambig_glr	two	640	4	34	30	5	14722.75	17519.0
-4	speed	c_ambig_glr	four	640	16	34	30	5	19424.25	17867.0
-4	speed	c_ambig_glr	eight	640	256	34	30	5	106937.5	19721.0
-4	speed	c_ambig_glr	none_int	320	1	34	30	4	6388.0	10888.75
+offset	cpu	mode	grammar	input	tokens	results	rust_states	bison_states	peak	rust_ns	bison_ns
+0	10	stream	json	small_compact	169	1	120	133	18	1279.0	2003.5
+0	10	stream	json	medium_nested_api	4960	1	120	133	34	27682.5	45648.0
+0	10	stream	json	large_array_50kb	50468	1	120	133	26	281893.25	463796.75
+0	10	stream	json	whitespace_heavy	18226	1	120	133	113	55638.0	158538.25
+0	10	stream	json	keyword_heavy	16001	1	120	133	11	72445.0	107556.0
+0	10	stream	calc_u8	flat_long_expr	8674	1	29	25	8	36081.0	104946.0
+0	10	stream	calc_u8	deep_parens	4898	1	29	25	406	21344.75	61511.0
+0	10	stream	calc_u8	many_digits	8932	1	29	25	6	26831.5	77513.25
+0	10	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	112759.75	108590.5
+0	10	stream	calc_range_loc	deep_parens	4898	1	30	25	406	69737.5	64954.75
+0	10	stream	token_lang	small_prog	113	1	98	113	24	702.25	842.5
+0	10	stream	token_lang	large_prog	11402	1	98	113	24	56047.25	81993.75
+0	10	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	44623.25	61093.0
+0	10	stream	token_lang	optional_heavy	6125	1	98	113	24	31175.0	50558.5
+0	10	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12797.5	30235.75
+0	10	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11781.25	76213.0
+0	10	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11076.75	76077.5
+0	10	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	229390.5	397568.0
+0	10	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	227869.5	398123.25
+0	10	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	264119.0	451878.75
+0	10	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	194030.0	397914.25
+0	10	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11947.0	20936.25
+0	10	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	8034.0	12654.25
+0	10	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9579.25	16579.5
+0	10	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11419.0	25639.25
+0	10	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	8736.0	9864.75
+0	10	stream	ast_lang	ast_program	2802	1	78	97	22	50568.5	38335.0
+0	10	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	34952.5	28392.25
+0	10	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44440.5	56405.75
+0	10	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59568.25	72554.25
+0	10	stream	error_recovery	periodic_errors	1680	1	30	29	10	10310.5	11886.0
+0	10	stream	error_recovery	burst_errors	1600	1	30	29	9	8378.25	8644.25
+0	10	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2016.0	4583.5
+0	10	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6859.5	18284.75
+0	10	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	10940.5	29710.75
+0	10	stream	json	edge_empty_array	2	1	120	133	5	76.5	29.0
+0	10	stream	json	edge_nested_1024	2048	1	120	133	2051	17709.75	27079.5
+0	10	stream	json	edge_escapes	6146	1	120	133	10	23536.75	76440.25
+0	10	stream	json	edge_empty_input	0	0	120	133	1	230.75	8.0
+0	10	stream	json	edge_missing_close	2047	0	120	133	2051	15050.5	27089.25
+0	10	stream	json	edge_truncated_escape	4101	0	120	133	8	16369.5	39651.5
+0	10	stream	repetition_stress	edge_empty_star	1	1	65	74	2	66.0	15.0
+0	10	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	66.0	15.0
+0	10	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7494.5	8484.0
+0	10	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	69983.0	94349.5
+0	10	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	80121.25	19102.0
+0	10	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109556.75	3234.25
+0	10	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	109816.25	26244.5
+0	10	stream	c_ambig_glr	none	640	1	38	30	5	16765.25	16180.5
+0	10	stream	c_ambig_glr	one	640	2	38	30	6	18315.0	16663.0
+0	10	stream	c_ambig_glr	two	640	4	38	30	6	19293.0	16933.75
+0	10	stream	c_ambig_glr	four	640	16	38	30	6	24930.25	17441.5
+0	10	stream	c_ambig_glr	eight	640	256	38	30	6	126340.25	18898.75
+0	10	stream	c_ambig_glr	none_int	320	1	38	30	4	8033.5	10281.5
+0	10	batch	json	small_compact	169	1	120	133	18	1065.5	1970.0
+0	10	batch	json	medium_nested_api	4960	1	120	133	34	19260.0	44990.75
+0	10	batch	json	large_array_50kb	50468	1	120	133	26	214974.0	468685.5
+0	10	batch	json	whitespace_heavy	18226	1	120	133	113	11638.75	158709.25
+0	10	batch	json	keyword_heavy	16001	1	120	133	11	54445.75	107002.25
+0	10	batch	calc_u8	flat_long_expr	8674	1	29	25	8	32498.75	104211.0
+0	10	batch	calc_u8	deep_parens	4898	1	29	25	406	17382.5	62066.25
+0	10	batch	calc_u8	many_digits	8932	1	29	25	6	18901.75	77326.0
+0	10	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	101542.5	110036.25
+0	10	batch	calc_range_loc	deep_parens	4898	1	30	25	406	63210.0	66514.75
+0	10	batch	token_lang	small_prog	113	1	98	113	24	555.75	828.5
+0	10	batch	token_lang	large_prog	11402	1	98	113	24	44887.0	81034.75
+0	10	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31515.0	61440.75
+0	10	batch	token_lang	optional_heavy	6125	1	98	113	24	26930.5	49950.75
+0	10	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9431.5	30487.0
+0	10	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2286.75	77476.0
+0	10	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2309.0	87640.25
+0	10	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	177253.5	395816.25
+0	10	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	177802.75	399560.75
+0	10	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	214089.5	456434.25
+0	10	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148118.0	398745.0
+0	10	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4491.0	21098.75
+0	10	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	7150.5	12727.0
+0	10	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	8058.75	16685.75
+0	10	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11986.75	25714.75
+0	10	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4633.25	9899.5
+0	10	batch	ast_lang	ast_program	2802	1	78	97	22	39976.5	39191.0
+0	10	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27307.0	28601.25
+0	10	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38280.0	57007.75
+0	10	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51649.75	72690.0
+0	10	batch	error_recovery	periodic_errors	1680	1	30	29	10	8539.0	11989.0
+0	10	batch	error_recovery	burst_errors	1600	1	30	29	9	7041.25	8777.75
+0	10	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1610.25	4621.0
+0	10	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5248.75	18478.5
+0	10	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	10173.75	29438.25
+0	10	batch	json	edge_empty_array	2	1	120	133	5	78.0	28.5
+0	10	batch	json	edge_nested_1024	2048	1	120	133	2051	13053.75	27109.25
+0	10	batch	json	edge_escapes	6146	1	120	133	10	17944.75	76746.0
+0	10	batch	json	edge_empty_input	0	0	120	133	1	239.0	8.0
+0	10	batch	json	edge_missing_close	2047	0	120	133	2051	13140.0	27114.5
+0	10	batch	json	edge_truncated_escape	4101	0	120	133	8	489.25	39871.25
+0	10	batch	repetition_stress	edge_empty_star	1	1	65	74	2	66.5	15.0
+0	10	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	66.0	15.0
+0	10	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7727.5	7846.0
+0	10	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70375.75	83393.25
+0	10	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	13053.5	18546.0
+0	10	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	114490.5	3129.25
+0	10	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97735.75	26205.25
+0	10	batch	c_ambig_glr	none	640	1	38	30	5	17073.75	16322.75
+0	10	batch	c_ambig_glr	one	640	2	38	30	6	18826.25	16574.0
+0	10	batch	c_ambig_glr	two	640	4	38	30	6	19933.0	16861.0
+0	10	batch	c_ambig_glr	four	640	16	38	30	6	26024.25	17227.0
+0	10	batch	c_ambig_glr	eight	640	256	38	30	6	132409.25	18844.75
+0	10	batch	c_ambig_glr	none_int	320	1	38	30	4	8386.25	10465.5
+0	10	speed	json	small_compact	169	1	120	133	18	1199.75	1965.75
+0	10	speed	json	medium_nested_api	4960	1	120	133	34	21872.5	44692.0
+0	10	speed	json	large_array_50kb	50468	1	120	133	26	245402.0	462823.75
+0	10	speed	json	whitespace_heavy	18226	1	120	133	113	11840.5	158423.0
+0	10	speed	json	keyword_heavy	16001	1	120	133	11	62707.25	107467.0
+0	10	speed	calc_u8	flat_long_expr	8674	1	29	25	8	32858.25	103946.5
+0	10	speed	calc_u8	deep_parens	4898	1	29	25	406	17365.5	61587.75
+0	10	speed	calc_u8	many_digits	8932	1	29	25	6	18904.0	77669.0
+0	10	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86351.25	108831.0
+0	10	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56736.25	64964.75
+0	10	speed	token_lang	small_prog	113	1	98	113	24	638.75	838.5
+0	10	speed	token_lang	large_prog	11402	1	98	113	24	45169.75	82064.0
+0	10	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31465.0	62205.75
+0	10	speed	token_lang	optional_heavy	6125	1	98	113	24	26650.0	50790.75
+0	10	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9309.0	30139.0
+0	10	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2298.75	76180.25
+0	10	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2294.5	75987.75
+0	10	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	180824.25	395879.0
+0	10	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	181013.25	398943.25
+0	10	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	209309.75	456822.75
+0	10	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148993.75	395933.25
+0	10	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4459.5	20966.5
+0	10	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	6922.75	12635.75
+0	10	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7602.75	16709.75
+0	10	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	12081.25	25892.0
+0	10	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4557.5	9899.5
+0	10	speed	ast_lang	ast_program	2802	1	78	97	22	41026.5	38877.5
+0	10	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	26980.75	28804.25
+0	10	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36816.25	56498.25
+0	10	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	49696.0	72179.5
+0	10	speed	error_recovery	periodic_errors	1680	1	30	29	10	9080.5	11936.25
+0	10	speed	error_recovery	burst_errors	1600	1	30	29	9	7319.75	8639.25
+0	10	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1603.0	4591.0
+0	10	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5173.0	18302.0
+0	10	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9074.0	29772.25
+0	10	speed	json	edge_empty_array	2	1	120	133	5	86.5	29.0
+0	10	speed	json	edge_nested_1024	2048	1	120	133	2051	16879.0	27138.0
+0	10	speed	json	edge_escapes	6146	1	120	133	10	19150.0	77013.0
+0	10	speed	json	edge_empty_input	0	0	120	133	1	231.25	8.0
+0	10	speed	json	edge_missing_close	2047	0	120	133	2051	17008.75	27117.5
+0	10	speed	json	edge_truncated_escape	4101	0	120	133	8	491.25	39754.5
+0	10	speed	repetition_stress	edge_empty_star	1	1	65	74	2	67.5	15.0
+0	10	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	67.5	15.0
+0	10	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7640.5	8652.25
+0	10	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	71437.0	96991.5
+0	10	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12945.0	18592.5
+0	10	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	113430.5	3259.5
+0	10	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97304.5	26385.0
+0	10	speed	c_ambig_glr	none	640	1	38	30	5	17016.75	16404.5
+0	10	speed	c_ambig_glr	one	640	2	38	30	6	18875.25	16799.0
+0	10	speed	c_ambig_glr	two	640	4	38	30	6	20042.5	16976.0
+0	10	speed	c_ambig_glr	four	640	16	38	30	6	25825.5	17365.75
+0	10	speed	c_ambig_glr	eight	640	256	38	30	6	131193.75	19014.0
+0	10	speed	c_ambig_glr	none_int	320	1	38	30	4	8328.0	10440.75
+0	4	stream	json	small_compact	169	1	120	133	18	1274.5	1994.5
+0	4	stream	json	medium_nested_api	4960	1	120	133	34	27439.25	44813.5
+0	4	stream	json	large_array_50kb	50468	1	120	133	26	280018.5	461762.5
+0	4	stream	json	whitespace_heavy	18226	1	120	133	113	55531.25	157565.75
+0	4	stream	json	keyword_heavy	16001	1	120	133	11	72255.0	106235.25
+0	4	stream	calc_u8	flat_long_expr	8674	1	29	25	8	36118.75	104447.5
+0	4	stream	calc_u8	deep_parens	4898	1	29	25	406	21625.5	61737.25
+0	4	stream	calc_u8	many_digits	8932	1	29	25	6	26867.0	77495.75
+0	4	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	112939.25	108432.25
+0	4	stream	calc_range_loc	deep_parens	4898	1	30	25	406	70014.5	64723.25
+0	4	stream	token_lang	small_prog	113	1	98	113	24	705.25	845.0
+0	4	stream	token_lang	large_prog	11402	1	98	113	24	56105.5	81998.5
+0	4	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	44604.0	61535.0
+0	4	stream	token_lang	optional_heavy	6125	1	98	113	24	31283.75	50682.5
+0	4	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12876.0	30260.25
+0	4	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11762.75	76153.25
+0	4	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11062.25	76133.25
+0	4	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	230079.75	394509.5
+0	4	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	226651.5	395457.25
+0	4	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	262854.0	450557.25
+0	4	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	192834.25	394683.75
+0	4	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11995.75	20947.75
+0	4	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	8049.0	12618.75
+0	4	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9677.25	16529.25
+0	4	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11406.75	25592.5
+0	4	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	8684.25	9894.0
+0	4	stream	ast_lang	ast_program	2802	1	78	97	22	50207.0	38513.75
+0	4	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	34913.0	28278.0
+0	4	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44456.75	56278.75
+0	4	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59713.5	72551.25
+0	4	stream	error_recovery	periodic_errors	1680	1	30	29	10	10323.0	11917.0
+0	4	stream	error_recovery	burst_errors	1600	1	30	29	9	8399.25	8666.25
+0	4	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2038.75	4590.0
+0	4	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6855.25	18249.25
+0	4	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11041.5	29706.25
+0	4	stream	json	edge_empty_array	2	1	120	133	5	76.0	29.0
+0	4	stream	json	edge_nested_1024	2048	1	120	133	2051	17713.0	27061.75
+0	4	stream	json	edge_escapes	6146	1	120	133	10	23625.75	76311.5
+0	4	stream	json	edge_empty_input	0	0	120	133	1	232.5	8.0
+0	4	stream	json	edge_missing_close	2047	0	120	133	2051	15128.75	27067.0
+0	4	stream	json	edge_truncated_escape	4101	0	120	133	8	16396.0	39700.25
+0	4	stream	repetition_stress	edge_empty_star	1	1	65	74	2	67.75	15.0
+0	4	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	67.25	15.0
+0	4	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7442.75	8371.0
+0	4	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70396.75	95336.25
+0	4	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	80933.75	19042.0
+0	4	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109730.25	3230.25
+0	4	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	109320.25	26372.0
+0	4	stream	c_ambig_glr	none	640	1	38	30	5	16538.5	16266.25
+0	4	stream	c_ambig_glr	one	640	2	38	30	6	18207.25	16698.25
+0	4	stream	c_ambig_glr	two	640	4	38	30	6	19367.5	16968.5
+0	4	stream	c_ambig_glr	four	640	16	38	30	6	24901.25	17425.25
+0	4	stream	c_ambig_glr	eight	640	256	38	30	6	125085.0	18695.5
+0	4	stream	c_ambig_glr	none_int	320	1	38	30	4	8086.5	10410.75
+0	4	batch	json	small_compact	169	1	120	133	18	1060.75	1979.0
+0	4	batch	json	medium_nested_api	4960	1	120	133	34	19462.0	44876.25
+0	4	batch	json	large_array_50kb	50468	1	120	133	26	215284.75	464620.75
+0	4	batch	json	whitespace_heavy	18226	1	120	133	113	11684.0	157444.25
+0	4	batch	json	keyword_heavy	16001	1	120	133	11	54951.75	105845.0
+0	4	batch	calc_u8	flat_long_expr	8674	1	29	25	8	32550.0	104431.0
+0	4	batch	calc_u8	deep_parens	4898	1	29	25	406	17877.75	61805.5
+0	4	batch	calc_u8	many_digits	8932	1	29	25	6	19038.0	76586.75
+0	4	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102117.5	110267.5
+0	4	batch	calc_range_loc	deep_parens	4898	1	30	25	406	63217.0	66444.25
+0	4	batch	token_lang	small_prog	113	1	98	113	24	559.75	827.5
+0	4	batch	token_lang	large_prog	11402	1	98	113	24	45622.0	81308.75
+0	4	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31715.0	60930.75
+0	4	batch	token_lang	optional_heavy	6125	1	98	113	24	27191.0	50216.5
+0	4	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9471.0	30675.25
+0	4	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2282.5	77110.25
+0	4	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2298.75	82526.25
+0	4	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	177724.5	396793.25
+0	4	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	177512.25	393811.0
+0	4	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	213981.75	453655.0
+0	4	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	147756.0	399589.25
+0	4	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4538.75	21132.75
+0	4	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	7152.25	12714.25
+0	4	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	8129.25	16716.0
+0	4	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	12056.0	25795.25
+0	4	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4629.0	9906.5
+0	4	batch	ast_lang	ast_program	2802	1	78	97	22	39393.25	38790.5
+0	4	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	26859.5	28337.0
+0	4	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38293.5	57040.75
+0	4	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51836.25	72712.0
+0	4	batch	error_recovery	periodic_errors	1680	1	30	29	10	8591.75	11972.5
+0	4	batch	error_recovery	burst_errors	1600	1	30	29	9	7018.0	8747.25
+0	4	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1596.5	4616.0
+0	4	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5196.5	18424.0
+0	4	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9762.25	29436.0
+0	4	batch	json	edge_empty_array	2	1	120	133	5	79.0	29.0
+0	4	batch	json	edge_nested_1024	2048	1	120	133	2051	13038.0	27156.0
+0	4	batch	json	edge_escapes	6146	1	120	133	10	18005.75	76849.0
+0	4	batch	json	edge_empty_input	0	0	120	133	1	237.0	8.0
+0	4	batch	json	edge_missing_close	2047	0	120	133	2051	13123.25	27136.25
+0	4	batch	json	edge_truncated_escape	4101	0	120	133	8	494.5	40338.0
+0	4	batch	repetition_stress	edge_empty_star	1	1	65	74	2	68.0	15.0
+0	4	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	67.75	15.0
+0	4	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7789.75	7959.25
+0	4	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70420.25	83676.75
+0	4	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	13036.25	18482.75
+0	4	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	113068.5	3132.75
+0	4	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97096.75	25934.25
+0	4	batch	c_ambig_glr	none	640	1	38	30	5	16962.25	16180.75
+0	4	batch	c_ambig_glr	one	640	2	38	30	6	18811.25	16535.0
+0	4	batch	c_ambig_glr	two	640	4	38	30	6	19889.25	16804.0
+0	4	batch	c_ambig_glr	four	640	16	38	30	6	25835.5	17246.25
+0	4	batch	c_ambig_glr	eight	640	256	38	30	6	130789.0	18755.25
+0	4	batch	c_ambig_glr	none_int	320	1	38	30	4	8367.25	10067.25
+0	4	speed	json	small_compact	169	1	120	133	18	1219.25	1982.0
+0	4	speed	json	medium_nested_api	4960	1	120	133	34	21745.75	44676.5
+0	4	speed	json	large_array_50kb	50468	1	120	133	26	244328.5	459872.0
+0	4	speed	json	whitespace_heavy	18226	1	120	133	113	11865.5	159141.0
+0	4	speed	json	keyword_heavy	16001	1	120	133	11	62840.0	107587.5
+0	4	speed	calc_u8	flat_long_expr	8674	1	29	25	8	32867.0	104143.0
+0	4	speed	calc_u8	deep_parens	4898	1	29	25	406	17374.5	61651.0
+0	4	speed	calc_u8	many_digits	8932	1	29	25	6	18904.5	77739.0
+0	4	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86488.5	108899.0
+0	4	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56955.75	64883.0
+0	4	speed	token_lang	small_prog	113	1	98	113	24	637.25	837.0
+0	4	speed	token_lang	large_prog	11402	1	98	113	24	45615.0	81983.75
+0	4	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31494.25	62169.25
+0	4	speed	token_lang	optional_heavy	6125	1	98	113	24	26158.75	50790.75
+0	4	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9369.5	30142.75
+0	4	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2284.5	75979.25
+0	4	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2296.75	76111.0
+0	4	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	180887.5	395747.75
+0	4	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	180821.75	394046.0
+0	4	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	209767.25	450709.0
+0	4	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	149363.0	394829.0
+0	4	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4499.5	20969.0
+0	4	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	6946.5	12641.5
+0	4	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7608.25	16630.25
+0	4	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	12034.0	25600.25
+0	4	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4564.0	9884.5
+0	4	speed	ast_lang	ast_program	2802	1	78	97	22	40853.25	39359.5
+0	4	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	26739.75	28798.25
+0	4	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36997.0	56542.0
+0	4	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	49720.5	72414.75
+0	4	speed	error_recovery	periodic_errors	1680	1	30	29	10	9202.5	11932.75
+0	4	speed	error_recovery	burst_errors	1600	1	30	29	9	7374.25	8688.25
+0	4	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1599.75	4588.0
+0	4	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5148.75	18300.0
+0	4	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9092.25	30046.25
+0	4	speed	json	edge_empty_array	2	1	120	133	5	79.0	29.0
+0	4	speed	json	edge_nested_1024	2048	1	120	133	2051	16895.5	27116.75
+0	4	speed	json	edge_escapes	6146	1	120	133	10	18164.25	76312.75
+0	4	speed	json	edge_empty_input	0	0	120	133	1	229.75	8.0
+0	4	speed	json	edge_missing_close	2047	0	120	133	2051	17045.5	27030.5
+0	4	speed	json	edge_truncated_escape	4101	0	120	133	8	485.0	39723.5
+0	4	speed	repetition_stress	edge_empty_star	1	1	65	74	2	67.0	15.0
+0	4	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	66.0	14.5
+0	4	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7637.0	8596.0
+0	4	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70611.75	94296.0
+0	4	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12953.0	18438.25
+0	4	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	111366.75	3117.75
+0	4	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	96695.25	26308.0
+0	4	speed	c_ambig_glr	none	640	1	38	30	5	16955.0	16295.75
+0	4	speed	c_ambig_glr	one	640	2	38	30	6	18839.5	16740.5
+0	4	speed	c_ambig_glr	two	640	4	38	30	6	19892.25	16905.5
+0	4	speed	c_ambig_glr	four	640	16	38	30	6	25623.75	17242.0
+0	4	speed	c_ambig_glr	eight	640	256	38	30	6	128683.25	18868.75
+0	4	speed	c_ambig_glr	none_int	320	1	38	30	4	8356.25	10115.25
+16	10	stream	json	small_compact	169	1	120	133	18	1360.75	1960.75
+16	10	stream	json	medium_nested_api	4960	1	120	133	34	28779.75	44773.5
+16	10	stream	json	large_array_50kb	50468	1	120	133	26	290501.25	461653.25
+16	10	stream	json	whitespace_heavy	18226	1	120	133	113	59002.5	158426.0
+16	10	stream	json	keyword_heavy	16001	1	120	133	11	77482.25	105908.5
+16	10	stream	calc_u8	flat_long_expr	8674	1	29	25	8	39019.25	104221.25
+16	10	stream	calc_u8	deep_parens	4898	1	29	25	406	22420.75	61675.75
+16	10	stream	calc_u8	many_digits	8932	1	29	25	6	27471.5	76339.75
+16	10	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	112084.0	108055.75
+16	10	stream	calc_range_loc	deep_parens	4898	1	30	25	406	69833.25	63866.5
+16	10	stream	token_lang	small_prog	113	1	98	113	24	738.0	829.5
+16	10	stream	token_lang	large_prog	11402	1	98	113	24	57791.75	81003.75
+16	10	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	45549.0	60942.0
+16	10	stream	token_lang	optional_heavy	6125	1	98	113	24	31757.75	49989.75
+16	10	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12803.25	30212.25
+16	10	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11741.0	75566.0
+16	10	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11078.0	75735.5
+16	10	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	242521.75	395445.75
+16	10	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	242313.5	395252.5
+16	10	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	267368.25	452952.75
+16	10	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	189143.25	392249.75
+16	10	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11831.75	21038.5
+16	10	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	7979.0	12555.75
+16	10	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9315.5	16435.5
+16	10	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11651.5	25506.5
+16	10	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	8402.0	9867.0
+16	10	stream	ast_lang	ast_program	2802	1	78	97	22	50745.0	39245.0
+16	10	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	35297.25	29025.0
+16	10	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44744.75	56671.75
+16	10	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59703.5	72752.5
+16	10	stream	error_recovery	periodic_errors	1680	1	30	29	10	11340.0	11958.5
+16	10	stream	error_recovery	burst_errors	1600	1	30	29	9	9014.0	8688.5
+16	10	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2031.25	4582.5
+16	10	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6899.5	18273.5
+16	10	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11136.75	29741.0
+16	10	stream	json	edge_empty_array	2	1	120	133	5	76.0	28.0
+16	10	stream	json	edge_nested_1024	2048	1	120	133	2051	15140.75	27053.5
+16	10	stream	json	edge_escapes	6146	1	120	133	10	23739.5	76235.25
+16	10	stream	json	edge_empty_input	0	0	120	133	1	234.5	8.0
+16	10	stream	json	edge_missing_close	2047	0	120	133	2051	15095.0	27048.25
+16	10	stream	json	edge_truncated_escape	4101	0	120	133	8	16773.75	43016.25
+16	10	stream	repetition_stress	edge_empty_star	1	1	65	74	2	66.25	15.0
+16	10	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	66.0	15.0
+16	10	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7570.0	7981.5
+16	10	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70033.75	85918.0
+16	10	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	79311.25	18913.0
+16	10	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109900.0	3230.0
+16	10	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	111217.0	26010.0
+16	10	stream	c_ambig_glr	none	640	1	38	30	5	16453.0	16272.25
+16	10	stream	c_ambig_glr	one	640	2	38	30	6	18254.5	16623.0
+16	10	stream	c_ambig_glr	two	640	4	38	30	6	19346.0	16913.5
+16	10	stream	c_ambig_glr	four	640	16	38	30	6	25036.75	17378.25
+16	10	stream	c_ambig_glr	eight	640	256	38	30	6	125021.0	18683.25
+16	10	stream	c_ambig_glr	none_int	320	1	38	30	4	8015.5	10334.5
+16	10	batch	json	small_compact	169	1	120	133	18	1032.5	1973.5
+16	10	batch	json	medium_nested_api	4960	1	120	133	34	19377.0	44869.25
+16	10	batch	json	large_array_50kb	50468	1	120	133	26	216113.25	463562.25
+16	10	batch	json	whitespace_heavy	18226	1	120	133	113	11604.25	157358.0
+16	10	batch	json	keyword_heavy	16001	1	120	133	11	54882.0	106170.25
+16	10	batch	calc_u8	flat_long_expr	8674	1	29	25	8	32883.25	104212.5
+16	10	batch	calc_u8	deep_parens	4898	1	29	25	406	19192.25	61589.5
+16	10	batch	calc_u8	many_digits	8932	1	29	25	6	18687.25	77453.75
+16	10	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102018.0	108708.5
+16	10	batch	calc_range_loc	deep_parens	4898	1	30	25	406	63693.0	65284.75
+16	10	batch	token_lang	small_prog	113	1	98	113	24	576.0	846.5
+16	10	batch	token_lang	large_prog	11402	1	98	113	24	42992.0	82027.0
+16	10	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31257.25	61869.0
+16	10	batch	token_lang	optional_heavy	6125	1	98	113	24	25950.5	50632.25
+16	10	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9403.5	30216.0
+16	10	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2280.0	76595.75
+16	10	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2299.75	76264.5
+16	10	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	175699.75	395228.25
+16	10	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	175759.25	394769.75
+16	10	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	207640.0	451746.0
+16	10	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148594.75	395550.75
+16	10	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4632.0	20975.75
+16	10	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	7011.75	12700.5
+16	10	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	7794.25	16607.25
+16	10	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11862.75	25573.0
+16	10	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4549.75	9884.5
+16	10	batch	ast_lang	ast_program	2802	1	78	97	22	39623.75	39245.5
+16	10	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27283.5	28217.0
+16	10	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38386.0	56325.75
+16	10	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51959.5	71957.5
+16	10	batch	error_recovery	periodic_errors	1680	1	30	29	10	10073.25	11912.5
+16	10	batch	error_recovery	burst_errors	1600	1	30	29	9	7517.0	8642.25
+16	10	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1599.5	4587.5
+16	10	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5145.5	18267.25
+16	10	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9037.75	29866.5
+16	10	batch	json	edge_empty_array	2	1	120	133	5	87.5	29.0
+16	10	batch	json	edge_nested_1024	2048	1	120	133	2051	13002.25	27070.0
+16	10	batch	json	edge_escapes	6146	1	120	133	10	17898.5	76198.5
+16	10	batch	json	edge_empty_input	0	0	120	133	1	245.5	8.0
+16	10	batch	json	edge_missing_close	2047	0	120	133	2051	13099.0	27043.0
+16	10	batch	json	edge_truncated_escape	4101	0	120	133	8	484.75	39929.25
+16	10	batch	repetition_stress	edge_empty_star	1	1	65	74	2	66.0	15.0
+16	10	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	66.5	15.0
+16	10	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7550.25	8495.75
+16	10	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70296.75	95774.25
+16	10	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	13009.5	18512.25
+16	10	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	112161.0	3141.75
+16	10	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	98765.25	26776.0
+16	10	batch	c_ambig_glr	none	640	1	38	30	5	17041.75	16413.25
+16	10	batch	c_ambig_glr	one	640	2	38	30	6	18916.5	16681.0
+16	10	batch	c_ambig_glr	two	640	4	38	30	6	19943.5	16796.75
+16	10	batch	c_ambig_glr	four	640	16	38	30	6	25602.75	17183.5
+16	10	batch	c_ambig_glr	eight	640	256	38	30	6	127948.25	18834.5
+16	10	batch	c_ambig_glr	none_int	320	1	38	30	4	8350.0	10380.5
+16	10	speed	json	small_compact	169	1	120	133	18	1053.75	1977.0
+16	10	speed	json	medium_nested_api	4960	1	120	133	34	19724.25	44854.5
+16	10	speed	json	large_array_50kb	50468	1	120	133	26	210290.5	458364.5
+16	10	speed	json	whitespace_heavy	18226	1	120	133	113	11781.25	158059.25
+16	10	speed	json	keyword_heavy	16001	1	120	133	11	54612.75	105017.25
+16	10	speed	calc_u8	flat_long_expr	8674	1	29	25	8	32510.0	104362.5
+16	10	speed	calc_u8	deep_parens	4898	1	29	25	406	17267.0	61771.0
+16	10	speed	calc_u8	many_digits	8932	1	29	25	6	18890.75	76699.75
+16	10	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86684.5	108180.25
+16	10	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56378.25	63789.5
+16	10	speed	token_lang	small_prog	113	1	98	113	24	626.75	830.0
+16	10	speed	token_lang	large_prog	11402	1	98	113	24	46550.25	81676.75
+16	10	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31325.5	60863.5
+16	10	speed	token_lang	optional_heavy	6125	1	98	113	24	29254.25	50470.5
+16	10	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9420.25	29943.0
+16	10	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2286.5	75485.25
+16	10	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2295.5	75465.0
+16	10	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	181304.75	392278.5
+16	10	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	181042.5	394080.75
+16	10	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	214055.0	452923.0
+16	10	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148129.25	392978.5
+16	10	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4459.25	21091.0
+16	10	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	7215.5	12588.5
+16	10	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7820.0	16479.75
+16	10	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	12026.0	25572.75
+16	10	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4592.75	9875.5
+16	10	speed	ast_lang	ast_program	2802	1	78	97	22	39981.5	39069.75
+16	10	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27256.75	28732.0
+16	10	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36790.0	57535.0
+16	10	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	48704.5	72330.5
+16	10	speed	error_recovery	periodic_errors	1680	1	30	29	10	9041.0	11968.75
+16	10	speed	error_recovery	burst_errors	1600	1	30	29	9	6991.25	8714.5
+16	10	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1604.25	4580.5
+16	10	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5160.25	18257.25
+16	10	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9803.0	29624.25
+16	10	speed	json	edge_empty_array	2	1	120	133	5	77.5	29.0
+16	10	speed	json	edge_nested_1024	2048	1	120	133	2051	12973.0	26940.0
+16	10	speed	json	edge_escapes	6146	1	120	133	10	17924.0	76108.25
+16	10	speed	json	edge_empty_input	0	0	120	133	1	229.25	8.0
+16	10	speed	json	edge_missing_close	2047	0	120	133	2051	13081.0	26935.0
+16	10	speed	json	edge_truncated_escape	4101	0	120	133	8	485.0	44349.25
+16	10	speed	repetition_stress	edge_empty_star	1	1	65	74	2	67.0	15.0
+16	10	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	67.0	15.0
+16	10	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7810.0	8058.75
+16	10	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	71274.0	84626.5
+16	10	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12936.0	18375.0
+16	10	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	111450.5	3108.0
+16	10	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97330.25	26011.0
+16	10	speed	c_ambig_glr	none	640	1	38	30	5	17003.0	16326.75
+16	10	speed	c_ambig_glr	one	640	2	38	30	6	18837.25	16655.75
+16	10	speed	c_ambig_glr	two	640	4	38	30	6	19944.5	16665.0
+16	10	speed	c_ambig_glr	four	640	16	38	30	6	25612.0	17180.75
+16	10	speed	c_ambig_glr	eight	640	256	38	30	6	128215.25	18756.75
+16	10	speed	c_ambig_glr	none_int	320	1	38	30	4	8322.75	10255.25
+16	4	stream	json	small_compact	169	1	120	133	18	1346.5	1750.5
+16	4	stream	json	medium_nested_api	4960	1	120	133	34	27974.75	44723.5
+16	4	stream	json	large_array_50kb	50468	1	120	133	26	291278.25	461402.0
+16	4	stream	json	whitespace_heavy	18226	1	120	133	113	58899.75	157613.0
+16	4	stream	json	keyword_heavy	16001	1	120	133	11	77275.75	105656.0
+16	4	stream	calc_u8	flat_long_expr	8674	1	29	25	8	38659.25	104645.75
+16	4	stream	calc_u8	deep_parens	4898	1	29	25	406	22448.5	62441.5
+16	4	stream	calc_u8	many_digits	8932	1	29	25	6	27121.0	76620.75
+16	4	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	111784.25	108018.75
+16	4	stream	calc_range_loc	deep_parens	4898	1	30	25	406	70327.5	64011.5
+16	4	stream	token_lang	small_prog	113	1	98	113	24	746.5	828.0
+16	4	stream	token_lang	large_prog	11402	1	98	113	24	57208.75	81075.0
+16	4	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	44993.0	60851.25
+16	4	stream	token_lang	optional_heavy	6125	1	98	113	24	31732.0	50219.25
+16	4	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12899.25	29866.75
+16	4	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11732.5	75459.25
+16	4	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11068.0	75435.25
+16	4	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	242151.5	394324.25
+16	4	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	241657.0	393773.25
+16	4	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	263123.75	450538.25
+16	4	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	188805.25	391084.25
+16	4	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11782.5	21074.75
+16	4	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	7963.5	12596.75
+16	4	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9317.25	16421.25
+16	4	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11623.25	25441.25
+16	4	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	8369.5	9858.0
+16	4	stream	ast_lang	ast_program	2802	1	78	97	22	50378.0	38284.5
+16	4	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	35285.25	28832.25
+16	4	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44659.25	56671.25
+16	4	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59727.25	72933.75
+16	4	stream	error_recovery	periodic_errors	1680	1	30	29	10	11206.5	11975.0
+16	4	stream	error_recovery	burst_errors	1600	1	30	29	9	8967.75	8662.5
+16	4	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2030.5	4565.0
+16	4	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6844.5	18268.5
+16	4	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11033.25	29524.0
+16	4	stream	json	edge_empty_array	2	1	120	133	5	75.5	29.0
+16	4	stream	json	edge_nested_1024	2048	1	120	133	2051	14974.25	26910.75
+16	4	stream	json	edge_escapes	6146	1	120	133	10	23765.5	76024.0
+16	4	stream	json	edge_empty_input	0	0	120	133	1	239.0	8.0
+16	4	stream	json	edge_missing_close	2047	0	120	133	2051	15135.75	26958.0
+16	4	stream	json	edge_truncated_escape	4101	0	120	133	8	16667.75	44464.25
+16	4	stream	repetition_stress	edge_empty_star	1	1	65	74	2	66.0	15.0
+16	4	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	67.0	15.0
+16	4	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7465.75	7892.75
+16	4	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70334.75	85593.75
+16	4	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	79180.25	19023.25
+16	4	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109416.5	3157.25
+16	4	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	110586.75	25933.0
+16	4	stream	c_ambig_glr	none	640	1	38	30	5	16374.5	16223.5
+16	4	stream	c_ambig_glr	one	640	2	38	30	6	18257.25	16680.25
+16	4	stream	c_ambig_glr	two	640	4	38	30	6	19277.0	16897.0
+16	4	stream	c_ambig_glr	four	640	16	38	30	6	24849.25	17474.25
+16	4	stream	c_ambig_glr	eight	640	256	38	30	6	124669.75	18756.0
+16	4	stream	c_ambig_glr	none_int	320	1	38	30	4	8037.75	10317.0
+16	4	batch	json	small_compact	169	1	120	133	18	1023.0	1961.75
+16	4	batch	json	medium_nested_api	4960	1	120	133	34	19330.0	44901.5
+16	4	batch	json	large_array_50kb	50468	1	120	133	26	216859.0	465013.0
+16	4	batch	json	whitespace_heavy	18226	1	120	133	113	11658.25	157438.5
+16	4	batch	json	keyword_heavy	16001	1	120	133	11	54913.25	106625.25
+16	4	batch	calc_u8	flat_long_expr	8674	1	29	25	8	32631.5	103558.25
+16	4	batch	calc_u8	deep_parens	4898	1	29	25	406	19139.0	61903.75
+16	4	batch	calc_u8	many_digits	8932	1	29	25	6	18490.5	77430.75
+16	4	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	101869.25	108728.25
+16	4	batch	calc_range_loc	deep_parens	4898	1	30	25	406	62851.0	64827.25
+16	4	batch	token_lang	small_prog	113	1	98	113	24	576.0	845.5
+16	4	batch	token_lang	large_prog	11402	1	98	113	24	43320.75	81608.5
+16	4	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31334.5	61733.0
+16	4	batch	token_lang	optional_heavy	6125	1	98	113	24	25772.25	50462.5
+16	4	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9449.0	30174.25
+16	4	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2293.75	76357.0
+16	4	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2300.5	76533.75
+16	4	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	176306.25	394563.0
+16	4	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	175499.75	397098.25
+16	4	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	207795.5	453430.25
+16	4	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	150163.0	397244.25
+16	4	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4500.5	21011.5
+16	4	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	6992.75	12654.5
+16	4	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	7806.75	16676.5
+16	4	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11880.5	25570.25
+16	4	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4557.25	9865.5
+16	4	batch	ast_lang	ast_program	2802	1	78	97	22	39469.25	38657.5
+16	4	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27037.0	28345.5
+16	4	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38339.5	56360.75
+16	4	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51478.5	71909.0
+16	4	batch	error_recovery	periodic_errors	1680	1	30	29	10	10031.0	11916.75
+16	4	batch	error_recovery	burst_errors	1600	1	30	29	9	7432.0	8573.5
+16	4	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1601.0	4579.0
+16	4	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5158.25	18298.75
+16	4	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9066.5	29641.75
+16	4	batch	json	edge_empty_array	2	1	120	133	5	77.5	29.0
+16	4	batch	json	edge_nested_1024	2048	1	120	133	2051	13004.25	27042.75
+16	4	batch	json	edge_escapes	6146	1	120	133	10	17869.0	76073.75
+16	4	batch	json	edge_empty_input	0	0	120	133	1	248.0	8.0
+16	4	batch	json	edge_missing_close	2047	0	120	133	2051	13167.5	27091.75
+16	4	batch	json	edge_truncated_escape	4101	0	120	133	8	493.0	39797.25
+16	4	batch	repetition_stress	edge_empty_star	1	1	65	74	2	66.5	15.0
+16	4	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	67.5	15.0
+16	4	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7621.25	8559.75
+16	4	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70750.0	97537.0
+16	4	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	13168.5	18593.0
+16	4	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	112379.5	3246.75
+16	4	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97649.75	26652.25
+16	4	batch	c_ambig_glr	none	640	1	38	30	5	17076.5	16354.75
+16	4	batch	c_ambig_glr	one	640	2	38	30	6	18837.75	16671.25
+16	4	batch	c_ambig_glr	two	640	4	38	30	6	19952.25	16851.0
+16	4	batch	c_ambig_glr	four	640	16	38	30	6	25702.5	17204.75
+16	4	batch	c_ambig_glr	eight	640	256	38	30	6	128261.25	18974.75
+16	4	batch	c_ambig_glr	none_int	320	1	38	30	4	8308.0	9982.0
+16	4	speed	json	small_compact	169	1	120	133	18	1034.0	1963.25
+16	4	speed	json	medium_nested_api	4960	1	120	133	34	19892.75	44948.75
+16	4	speed	json	large_array_50kb	50468	1	120	133	26	213215.5	460246.25
+16	4	speed	json	whitespace_heavy	18226	1	120	133	113	11727.75	158249.25
+16	4	speed	json	keyword_heavy	16001	1	120	133	11	54133.75	103853.0
+16	4	speed	calc_u8	flat_long_expr	8674	1	29	25	8	32470.0	104295.25
+16	4	speed	calc_u8	deep_parens	4898	1	29	25	406	17277.5	61682.75
+16	4	speed	calc_u8	many_digits	8932	1	29	25	6	18875.25	76676.0
+16	4	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86786.0	108114.5
+16	4	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56632.25	64067.5
+16	4	speed	token_lang	small_prog	113	1	98	113	24	617.5	836.25
+16	4	speed	token_lang	large_prog	11402	1	98	113	24	46810.0	81681.75
+16	4	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31325.0	60742.25
+16	4	speed	token_lang	optional_heavy	6125	1	98	113	24	29387.5	50387.0
+16	4	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9404.5	30066.75
+16	4	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2286.25	75576.25
+16	4	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2288.5	75618.5
+16	4	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	181700.25	396782.0
+16	4	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	180798.0	395146.5
+16	4	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	213874.25	456725.0
+16	4	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148511.0	392207.75
+16	4	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4504.0	21066.25
+16	4	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	7177.5	12589.0
+16	4	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7843.5	16471.25
+16	4	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11992.0	25524.75
+16	4	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4576.75	9879.25
+16	4	speed	ast_lang	ast_program	2802	1	78	97	22	39946.75	39668.25
+16	4	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27022.5	29002.0
+16	4	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36819.75	57249.5
+16	4	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	49019.5	72424.75
+16	4	speed	error_recovery	periodic_errors	1680	1	30	29	10	9084.5	12018.25
+16	4	speed	error_recovery	burst_errors	1600	1	30	29	9	7018.5	8704.5
+16	4	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1668.25	4599.75
+16	4	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5156.5	18326.5
+16	4	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11295.75	29665.75
+16	4	speed	json	edge_empty_array	2	1	120	133	5	79.0	29.0
+16	4	speed	json	edge_nested_1024	2048	1	120	133	2051	13006.5	27022.25
+16	4	speed	json	edge_escapes	6146	1	120	133	10	17894.75	76394.0
+16	4	speed	json	edge_empty_input	0	0	120	133	1	230.25	8.0
+16	4	speed	json	edge_missing_close	2047	0	120	133	2051	13155.25	27028.25
+16	4	speed	json	edge_truncated_escape	4101	0	120	133	8	493.25	45021.5
+16	4	speed	repetition_stress	edge_empty_star	1	1	65	74	2	67.0	15.0
+16	4	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	68.0	15.0
+16	4	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7811.75	8044.25
+16	4	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	72124.75	84770.75
+16	4	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12981.0	18352.75
+16	4	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	112185.5	3138.25
+16	4	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97617.0	25954.75
+16	4	speed	c_ambig_glr	none	640	1	38	30	5	17197.25	16348.0
+16	4	speed	c_ambig_glr	one	640	2	38	30	6	19025.25	16551.5
+16	4	speed	c_ambig_glr	two	640	4	38	30	6	20101.0	16821.25
+16	4	speed	c_ambig_glr	four	640	16	38	30	6	25840.25	17316.25
+16	4	speed	c_ambig_glr	eight	640	256	38	30	6	129539.75	18809.0
+16	4	speed	c_ambig_glr	none_int	320	1	38	30	4	8394.5	10373.75
+32	10	stream	json	small_compact	169	1	120	133	18	1279.0	1978.75
+32	10	stream	json	medium_nested_api	4960	1	120	133	34	28019.0	45013.5
+32	10	stream	json	large_array_50kb	50468	1	120	133	26	282713.5	464728.75
+32	10	stream	json	whitespace_heavy	18226	1	120	133	113	56318.0	158761.75
+32	10	stream	json	keyword_heavy	16001	1	120	133	11	72360.75	107625.5
+32	10	stream	calc_u8	flat_long_expr	8674	1	29	25	8	39477.0	104357.75
+32	10	stream	calc_u8	deep_parens	4898	1	29	25	406	23913.25	61877.5
+32	10	stream	calc_u8	many_digits	8932	1	29	25	6	27128.75	78126.5
+32	10	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	111468.25	109551.0
+32	10	stream	calc_range_loc	deep_parens	4898	1	30	25	406	69559.5	66136.75
+32	10	stream	token_lang	small_prog	113	1	98	113	24	710.0	829.0
+32	10	stream	token_lang	large_prog	11402	1	98	113	24	56835.0	80860.75
+32	10	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	44750.75	59054.75
+32	10	stream	token_lang	optional_heavy	6125	1	98	113	24	31480.0	50351.5
+32	10	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12971.75	30996.5
+32	10	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11724.5	74947.75
+32	10	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11032.0	75054.0
+32	10	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	221626.5	396357.5
+32	10	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	221697.25	393854.25
+32	10	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	258368.25	455397.25
+32	10	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	187486.75	396200.5
+32	10	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11824.25	21178.25
+32	10	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	7983.0	12697.75
+32	10	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9309.0	16660.75
+32	10	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11420.0	25517.75
+32	10	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	7839.0	9910.5
+32	10	stream	ast_lang	ast_program	2802	1	78	97	22	50982.75	38972.5
+32	10	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	35604.75	28222.0
+32	10	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44725.5	56422.5
+32	10	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59592.25	72718.25
+32	10	stream	error_recovery	periodic_errors	1680	1	30	29	10	11512.5	11982.75
+32	10	stream	error_recovery	burst_errors	1600	1	30	29	9	9174.75	8937.0
+32	10	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2030.5	4561.75
+32	10	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6872.0	18236.75
+32	10	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11041.5	29674.25
+32	10	stream	json	edge_empty_array	2	1	120	133	5	75.5	29.0
+32	10	stream	json	edge_nested_1024	2048	1	120	133	2051	15101.0	27106.0
+32	10	stream	json	edge_escapes	6146	1	120	133	10	23507.5	77118.25
+32	10	stream	json	edge_empty_input	0	0	120	133	1	231.0	9.0
+32	10	stream	json	edge_missing_close	2047	0	120	133	2051	15232.0	27175.75
+32	10	stream	json	edge_truncated_escape	4101	0	120	133	8	16327.0	39796.5
+32	10	stream	repetition_stress	edge_empty_star	1	1	65	74	2	66.0	15.0
+32	10	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	66.25	15.0
+32	10	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7509.25	7897.75
+32	10	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	69458.25	83085.25
+32	10	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	79524.25	18902.25
+32	10	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	108174.75	3195.5
+32	10	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	109519.25	25913.0
+32	10	stream	c_ambig_glr	none	640	1	38	30	5	16364.25	16285.25
+32	10	stream	c_ambig_glr	one	640	2	38	30	6	18163.0	16698.5
+32	10	stream	c_ambig_glr	two	640	4	38	30	6	19233.5	16921.75
+32	10	stream	c_ambig_glr	four	640	16	38	30	6	24729.5	17501.0
+32	10	stream	c_ambig_glr	eight	640	256	38	30	6	124569.25	18907.0
+32	10	stream	c_ambig_glr	none_int	320	1	38	30	4	7928.0	10188.0
+32	10	batch	json	small_compact	169	1	120	133	18	998.5	1807.25
+32	10	batch	json	medium_nested_api	4960	1	120	133	34	20554.75	46717.25
+32	10	batch	json	large_array_50kb	50468	1	120	133	26	214221.25	465048.5
+32	10	batch	json	whitespace_heavy	18226	1	120	133	113	11610.75	158135.0
+32	10	batch	json	keyword_heavy	16001	1	120	133	11	54521.5	106284.0
+32	10	batch	calc_u8	flat_long_expr	8674	1	29	25	8	34186.75	103968.75
+32	10	batch	calc_u8	deep_parens	4898	1	29	25	406	21269.0	61742.5
+32	10	batch	calc_u8	many_digits	8932	1	29	25	6	18865.75	76302.0
+32	10	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102950.5	108251.5
+32	10	batch	calc_range_loc	deep_parens	4898	1	30	25	406	62978.25	63930.0
+32	10	batch	token_lang	small_prog	113	1	98	113	24	570.75	828.25
+32	10	batch	token_lang	large_prog	11402	1	98	113	24	45931.25	81027.0
+32	10	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31497.0	60879.25
+32	10	batch	token_lang	optional_heavy	6125	1	98	113	24	27979.0	50229.5
+32	10	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9284.5	31625.0
+32	10	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2292.75	80709.25
+32	10	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2312.0	84193.0
+32	10	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	173432.5	395309.25
+32	10	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	172769.75	397109.5
+32	10	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	208879.75	454396.75
+32	10	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148802.75	395718.25
+32	10	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4511.75	21059.5
+32	10	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	6917.0	12620.0
+32	10	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	7545.25	16492.25
+32	10	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11840.5	25536.0
+32	10	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4567.0	9895.0
+32	10	batch	ast_lang	ast_program	2802	1	78	97	22	40737.0	41105.75
+32	10	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27325.5	30134.25
+32	10	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38426.5	56868.5
+32	10	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51841.0	71950.5
+32	10	batch	error_recovery	periodic_errors	1680	1	30	29	10	8856.5	11950.0
+32	10	batch	error_recovery	burst_errors	1600	1	30	29	9	6823.5	8699.5
+32	10	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1598.75	4581.0
+32	10	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5220.0	18294.25
+32	10	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	8999.75	29580.25
+32	10	batch	json	edge_empty_array	2	1	120	133	5	79.0	28.25
+32	10	batch	json	edge_nested_1024	2048	1	120	133	2051	13017.75	27023.5
+32	10	batch	json	edge_escapes	6146	1	120	133	10	17900.25	76383.0
+32	10	batch	json	edge_empty_input	0	0	120	133	1	229.25	8.0
+32	10	batch	json	edge_missing_close	2047	0	120	133	2051	13120.5	27028.25
+32	10	batch	json	edge_truncated_escape	4101	0	120	133	8	491.25	44365.0
+32	10	batch	repetition_stress	edge_empty_star	1	1	65	74	2	69.0	15.0
+32	10	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	70.75	15.0
+32	10	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7748.5	8494.75
+32	10	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70106.25	85403.5
+32	10	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12915.0	18307.5
+32	10	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	110716.5	3119.0
+32	10	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	98797.5	26345.25
+32	10	batch	c_ambig_glr	none	640	1	38	30	5	17158.5	16318.25
+32	10	batch	c_ambig_glr	one	640	2	38	30	6	18947.25	16625.75
+32	10	batch	c_ambig_glr	two	640	4	38	30	6	19907.5	16942.5
+32	10	batch	c_ambig_glr	four	640	16	38	30	6	25563.75	17163.5
+32	10	batch	c_ambig_glr	eight	640	256	38	30	6	127907.25	18709.5
+32	10	batch	c_ambig_glr	none_int	320	1	38	30	4	8271.0	10455.0
+32	10	speed	json	small_compact	169	1	120	133	18	1060.0	1967.5
+32	10	speed	json	medium_nested_api	4960	1	120	133	34	19623.75	45349.25
+32	10	speed	json	large_array_50kb	50468	1	120	133	26	219368.75	466999.25
+32	10	speed	json	whitespace_heavy	18226	1	120	133	113	12001.75	159126.75
+32	10	speed	json	keyword_heavy	16001	1	120	133	11	53953.25	107533.75
+32	10	speed	calc_u8	flat_long_expr	8674	1	29	25	8	33244.0	104432.5
+32	10	speed	calc_u8	deep_parens	4898	1	29	25	406	18586.5	61684.0
+32	10	speed	calc_u8	many_digits	8932	1	29	25	6	18547.5	77993.0
+32	10	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86755.75	109896.25
+32	10	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56465.25	66295.75
+32	10	speed	token_lang	small_prog	113	1	98	113	24	567.5	833.25
+32	10	speed	token_lang	large_prog	11402	1	98	113	24	44238.0	81546.75
+32	10	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	32240.0	60946.25
+32	10	speed	token_lang	optional_heavy	6125	1	98	113	24	26647.25	50459.5
+32	10	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9531.0	30897.5
+32	10	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2281.5	74749.75
+32	10	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2291.5	74671.75
+32	10	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	180470.5	394378.0
+32	10	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	180716.0	397409.25
+32	10	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	209161.25	457252.5
+32	10	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148881.75	395591.75
+32	10	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4465.5	21165.25
+32	10	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	6990.25	12690.0
+32	10	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7579.5	16690.5
+32	10	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11884.5	25478.25
+32	10	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4550.5	9898.5
+32	10	speed	ast_lang	ast_program	2802	1	78	97	22	39713.25	39123.0
+32	10	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27159.5	28475.0
+32	10	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36544.75	56304.75
+32	10	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	49115.75	72199.75
+32	10	speed	error_recovery	periodic_errors	1680	1	30	29	10	8738.75	11996.5
+32	10	speed	error_recovery	burst_errors	1600	1	30	29	9	7000.5	8946.0
+32	10	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1598.5	4560.75
+32	10	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5122.5	18200.25
+32	10	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9097.0	29676.25
+32	10	speed	json	edge_empty_array	2	1	120	133	5	77.75	29.0
+32	10	speed	json	edge_nested_1024	2048	1	120	133	2051	13069.5	27214.75
+32	10	speed	json	edge_escapes	6146	1	120	133	10	18222.75	77372.75
+32	10	speed	json	edge_empty_input	0	0	120	133	1	223.0	9.0
+32	10	speed	json	edge_missing_close	2047	0	120	133	2051	13154.5	27140.0
+32	10	speed	json	edge_truncated_escape	4101	0	120	133	8	492.5	39831.25
+32	10	speed	repetition_stress	edge_empty_star	1	1	65	74	2	68.0	15.0
+32	10	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	68.5	15.0
+32	10	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7703.0	7919.5
+32	10	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	71472.5	84793.0
+32	10	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12979.25	18352.75
+32	10	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	110451.5	3132.75
+32	10	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	96367.75	25763.5
+32	10	speed	c_ambig_glr	none	640	1	38	30	5	16918.0	16258.25
+32	10	speed	c_ambig_glr	one	640	2	38	30	6	18745.75	16589.75
+32	10	speed	c_ambig_glr	two	640	4	38	30	6	19860.5	16880.0
+32	10	speed	c_ambig_glr	four	640	16	38	30	6	25491.75	17120.25
+32	10	speed	c_ambig_glr	eight	640	256	38	30	6	128338.0	18806.25
+32	10	speed	c_ambig_glr	none_int	320	1	38	30	4	8262.5	9930.5
+32	4	stream	json	small_compact	169	1	120	133	18	1288.75	2006.25
+32	4	stream	json	medium_nested_api	4960	1	120	133	34	27800.5	45563.0
+32	4	stream	json	large_array_50kb	50468	1	120	133	26	282359.75	468240.5
+32	4	stream	json	whitespace_heavy	18226	1	120	133	113	56352.0	159268.0
+32	4	stream	json	keyword_heavy	16001	1	120	133	11	72452.75	108500.75
+32	4	stream	calc_u8	flat_long_expr	8674	1	29	25	8	39298.75	104487.75
+32	4	stream	calc_u8	deep_parens	4898	1	29	25	406	24402.5	61724.5
+32	4	stream	calc_u8	many_digits	8932	1	29	25	6	27196.0	78373.25
+32	4	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	112481.0	110238.5
+32	4	stream	calc_range_loc	deep_parens	4898	1	30	25	406	70099.0	66353.75
+32	4	stream	token_lang	small_prog	113	1	98	113	24	721.0	836.0
+32	4	stream	token_lang	large_prog	11402	1	98	113	24	56342.5	80710.0
+32	4	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	45092.75	59455.0
+32	4	stream	token_lang	optional_heavy	6125	1	98	113	24	31750.5	50596.5
+32	4	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12978.0	31010.0
+32	4	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11776.0	74952.25
+32	4	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11097.75	75228.75
+32	4	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	222044.75	396008.0
+32	4	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	222100.0	395584.0
+32	4	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	259470.25	457700.0
+32	4	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	186882.0	395675.25
+32	4	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11923.5	21261.5
+32	4	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	7998.25	12698.5
+32	4	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9304.75	16671.0
+32	4	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11404.0	25495.25
+32	4	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	7869.0	9896.75
+32	4	stream	ast_lang	ast_program	2802	1	78	97	22	50939.75	38801.25
+32	4	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	35800.75	28365.25
+32	4	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44828.5	56321.75
+32	4	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59963.5	73002.75
+32	4	stream	error_recovery	periodic_errors	1680	1	30	29	10	11614.75	12018.25
+32	4	stream	error_recovery	burst_errors	1600	1	30	29	9	9259.0	8945.0
+32	4	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2018.0	4569.0
+32	4	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6890.25	18230.5
+32	4	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11147.0	29603.0
+32	4	stream	json	edge_empty_array	2	1	120	133	5	75.75	29.0
+32	4	stream	json	edge_nested_1024	2048	1	120	133	2051	15173.75	27207.75
+32	4	stream	json	edge_escapes	6146	1	120	133	10	23602.0	77392.75
+32	4	stream	json	edge_empty_input	0	0	120	133	1	233.25	9.0
+32	4	stream	json	edge_missing_close	2047	0	120	133	2051	15196.75	27208.0
+32	4	stream	json	edge_truncated_escape	4101	0	120	133	8	16340.5	40093.75
+32	4	stream	repetition_stress	edge_empty_star	1	1	65	74	2	67.0	15.0
+32	4	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	67.5	15.0
+32	4	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7557.75	7972.25
+32	4	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70624.75	85187.25
+32	4	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	79293.75	18786.5
+32	4	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	108226.0	3228.25
+32	4	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	110618.25	26282.0
+32	4	stream	c_ambig_glr	none	640	1	38	30	5	16582.0	16393.75
+32	4	stream	c_ambig_glr	one	640	2	38	30	6	18194.5	16403.5
+32	4	stream	c_ambig_glr	two	640	4	38	30	6	19278.0	16993.25
+32	4	stream	c_ambig_glr	four	640	16	38	30	6	24856.5	17534.5
+32	4	stream	c_ambig_glr	eight	640	256	38	30	6	125752.0	18925.75
+32	4	stream	c_ambig_glr	none_int	320	1	38	30	4	7992.0	10408.5
+32	4	batch	json	small_compact	169	1	120	133	18	1053.5	1999.0
+32	4	batch	json	medium_nested_api	4960	1	120	133	34	20020.0	45836.5
+32	4	batch	json	large_array_50kb	50468	1	120	133	26	216347.25	463317.25
+32	4	batch	json	whitespace_heavy	18226	1	120	133	113	11564.0	157974.25
+32	4	batch	json	keyword_heavy	16001	1	120	133	11	54542.0	105047.5
+32	4	batch	calc_u8	flat_long_expr	8674	1	29	25	8	34333.75	104261.5
+32	4	batch	calc_u8	deep_parens	4898	1	29	25	406	20950.25	61768.0
+32	4	batch	calc_u8	many_digits	8932	1	29	25	6	19081.25	76512.25
+32	4	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102091.0	108486.5
+32	4	batch	calc_range_loc	deep_parens	4898	1	30	25	406	62907.0	63814.75
+32	4	batch	token_lang	small_prog	113	1	98	113	24	566.0	827.0
+32	4	batch	token_lang	large_prog	11402	1	98	113	24	45339.0	80930.5
+32	4	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31481.0	60699.5
+32	4	batch	token_lang	optional_heavy	6125	1	98	113	24	27542.25	50130.75
+32	4	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9395.75	30210.5
+32	4	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2283.0	83771.5
+32	4	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2305.0	86478.0
+32	4	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	173147.75	395756.75
+32	4	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	172863.0	397644.0
+32	4	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	208868.25	455623.0
+32	4	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148833.25	394165.5
+32	4	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4541.25	21062.25
+32	4	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	6910.0	12630.75
+32	4	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	7530.25	16374.5
+32	4	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11876.0	25715.25
+32	4	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4548.5	9877.25
+32	4	batch	ast_lang	ast_program	2802	1	78	97	22	40277.5	40596.75
+32	4	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	26781.0	29043.75
+32	4	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38489.25	57102.75
+32	4	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51802.75	72178.25
+32	4	batch	error_recovery	periodic_errors	1680	1	30	29	10	8809.5	11990.5
+32	4	batch	error_recovery	burst_errors	1600	1	30	29	9	6714.5	8681.0
+32	4	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1593.0	4587.0
+32	4	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5156.25	18283.5
+32	4	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9037.5	29750.0
+32	4	batch	json	edge_empty_array	2	1	120	133	5	77.0	29.0
+32	4	batch	json	edge_nested_1024	2048	1	120	133	2051	12983.25	26951.5
+32	4	batch	json	edge_escapes	6146	1	120	133	10	17837.5	76100.5
+32	4	batch	json	edge_empty_input	0	0	120	133	1	226.25	8.0
+32	4	batch	json	edge_missing_close	2047	0	120	133	2051	13120.0	27002.75
+32	4	batch	json	edge_truncated_escape	4101	0	120	133	8	485.0	42986.5
+32	4	batch	repetition_stress	edge_empty_star	1	1	65	74	2	68.5	15.0
+32	4	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	69.0	15.0
+32	4	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7776.5	8074.25
+32	4	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70645.0	84783.75
+32	4	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12882.75	18246.5
+32	4	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109908.0	3107.0
+32	4	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97056.25	25948.75
+32	4	batch	c_ambig_glr	none	640	1	38	30	5	16965.25	16126.0
+32	4	batch	c_ambig_glr	one	640	2	38	30	6	18797.0	16625.25
+32	4	batch	c_ambig_glr	two	640	4	38	30	6	19849.5	16861.25
+32	4	batch	c_ambig_glr	four	640	16	38	30	6	25647.75	17169.75
+32	4	batch	c_ambig_glr	eight	640	256	38	30	6	127161.0	18741.75
+32	4	batch	c_ambig_glr	none_int	320	1	38	30	4	8285.5	10413.25
+32	4	speed	json	small_compact	169	1	120	133	18	1074.5	1958.0
+32	4	speed	json	medium_nested_api	4960	1	120	133	34	19454.5	45043.0
+32	4	speed	json	large_array_50kb	50468	1	120	133	26	219861.0	466376.75
+32	4	speed	json	whitespace_heavy	18226	1	120	133	113	11932.75	158724.5
+32	4	speed	json	keyword_heavy	16001	1	120	133	11	53879.75	108619.75
+32	4	speed	calc_u8	flat_long_expr	8674	1	29	25	8	33079.25	104264.5
+32	4	speed	calc_u8	deep_parens	4898	1	29	25	406	18876.75	61542.0
+32	4	speed	calc_u8	many_digits	8932	1	29	25	6	18817.25	78403.25
+32	4	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86816.0	109917.0
+32	4	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56508.5	66079.5
+32	4	speed	token_lang	small_prog	113	1	98	113	24	576.5	832.5
+32	4	speed	token_lang	large_prog	11402	1	98	113	24	44147.0	81262.25
+32	4	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	32254.5	60931.0
+32	4	speed	token_lang	optional_heavy	6125	1	98	113	24	26473.75	50165.25
+32	4	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9419.0	30934.25
+32	4	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2274.5	74723.0
+32	4	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2309.0	74718.0
+32	4	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	180650.25	393969.0
+32	4	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	180609.25	394272.0
+32	4	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	209536.25	456129.75
+32	4	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148975.25	396050.0
+32	4	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4516.5	21176.5
+32	4	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	6977.25	12716.5
+32	4	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7586.5	16736.0
+32	4	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11874.5	25520.5
+32	4	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4551.5	9894.75
+32	4	speed	ast_lang	ast_program	2802	1	78	97	22	39968.5	39265.5
+32	4	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27336.75	28632.5
+32	4	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	37020.25	56456.5
+32	4	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	49294.25	72235.5
+32	4	speed	error_recovery	periodic_errors	1680	1	30	29	10	8797.0	12016.0
+32	4	speed	error_recovery	burst_errors	1600	1	30	29	9	6851.0	8945.0
+32	4	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1583.75	4566.75
+32	4	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5150.5	18219.25
+32	4	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9085.0	29590.0
+32	4	speed	json	edge_empty_array	2	1	120	133	5	77.0	29.0
+32	4	speed	json	edge_nested_1024	2048	1	120	133	2051	13000.0	27068.25
+32	4	speed	json	edge_escapes	6146	1	120	133	10	18099.75	76592.25
+32	4	speed	json	edge_empty_input	0	0	120	133	1	224.75	9.0
+32	4	speed	json	edge_missing_close	2047	0	120	133	2051	13119.25	27097.75
+32	4	speed	json	edge_truncated_escape	4101	0	120	133	8	498.0	39867.75
+32	4	speed	repetition_stress	edge_empty_star	1	1	65	74	2	66.5	15.0
+32	4	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	67.0	14.0
+32	4	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7677.75	8020.0
+32	4	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70953.75	85311.0
+32	4	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12994.5	18331.5
+32	4	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109899.0	3128.5
+32	4	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	96037.75	25865.0
+32	4	speed	c_ambig_glr	none	640	1	38	30	5	17035.0	16309.5
+32	4	speed	c_ambig_glr	one	640	2	38	30	6	18835.0	16621.0
+32	4	speed	c_ambig_glr	two	640	4	38	30	6	19881.75	16835.25
+32	4	speed	c_ambig_glr	four	640	16	38	30	6	25518.25	17092.75
+32	4	speed	c_ambig_glr	eight	640	256	38	30	6	127944.75	18803.25
+32	4	speed	c_ambig_glr	none_int	320	1	38	30	4	8232.25	10425.25
+48	10	stream	json	small_compact	169	1	120	133	18	1303.75	2015.75
+48	10	stream	json	medium_nested_api	4960	1	120	133	34	27380.5	45052.75
+48	10	stream	json	large_array_50kb	50468	1	120	133	26	282018.5	467789.75
+48	10	stream	json	whitespace_heavy	18226	1	120	133	113	55560.75	157617.75
+48	10	stream	json	keyword_heavy	16001	1	120	133	11	72544.75	106941.5
+48	10	stream	calc_u8	flat_long_expr	8674	1	29	25	8	36045.0	104705.25
+48	10	stream	calc_u8	deep_parens	4898	1	29	25	406	22753.25	61998.5
+48	10	stream	calc_u8	many_digits	8932	1	29	25	6	26928.0	77551.0
+48	10	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	113117.75	110685.75
+48	10	stream	calc_range_loc	deep_parens	4898	1	30	25	406	71073.75	66579.75
+48	10	stream	token_lang	small_prog	113	1	98	113	24	737.0	834.0
+48	10	stream	token_lang	large_prog	11402	1	98	113	24	55501.25	81617.0
+48	10	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	45618.75	61732.25
+48	10	stream	token_lang	optional_heavy	6125	1	98	113	24	31368.25	50319.5
+48	10	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12869.0	30479.25
+48	10	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11770.25	76503.75
+48	10	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11065.5	76793.5
+48	10	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	221952.75	397522.25
+48	10	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	222265.75	395988.5
+48	10	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	257188.5	456143.25
+48	10	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	187620.5	398628.5
+48	10	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11975.0	21077.25
+48	10	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	8579.5	12696.5
+48	10	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9304.25	16646.0
+48	10	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11426.25	25535.75
+48	10	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	7476.5	9872.0
+48	10	stream	ast_lang	ast_program	2802	1	78	97	22	50607.25	39223.5
+48	10	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	35350.25	28313.5
+48	10	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44450.75	56948.5
+48	10	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59716.5	72487.5
+48	10	stream	error_recovery	periodic_errors	1680	1	30	29	10	11514.75	11948.5
+48	10	stream	error_recovery	burst_errors	1600	1	30	29	9	8910.5	8761.25
+48	10	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2139.0	4613.25
+48	10	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	6994.0	18477.5
+48	10	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	12000.0	29385.5
+48	10	stream	json	edge_empty_array	2	1	120	133	5	75.75	29.0
+48	10	stream	json	edge_nested_1024	2048	1	120	133	2051	15113.0	27118.5
+48	10	stream	json	edge_escapes	6146	1	120	133	10	23478.5	76593.75
+48	10	stream	json	edge_empty_input	0	0	120	133	1	231.0	8.0
+48	10	stream	json	edge_missing_close	2047	0	120	133	2051	17518.0	27148.75
+48	10	stream	json	edge_truncated_escape	4101	0	120	133	8	16350.0	39811.25
+48	10	stream	repetition_stress	edge_empty_star	1	1	65	74	2	67.0	15.0
+48	10	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	68.0	15.0
+48	10	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7433.5	7852.25
+48	10	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70364.25	83739.75
+48	10	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	81563.5	19247.5
+48	10	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	110148.0	3191.75
+48	10	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	111078.25	25982.25
+48	10	stream	c_ambig_glr	none	640	1	38	30	5	16432.5	16228.75
+48	10	stream	c_ambig_glr	one	640	2	38	30	6	18221.75	16468.75
+48	10	stream	c_ambig_glr	two	640	4	38	30	6	19309.0	16896.0
+48	10	stream	c_ambig_glr	four	640	16	38	30	6	25008.25	17259.5
+48	10	stream	c_ambig_glr	eight	640	256	38	30	6	125591.25	18684.75
+48	10	stream	c_ambig_glr	none_int	320	1	38	30	4	8089.5	10070.0
+48	10	batch	json	small_compact	169	1	120	133	18	1169.0	2003.75
+48	10	batch	json	medium_nested_api	4960	1	120	133	34	21812.0	45249.5
+48	10	batch	json	large_array_50kb	50468	1	120	133	26	243787.25	467932.5
+48	10	batch	json	whitespace_heavy	18226	1	120	133	113	11829.0	162293.5
+48	10	batch	json	keyword_heavy	16001	1	120	133	11	62124.5	109089.0
+48	10	batch	calc_u8	flat_long_expr	8674	1	29	25	8	32657.0	104179.25
+48	10	batch	calc_u8	deep_parens	4898	1	29	25	406	17338.0	61709.75
+48	10	batch	calc_u8	many_digits	8932	1	29	25	6	19324.0	78285.0
+48	10	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	101728.25	110130.5
+48	10	batch	calc_range_loc	deep_parens	4898	1	30	25	406	63415.5	66324.25
+48	10	batch	token_lang	small_prog	113	1	98	113	24	611.5	828.5
+48	10	batch	token_lang	large_prog	11402	1	98	113	24	47082.5	80483.5
+48	10	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31370.0	59194.75
+48	10	batch	token_lang	optional_heavy	6125	1	98	113	24	28354.25	50392.25
+48	10	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9392.5	31092.0
+48	10	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2302.5	75197.25
+48	10	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2329.5	75398.75
+48	10	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	176330.0	398100.25
+48	10	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	175863.0	397552.0
+48	10	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	208317.0	461866.25
+48	10	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	149194.25	397452.0
+48	10	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4608.75	21320.75
+48	10	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	6940.0	12761.75
+48	10	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	7764.0	16754.75
+48	10	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11974.5	25526.0
+48	10	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4555.0	9897.0
+48	10	batch	ast_lang	ast_program	2802	1	78	97	22	40745.75	38956.0
+48	10	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27068.75	28479.5
+48	10	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38619.0	56547.0
+48	10	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51537.5	72292.25
+48	10	batch	error_recovery	periodic_errors	1680	1	30	29	10	8168.75	11973.5
+48	10	batch	error_recovery	burst_errors	1600	1	30	29	9	6616.5	8944.5
+48	10	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1616.75	4573.0
+48	10	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5176.25	18220.25
+48	10	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9067.75	29744.75
+48	10	batch	json	edge_empty_array	2	1	120	133	5	77.5	29.0
+48	10	batch	json	edge_nested_1024	2048	1	120	133	2051	16985.0	27196.25
+48	10	batch	json	edge_escapes	6146	1	120	133	10	18168.5	76535.5
+48	10	batch	json	edge_empty_input	0	0	120	133	1	232.25	9.0
+48	10	batch	json	edge_missing_close	2047	0	120	133	2051	16954.25	27158.25
+48	10	batch	json	edge_truncated_escape	4101	0	120	133	8	493.0	39921.5
+48	10	batch	repetition_stress	edge_empty_star	1	1	65	74	2	66.0	15.0
+48	10	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	66.0	14.25
+48	10	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7700.5	7962.0
+48	10	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70863.75	84050.25
+48	10	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12960.5	18224.75
+48	10	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	111842.75	3124.5
+48	10	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97689.25	26088.25
+48	10	batch	c_ambig_glr	none	640	1	38	30	5	17035.0	16255.25
+48	10	batch	c_ambig_glr	one	640	2	38	30	6	18906.5	16625.25
+48	10	batch	c_ambig_glr	two	640	4	38	30	6	19962.5	16831.0
+48	10	batch	c_ambig_glr	four	640	16	38	30	6	25652.0	17036.25
+48	10	batch	c_ambig_glr	eight	640	256	38	30	6	129176.5	18771.0
+48	10	batch	c_ambig_glr	none_int	320	1	38	30	4	8356.0	10526.75
+48	10	speed	json	small_compact	169	1	120	133	18	1071.5	2006.5
+48	10	speed	json	medium_nested_api	4960	1	120	133	34	23093.25	46803.25
+48	10	speed	json	large_array_50kb	50468	1	120	133	26	214815.0	461417.75
+48	10	speed	json	whitespace_heavy	18226	1	120	133	113	11562.0	158095.25
+48	10	speed	json	keyword_heavy	16001	1	120	133	11	53945.5	106808.5
+48	10	speed	calc_u8	flat_long_expr	8674	1	29	25	8	35209.75	103983.75
+48	10	speed	calc_u8	deep_parens	4898	1	29	25	406	21359.0	61679.75
+48	10	speed	calc_u8	many_digits	8932	1	29	25	6	19278.0	77678.75
+48	10	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	87153.5	110014.75
+48	10	speed	calc_range_loc	deep_parens	4898	1	30	25	406	57022.5	66428.5
+48	10	speed	token_lang	small_prog	113	1	98	113	24	585.5	823.0
+48	10	speed	token_lang	large_prog	11402	1	98	113	24	43474.75	80965.75
+48	10	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31230.25	59952.5
+48	10	speed	token_lang	optional_heavy	6125	1	98	113	24	26280.0	49846.75
+48	10	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9335.5	30381.75
+48	10	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2275.0	76110.5
+48	10	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2294.75	76169.0
+48	10	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	182477.0	395169.5
+48	10	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	183074.25	394664.0
+48	10	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	210643.75	457015.0
+48	10	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148843.75	398770.0
+48	10	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4511.5	21042.25
+48	10	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	6948.0	12738.5
+48	10	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7559.0	16645.5
+48	10	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11881.5	25555.0
+48	10	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4561.0	9913.5
+48	10	speed	ast_lang	ast_program	2802	1	78	97	22	40783.25	39550.75
+48	10	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27341.75	28737.75
+48	10	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36944.0	56856.0
+48	10	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	48992.25	72702.75
+48	10	speed	error_recovery	periodic_errors	1680	1	30	29	10	10376.5	11982.5
+48	10	speed	error_recovery	burst_errors	1600	1	30	29	9	8015.0	8764.0
+48	10	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1622.25	4616.0
+48	10	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5157.5	18455.75
+48	10	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9043.75	29451.25
+48	10	speed	json	edge_empty_array	2	1	120	133	5	77.5	29.0
+48	10	speed	json	edge_nested_1024	2048	1	120	133	2051	13039.5	27187.0
+48	10	speed	json	edge_escapes	6146	1	120	133	10	17922.25	76805.5
+48	10	speed	json	edge_empty_input	0	0	120	133	1	243.5	8.0
+48	10	speed	json	edge_missing_close	2047	0	120	133	2051	13128.5	27121.25
+48	10	speed	json	edge_truncated_escape	4101	0	120	133	8	492.5	39931.75
+48	10	speed	repetition_stress	edge_empty_star	1	1	65	74	2	68.25	16.0
+48	10	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	67.0	15.0
+48	10	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7681.25	8001.25
+48	10	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	71202.25	84303.5
+48	10	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	13056.25	18793.0
+48	10	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	110347.25	3139.25
+48	10	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	96375.5	25890.25
+48	10	speed	c_ambig_glr	none	640	1	38	30	5	17018.0	16317.75
+48	10	speed	c_ambig_glr	one	640	2	38	30	6	18833.75	16597.75
+48	10	speed	c_ambig_glr	two	640	4	38	30	6	19889.0	16798.0
+48	10	speed	c_ambig_glr	four	640	16	38	30	6	25761.75	17184.75
+48	10	speed	c_ambig_glr	eight	640	256	38	30	6	127352.25	18839.75
+48	10	speed	c_ambig_glr	none_int	320	1	38	30	4	8401.5	10389.75
+48	4	stream	json	small_compact	169	1	120	133	18	1290.25	2016.5
+48	4	stream	json	medium_nested_api	4960	1	120	133	34	27454.0	45085.75
+48	4	stream	json	large_array_50kb	50468	1	120	133	26	280681.25	464733.5
+48	4	stream	json	whitespace_heavy	18226	1	120	133	113	54937.5	156608.75
+48	4	stream	json	keyword_heavy	16001	1	120	133	11	72421.25	102584.75
+48	4	stream	calc_u8	flat_long_expr	8674	1	29	25	8	35892.75	103933.0
+48	4	stream	calc_u8	deep_parens	4898	1	29	25	406	21827.5	61515.75
+48	4	stream	calc_u8	many_digits	8932	1	29	25	6	26961.5	77321.75
+48	4	stream	calc_range_loc	flat_long_expr	8674	1	30	25	8	112090.0	110318.75
+48	4	stream	calc_range_loc	deep_parens	4898	1	30	25	406	69677.25	66379.25
+48	4	stream	token_lang	small_prog	113	1	98	113	24	727.75	822.5
+48	4	stream	token_lang	large_prog	11402	1	98	113	24	55562.5	81012.25
+48	4	stream	token_lang	keyword_chain_heavy	10120	1	98	113	16	45909.25	60713.0
+48	4	stream	token_lang	optional_heavy	6125	1	98	113	24	31400.5	49933.25
+48	4	stream	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	12845.0	30552.0
+48	4	stream	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	11758.5	76457.25
+48	4	stream	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	11081.75	76874.75
+48	4	stream	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	222291.25	394777.5
+48	4	stream	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	222031.25	396909.5
+48	4	stream	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	257171.75	453970.0
+48	4	stream	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	187751.25	399077.5
+48	4	stream	repetition_stress	sep_list_4k	4000	1	65	74	4	11978.5	21049.25
+48	4	stream	repetition_stress	sep_nt_2k	1950	1	65	74	7	8637.75	12707.5
+48	4	stream	repetition_stress	nt_plus_2k	2001	1	65	74	6	9305.75	16665.75
+48	4	stream	repetition_stress	opt_entries_2k	1835	1	65	74	6	11417.0	25525.5
+48	4	stream	repetition_stress	literal_chains_2k	2101	1	65	74	9	7491.0	9877.25
+48	4	stream	ast_lang	ast_program	2802	1	78	97	22	50709.25	39217.0
+48	4	stream	ast_lang	ast_expr_heavy	1989	1	78	97	22	35330.25	28369.25
+48	4	stream	large_dsl_sparse	sql_queries	5355	1	838	326	15	44212.0	56859.75
+48	4	stream	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	59606.75	72739.0
+48	4	stream	error_recovery	periodic_errors	1680	1	30	29	10	11473.5	11963.0
+48	4	stream	error_recovery	burst_errors	1600	1	30	29	9	8861.0	8782.5
+48	4	stream	deep_reduce_chain	right_rec_500	501	1	29	28	502	2108.75	4604.0
+48	4	stream	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	7134.0	18456.25
+48	4	stream	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	11934.0	29388.5
+48	4	stream	json	edge_empty_array	2	1	120	133	5	76.0	29.0
+48	4	stream	json	edge_nested_1024	2048	1	120	133	2051	15146.25	27156.5
+48	4	stream	json	edge_escapes	6146	1	120	133	10	23663.0	77743.75
+48	4	stream	json	edge_empty_input	0	0	120	133	1	231.5	8.0
+48	4	stream	json	edge_missing_close	2047	0	120	133	2051	17362.5	27196.5
+48	4	stream	json	edge_truncated_escape	4101	0	120	133	8	16372.5	39804.5
+48	4	stream	repetition_stress	edge_empty_star	1	1	65	74	2	68.75	15.0
+48	4	stream	repetition_stress	edge_empty_sep	1	1	65	74	2	67.5	15.0
+48	4	stream	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7437.25	7902.5
+48	4	stream	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70113.5	84902.0
+48	4	stream	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	79944.25	19324.25
+48	4	stream	c_ambig_glr	ambig_decls_8	32	256	38	30	6	110600.0	3127.75
+48	4	stream	c_ambig_glr	semantic_prune_160	812	1	38	30	6	110705.25	25804.75
+48	4	stream	c_ambig_glr	none	640	1	38	30	5	16366.0	16312.25
+48	4	stream	c_ambig_glr	one	640	2	38	30	6	18166.0	16600.25
+48	4	stream	c_ambig_glr	two	640	4	38	30	6	19154.75	16765.0
+48	4	stream	c_ambig_glr	four	640	16	38	30	6	24890.5	17331.75
+48	4	stream	c_ambig_glr	eight	640	256	38	30	6	125197.0	18777.75
+48	4	stream	c_ambig_glr	none_int	320	1	38	30	4	8025.5	10372.75
+48	4	batch	json	small_compact	169	1	120	133	18	1197.5	2036.5
+48	4	batch	json	medium_nested_api	4960	1	120	133	34	21814.25	45240.0
+48	4	batch	json	large_array_50kb	50468	1	120	133	26	243516.5	467791.0
+48	4	batch	json	whitespace_heavy	18226	1	120	133	113	11967.75	162427.75
+48	4	batch	json	keyword_heavy	16001	1	120	133	11	62269.0	108952.5
+48	4	batch	calc_u8	flat_long_expr	8674	1	29	25	8	32617.0	104091.5
+48	4	batch	calc_u8	deep_parens	4898	1	29	25	406	17246.25	61588.5
+48	4	batch	calc_u8	many_digits	8932	1	29	25	6	19177.25	78056.0
+48	4	batch	calc_range_loc	flat_long_expr	8674	1	30	25	8	102323.75	110200.25
+48	4	batch	calc_range_loc	deep_parens	4898	1	30	25	406	63878.0	66389.5
+48	4	batch	token_lang	small_prog	113	1	98	113	24	605.25	826.5
+48	4	batch	token_lang	large_prog	11402	1	98	113	24	46517.5	80615.75
+48	4	batch	token_lang	keyword_chain_heavy	10120	1	98	113	16	31268.25	59154.75
+48	4	batch	token_lang	optional_heavy	6125	1	98	113	24	28207.5	49999.0
+48	4	batch	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9341.5	30991.5
+48	4	batch	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2276.5	74764.75
+48	4	batch	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2289.5	74437.5
+48	4	batch	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	176332.75	394949.0
+48	4	batch	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	175252.5	394785.75
+48	4	batch	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	207381.5	455366.25
+48	4	batch	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	148907.0	395177.25
+48	4	batch	repetition_stress	sep_list_4k	4000	1	65	74	4	4447.25	21179.0
+48	4	batch	repetition_stress	sep_nt_2k	1950	1	65	74	7	6892.75	12714.5
+48	4	batch	repetition_stress	nt_plus_2k	2001	1	65	74	6	7826.25	16689.25
+48	4	batch	repetition_stress	opt_entries_2k	1835	1	65	74	6	11939.25	25493.5
+48	4	batch	repetition_stress	literal_chains_2k	2101	1	65	74	9	4551.0	9872.5
+48	4	batch	ast_lang	ast_program	2802	1	78	97	22	40388.5	39306.25
+48	4	batch	ast_lang	ast_expr_heavy	1989	1	78	97	22	27003.0	28400.0
+48	4	batch	large_dsl_sparse	sql_queries	5355	1	838	326	15	38317.5	56304.0
+48	4	batch	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	51610.5	71901.5
+48	4	batch	error_recovery	periodic_errors	1680	1	30	29	10	8164.75	12001.25
+48	4	batch	error_recovery	burst_errors	1600	1	30	29	9	6747.5	8971.5
+48	4	batch	deep_reduce_chain	right_rec_500	501	1	29	28	502	1637.5	4570.0
+48	4	batch	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5213.75	18249.5
+48	4	batch	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9063.25	29632.75
+48	4	batch	json	edge_empty_array	2	1	120	133	5	77.0	29.0
+48	4	batch	json	edge_nested_1024	2048	1	120	133	2051	16459.0	27132.0
+48	4	batch	json	edge_escapes	6146	1	120	133	10	18292.0	76647.5
+48	4	batch	json	edge_empty_input	0	0	120	133	1	231.25	9.0
+48	4	batch	json	edge_missing_close	2047	0	120	133	2051	16889.25	27134.0
+48	4	batch	json	edge_truncated_escape	4101	0	120	133	8	495.0	39784.75
+48	4	batch	repetition_stress	edge_empty_star	1	1	65	74	2	66.5	15.0
+48	4	batch	repetition_stress	edge_empty_sep	1	1	65	74	2	66.5	14.0
+48	4	batch	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7627.25	7953.25
+48	4	batch	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	70580.5	83515.5
+48	4	batch	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12938.75	18251.0
+48	4	batch	c_ambig_glr	ambig_decls_8	32	256	38	30	6	111009.0	3106.75
+48	4	batch	c_ambig_glr	semantic_prune_160	812	1	38	30	6	97426.75	26045.75
+48	4	batch	c_ambig_glr	none	640	1	38	30	5	17060.75	16378.25
+48	4	batch	c_ambig_glr	one	640	2	38	30	6	18803.75	16705.0
+48	4	batch	c_ambig_glr	two	640	4	38	30	6	19810.75	16785.5
+48	4	batch	c_ambig_glr	four	640	16	38	30	6	25651.75	17425.25
+48	4	batch	c_ambig_glr	eight	640	256	38	30	6	127960.5	18697.75
+48	4	batch	c_ambig_glr	none_int	320	1	38	30	4	8341.25	10041.0
+48	4	speed	json	small_compact	169	1	120	133	18	1067.25	1975.5
+48	4	speed	json	medium_nested_api	4960	1	120	133	34	20679.75	46449.25
+48	4	speed	json	large_array_50kb	50468	1	120	133	26	214122.75	463707.75
+48	4	speed	json	whitespace_heavy	18226	1	120	133	113	11598.25	157214.0
+48	4	speed	json	keyword_heavy	16001	1	120	133	11	53862.0	106839.5
+48	4	speed	calc_u8	flat_long_expr	8674	1	29	25	8	34538.25	104230.0
+48	4	speed	calc_u8	deep_parens	4898	1	29	25	406	21074.5	61826.25
+48	4	speed	calc_u8	many_digits	8932	1	29	25	6	19275.25	77359.5
+48	4	speed	calc_range_loc	flat_long_expr	8674	1	30	25	8	86963.25	110104.0
+48	4	speed	calc_range_loc	deep_parens	4898	1	30	25	406	56945.75	66348.75
+48	4	speed	token_lang	small_prog	113	1	98	113	24	585.5	827.5
+48	4	speed	token_lang	large_prog	11402	1	98	113	24	43909.0	81026.0
+48	4	speed	token_lang	keyword_chain_heavy	10120	1	98	113	16	31260.75	60775.75
+48	4	speed	token_lang	optional_heavy	6125	1	98	113	24	26484.5	50147.25
+48	4	speed	repetition_stress	valued_t_plus_4k	4001	1	65	74	3	9386.75	30357.0
+48	4	speed	repetition_stress	valueless_t_plus_10k	10001	1	65	74	3	2284.75	76261.75
+48	4	speed	repetition_stress	valueless_t_star_10k	10001	1	65	74	3	2299.5	76187.25
+48	4	speed	repetition_stress	valueless_nt_plus_20k	60001	1	65	74	6	182644.5	398302.0
+48	4	speed	repetition_stress	valueless_nt_star_20k	60001	1	65	74	6	182831.0	396953.0
+48	4	speed	repetition_stress	valueless_sep_nt_20k	80000	1	65	74	7	209719.25	455777.5
+48	4	speed	repetition_stress	valueless_nt_action_20k	60001	1	65	74	6	149256.25	399173.5
+48	4	speed	repetition_stress	sep_list_4k	4000	1	65	74	4	4510.75	21118.5
+48	4	speed	repetition_stress	sep_nt_2k	1950	1	65	74	7	6972.75	12764.75
+48	4	speed	repetition_stress	nt_plus_2k	2001	1	65	74	6	7579.25	16652.0
+48	4	speed	repetition_stress	opt_entries_2k	1835	1	65	74	6	11879.25	25556.25
+48	4	speed	repetition_stress	literal_chains_2k	2101	1	65	74	9	4574.0	9917.75
+48	4	speed	ast_lang	ast_program	2802	1	78	97	22	40850.5	39597.75
+48	4	speed	ast_lang	ast_expr_heavy	1989	1	78	97	22	27089.75	28778.0
+48	4	speed	large_dsl_sparse	sql_queries	5355	1	838	326	15	36955.5	56952.5
+48	4	speed	large_dsl_sparse	mixed_ddl_fn	7400	1	838	326	23	48936.5	72585.25
+48	4	speed	error_recovery	periodic_errors	1680	1	30	29	10	10382.5	12015.25
+48	4	speed	error_recovery	burst_errors	1600	1	30	29	9	7948.75	8770.5
+48	4	speed	deep_reduce_chain	right_rec_500	501	1	29	28	502	1616.0	4617.0
+48	4	speed	deep_reduce_chain	right_rec_2000	2001	1	29	28	2002	5232.25	18506.75
+48	4	speed	deep_reduce_chain	layered_expr_2k	2000	1	29	28	15	9036.75	29416.0
+48	4	speed	json	edge_empty_array	2	1	120	133	5	77.0	29.0
+48	4	speed	json	edge_nested_1024	2048	1	120	133	2051	13018.0	27137.5
+48	4	speed	json	edge_escapes	6146	1	120	133	10	17889.75	76544.5
+48	4	speed	json	edge_empty_input	0	0	120	133	1	247.25	8.0
+48	4	speed	json	edge_missing_close	2047	0	120	133	2051	13064.5	27129.75
+48	4	speed	json	edge_truncated_escape	4101	0	120	133	8	488.0	39722.5
+48	4	speed	repetition_stress	edge_empty_star	1	1	65	74	2	65.5	15.5
+48	4	speed	repetition_stress	edge_empty_sep	1	1	65	74	2	67.0	15.0
+48	4	speed	ambiguous_glr	ambig_expr_small	12	42	23	21	5	7603.75	7916.25
+48	4	speed	ambiguous_glr	ambig_expr_medium	16	429	23	21	5	71091.5	83226.0
+48	4	speed	ambiguous_glr	backtrack_greedy_lazy	521	1	23	21	6	12974.0	18600.25
+48	4	speed	c_ambig_glr	ambig_decls_8	32	256	38	30	6	109456.5	3121.5
+48	4	speed	c_ambig_glr	semantic_prune_160	812	1	38	30	6	96041.0	25924.5
+48	4	speed	c_ambig_glr	none	640	1	38	30	5	16992.25	16241.5
+48	4	speed	c_ambig_glr	one	640	2	38	30	6	18822.25	16626.5
+48	4	speed	c_ambig_glr	two	640	4	38	30	6	19895.0	16759.5
+48	4	speed	c_ambig_glr	four	640	16	38	30	6	25517.25	17159.0
+48	4	speed	c_ambig_glr	eight	640	256	38	30	6	126473.75	18733.75
+48	4	speed	c_ambig_glr	none_int	320	1	38	30	4	8352.5	10324.75

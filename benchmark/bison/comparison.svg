@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1020" height="422" viewBox="0 0 1020 422" role="img" aria-labelledby="title desc">
 <title id="title">Parsing time in microseconds per input</title>
-<desc id="desc">Bison on the left and RustyLR speed-mode batch parsing on the right of each pair. Lower is faster.</desc>
+<desc id="desc">4 code layouts. Bison on the left and RustyLR speed-mode batch parsing on the right of each pair. Lower is faster.</desc>
 <rect width="1020" height="422" fill="white"/>
 <g font-family="DejaVu Sans,Arial,sans-serif" fill="#182C40">
 <text x="30" y="43" font-size="23" font-weight="700" text-anchor="start">Time per parse (µs)</text>
-<text x="309" y="42" font-size="17" font-weight="400" text-anchor="start">Lower is faster</text>
+<text x="309" y="42" font-size="17" font-weight="400" text-anchor="start">4 code layouts · Lower is faster</text>
 <rect x="686" y="26" width="17" height="17" fill="#56789D"/>
 <text x="712" y="41" font-size="18" font-weight="600" text-anchor="start">GNU Bison</text>
 <rect x="860" y="26" width="17" height="17" fill="#D65A24"/>
@@ -23,35 +23,35 @@
 <text x="57" y="151" font-size="15" font-weight="400" text-anchor="end">100</text>
 <path d="M70 102H994" stroke="#DCE4EB"/>
 <text x="57" y="107" font-size="15" font-weight="400" text-anchor="end">120</text>
-<rect x="99.0" y="190.37" width="44" height="175.63" fill="#56789D"/>
-<text x="121.0" y="181" font-size="16" font-weight="600" text-anchor="middle">79.8</text>
-<rect x="151.0" y="328.31" width="44" height="37.69" fill="#D65A24"/>
-<text x="173.0" y="319" font-size="16" font-weight="600" text-anchor="middle">17.1</text>
+<rect x="99.0" y="197.62" width="44" height="168.38" fill="#56789D"/>
+<text x="121.0" y="189" font-size="16" font-weight="600" text-anchor="middle">76.5</text>
+<rect x="151.0" y="326.06" width="44" height="39.94" fill="#D65A24"/>
+<text x="173.0" y="317" font-size="16" font-weight="600" text-anchor="middle">18.2</text>
 <text x="147.0" y="398" font-size="17" font-weight="400" text-anchor="middle">JSON escapes</text>
-<rect x="253.0" y="191.59" width="44" height="174.41" fill="#56789D"/>
-<text x="275.0" y="183" font-size="16" font-weight="600" text-anchor="middle">79.3</text>
-<rect x="305.0" y="355.60" width="44" height="10.40" fill="#D65A24"/>
-<text x="327.0" y="347" font-size="16" font-weight="600" text-anchor="middle">4.7</text>
+<rect x="253.0" y="199.30" width="44" height="166.70" fill="#56789D"/>
+<text x="275.0" y="190" font-size="16" font-weight="600" text-anchor="middle">75.8</text>
+<rect x="305.0" y="360.95" width="44" height="5.05" fill="#D65A24"/>
+<text x="327.0" y="352" font-size="16" font-weight="600" text-anchor="middle">2.3</text>
 <text x="301.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Repetition</text>
-<rect x="407.0" y="125.51" width="44" height="240.49" fill="#56789D"/>
-<text x="429.0" y="117" font-size="16" font-weight="600" text-anchor="middle">109.3</text>
-<rect x="459.0" y="271.23" width="44" height="94.77" fill="#D65A24"/>
-<text x="481.0" y="262" font-size="16" font-weight="600" text-anchor="middle">43.1</text>
+<rect x="407.0" y="136.64" width="44" height="229.36" fill="#56789D"/>
+<text x="429.0" y="128" font-size="16" font-weight="600" text-anchor="middle">104.3</text>
+<rect x="459.0" y="292.66" width="44" height="73.34" fill="#D65A24"/>
+<text x="481.0" y="284" font-size="16" font-weight="600" text-anchor="middle">33.3</text>
 <text x="455.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Arithmetic</text>
-<rect x="561.0" y="234.62" width="44" height="131.38" fill="#56789D"/>
-<text x="583.0" y="226" font-size="16" font-weight="600" text-anchor="middle">59.7</text>
-<rect x="613.0" y="266.10" width="44" height="99.90" fill="#D65A24"/>
-<text x="635.0" y="257" font-size="16" font-weight="600" text-anchor="middle">45.4</text>
+<rect x="561.0" y="241.43" width="44" height="124.57" fill="#56789D"/>
+<text x="583.0" y="232" font-size="16" font-weight="600" text-anchor="middle">56.6</text>
+<rect x="613.0" y="284.91" width="44" height="81.09" fill="#D65A24"/>
+<text x="635.0" y="276" font-size="16" font-weight="600" text-anchor="middle">36.9</text>
 <text x="609.0" y="398" font-size="17" font-weight="400" text-anchor="middle">SQL queries</text>
-<rect x="715.0" y="275.14" width="44" height="90.86" fill="#56789D"/>
-<text x="737.0" y="266" font-size="16" font-weight="600" text-anchor="middle">41.3</text>
-<rect x="767.0" y="276.42" width="44" height="89.58" fill="#D65A24"/>
-<text x="789.0" y="267" font-size="16" font-weight="600" text-anchor="middle">40.7</text>
+<rect x="715.0" y="280.07" width="44" height="85.93" fill="#56789D"/>
+<text x="737.0" y="271" font-size="16" font-weight="600" text-anchor="middle">39.1</text>
+<rect x="767.0" y="277.15" width="44" height="88.85" fill="#D65A24"/>
+<text x="789.0" y="268" font-size="16" font-weight="600" text-anchor="middle">40.4</text>
 <text x="763.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Program AST</text>
-<rect x="869.0" y="165.65" width="44" height="200.35" fill="#56789D"/>
-<text x="891.0" y="157" font-size="16" font-weight="600" text-anchor="middle">91.1</text>
-<rect x="921.0" y="203.72" width="44" height="162.28" fill="#D65A24"/>
-<text x="943.0" y="195" font-size="16" font-weight="600" text-anchor="middle">73.8</text>
+<rect x="869.0" y="174.34" width="44" height="191.66" fill="#56789D"/>
+<text x="891.0" y="165" font-size="16" font-weight="600" text-anchor="middle">87.1</text>
+<rect x="921.0" y="209.21" width="44" height="156.79" fill="#D65A24"/>
+<text x="943.0" y="200" font-size="16" font-weight="600" text-anchor="middle">71.3</text>
 <text x="917.0" y="398" font-size="17" font-weight="400" text-anchor="middle">429 results</text>
 </g>
 </svg>

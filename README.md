@@ -61,11 +61,11 @@ In `f(x);`, `x` could name a variable or a type. Use [`%merge Name`](SYNTAX.md#m
 
 ## Parsing benchmarks
 
-Across 11 grammars, RustyLR's default batch parser took at least 2% less time than GNU Bison on **45 of 54 inputs**. The chart shows six selected inputs with [`%optimize speed;`](SYNTAX.md#optimization-levels).
+Across 11 grammars, RustyLR's default batch parser took at least 2% less time than GNU Bison on **42 of 54 inputs**. Each time is the geometric mean across [four code layouts](benchmark/bison/README.md#code-layouts). The chart shows six selected inputs with [`%optimize speed;`](SYNTAX.md#optimization-levels).
 
 ![Time per parse in microseconds for six selected inputs. GNU Bison is on the left of each pair and RustyLR in speed mode is on the right. Lower is faster.](benchmark/bison/comparison.svg)
 
-[All 54 results](benchmark/bison/results.md) · [Methodology and trade-offs](benchmark/bison/README.md#reading-the-results)
+[All 54 results from January 1, 2027](benchmark/bison/results.md) · [Methodology and trade-offs](benchmark/bison/README.md#reading-the-results)
 
 ## Your first parser
 
