@@ -2,11 +2,13 @@ import RustyLR.Conflict
 import RustyLR.Counted
 import RustyLR.DFSTables
 import RustyLR.Early
+import RustyLR.GeneratorHeader
 import RustyLR.GrammarPath
 import RustyLR.LR
 import RustyLR.MergeOrder
 import RustyLR.Policy
 import RustyLR.QueryTables
+import RustyLR.Stack
 import RustyLR.StackDepth
 import RustyLR.Values
 
@@ -52,14 +54,6 @@ def checkGrammarPasses (input changes output : Json)
     unless (starts ++ merges).qsort (· < ·) == t.roots do throw "changed protected roots"
   return ⟨a,t,d⟩
 
-structure Header where
-  optimized : Bool
-  final : Values.Snapshot
-  used : Array Bool
-  lr : LR.Policy
-  classifier : Classifier.Evidence
-  deriving FromJson, ToJson
-
 def productionShapes (final : Values.Snapshot) : Array (Nat × Nat) := Id.run do
   let mut rules := #[]
   for n in [:final.ir.nts.size] do
@@ -81,7 +75,7 @@ structure Assembly where
 
 /-- Ordinary passes can be checked here. Keep a merge and its compression
     together for one check against the rules and rows of the encoding. -/
-def checkTables (header : Header) (stages records : Records)
+def checkTables (header : GeneratorHeader) (stages records : Records)
     (before : Option Values.Snapshot) : Except String Assembly := do
   let optimized := header.optimized
   let final := header.final
@@ -151,7 +145,7 @@ private def ambiguityRecord : Option (String × Json) → Except String (Option 
 /-- Normalization may expand optional cycles or rotate a repetition.
     Use the actual post-normalization grammar to check production numbers
     and arities in every layout, including completely unoptimized builds. -/
-def emission (header : Header) (before : Option Rewrites) (records : Records) :
+def emission (header : GeneratorHeader) (before : Option Rewrites) (records : Records) :
     Except String Emission := do
   let final := header.final
   let some ("encoding", payload) := records.back? | throw "missing encoding"
@@ -198,6 +192,9 @@ def fragment (records : Records) : Except String Unit := do
     checkSharing route.sharing (productionShapes header.final) output
     LR.checkBuilder builder
     Conflict.check builder (← ambiguityRecord records[1]?)
+  | #[("stack",v)] =>
+    let (h,rows,plans) ← decode (α := GeneratorHeader × Array Encoding.State × SemanticStack.Report) v
+    SemanticStack.verify h.final h.optimized h.used rows plans
   | #[("encoding",v)] =>
     let p : Encoding.Payload ← decode v
     -- A counted layout also needs the private productions and the row map.
@@ -209,7 +206,7 @@ def fragment (records : Records) : Except String Unit := do
 def validatedPayload (records : Records) : Except String Emission := do
   unless records[0]? == some ("version", toJson 4) do throw "unsupported generator certificate version"
   let some ("generator", raw) := records[1]? | throw "missing generator header"
-  let header : Header ← decode raw
+  let header : GeneratorHeader ← decode raw
   let empty := match records[2]? with
     | some ("emptySets",v) => some v
     | _ => none

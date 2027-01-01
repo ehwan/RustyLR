@@ -201,6 +201,75 @@ fn rebuilding_keeps_the_first_empty_set_snapshot() {
 }
 
 #[test]
+fn tagged_stack_plans_require_both_plain_and_rewritten_list_consumers() {
+    let g = build_full(quote! {
+        %tokentype char; %location Span; %start S;
+        S(usize): a='a' items='x'+ b='b' { consume(a, items, b, @a, @b) }
+                | digits='z'+ { digits.len() };
+    });
+    let (_, report) = g.emit_compiletime_with_stack_plans();
+    let entries = report["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[1]["plan"]["data"][0]["bind"][1],
+        json!(["usize", false])
+    );
+    let reject = |change: fn(&mut Value), reason: &str| {
+        let mut changed = report.clone();
+        change(&mut changed);
+        let error = g.verify_stack_plans(&changed).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    };
+    reject(
+        |r| {
+            r["entries"].as_array_mut().unwrap().remove(0);
+        },
+        "expected stack plan 0",
+    );
+    reject(
+        |r| {
+            r["entries"].as_array_mut().unwrap().pop();
+        },
+        "missing stack plan 1",
+    );
+    reject(
+        |r| {
+            r["entries"].as_array_mut().unwrap().swap(0, 1);
+        },
+        "expected stack plan 0",
+    );
+    reject(
+        |r| r["entries"][0]["origins"] = json!([0, 1, 2]),
+        "invalid stack plan 0",
+    );
+    reject(
+        |r| r["entries"][0]["plan"]["data"][0]["bind"][0] = json!("a"),
+        "invalid stack plan 0",
+    );
+    reject(
+        |r| r["entries"][0]["plan"]["locations"][0]["bind"][0] = json!("__rustylr_location_a"),
+        "invalid stack plan 0",
+    );
+    reject(
+        |r| r["entries"][1]["plan"]["conditional"] = json!(true),
+        "invalid stack plan 1",
+    );
+    reject(|r| r["accumulators"] = json!([]), "invalid stack plan 1");
+    reject(
+        |r| r["accumulators"] = json!([[0, "usize"]]),
+        "invalid accumulator",
+    );
+    reject(
+        |r| r["accumulators"][0][1] = json!("u8"),
+        "inconsistent accumulator type",
+    );
+    reject(
+        |r| r["unexpected"] = json!(true),
+        "unexpected or missing certificate fields",
+    );
+}
+
+#[test]
 fn counted_certificate_checks_the_region_and_emitted_cells() {
     let g = build_full(quote! {
         %tokentype u8;

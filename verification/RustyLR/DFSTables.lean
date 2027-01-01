@@ -2,7 +2,7 @@ import RustyLR.Chunks
 import RustyLR.Ranking
 import RustyLR.Encoding
 
-/-! Connect the ordered search to version 3 generator evidence. The existing
+/-! Connect the ordered search to the generated table evidence. The existing
     layout checker establishes physical slot order, membership, holes, goto
     targets and chain metadata. Read the occupied terminal slots in that
     order and independently recover their control effects. -/

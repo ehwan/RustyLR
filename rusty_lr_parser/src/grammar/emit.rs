@@ -8,6 +8,7 @@ mod explain;
 pub(super) use docs::type_name;
 mod list;
 mod runs;
+mod stack;
 mod tables;
 mod value_sizes;
 
@@ -58,8 +59,8 @@ fn action_result(
     quote!((|| -> Result<#ty, #error> { Ok(#body) })())
 }
 
-enum StackKind {
-    Values,
+enum StackKind<'a> {
+    Values(Option<&'a mut stack::Capture>),
     Columns,
 }
 
@@ -1565,9 +1566,19 @@ impl Grammar {
     // Compute the hint once for both stack layouts. Keep the scan out of
     // emit_compiletime, even when the generator is linked into a parser binary.
     #[inline(never)]
-    fn emit_data_stack(&self, stream: &mut TokenStream, counted: Option<&counted::Plan>) {
+    fn emit_data_stack(
+        &self,
+        stream: &mut TokenStream,
+        counted: Option<&counted::Plan>,
+        capture: Option<&mut stack::Capture>,
+    ) {
         let has_shared_reductions = self.has_shared_reductions();
-        self.emit_stack_kind(stream, StackKind::Values, has_shared_reductions, counted);
+        self.emit_stack_kind(
+            stream,
+            StackKind::Values(capture),
+            has_shared_reductions,
+            counted,
+        );
         if self.use_payload_stack() && self.optimize {
             self.emit_stack_kind(stream, StackKind::Columns, has_shared_reductions, None);
         }
@@ -1575,11 +1586,14 @@ impl Grammar {
     fn emit_stack_kind(
         &self,
         stream: &mut TokenStream,
-        kind: StackKind,
+        kind: StackKind<'_>,
         has_shared_reductions: bool,
         counted: Option<&counted::Plan>,
     ) {
-        let split = matches!(kind, StackKind::Columns);
+        let (split, _capture) = match kind {
+            StackKind::Values(capture) => (false, capture),
+            StackKind::Columns => (true, None),
+        };
         let module_prefix = &self.module_prefix;
         let stack = if split {
             quote!(__Payloads<__RustyLRAllocator>)
@@ -1640,6 +1654,11 @@ impl Grammar {
         }
 
         let lists = list::Lists::analyze(self, |_, _| {});
+        #[cfg(feature = "certificate-data")]
+        let mut capture = _capture.map(|out| {
+            out.record_layout(&lists);
+            out
+        });
         for (nt, nonterm) in self.nonterminals.iter().enumerate() {
             let storage = lists
                 .storage
@@ -2033,8 +2052,7 @@ impl Grammar {
                     // Since the data stack is a single unified vector, we pop from it in reverse chronological order (right to left).
                     let mut extract_data_stream = TokenStream::new();
 
-                    let mut location_maptos = Vec::with_capacity(rule.tokens.len());
-                    let mut data_maptos = Vec::with_capacity(rule.tokens.len());
+                    let mut inputs = Vec::with_capacity(rule.tokens.len());
 
                     // Prefer the positional binding when both forms occur. The
                     // named alias is introduced after extracting the location.
@@ -2065,7 +2083,6 @@ impl Grammar {
                         } else {
                             None
                         };
-                        location_maptos.push(location_mapto);
 
                         // Determine mapto for data
                         let mapto = if variant_name != &empty_variant_name {
@@ -2105,35 +2122,76 @@ impl Grammar {
                             None
                         };
 
-                        if variant_name != &empty_variant_name && mapto.is_some() {
-                            let is_boxed = match token.symbol {
+                        let value = mapto.map(|binding| {
+                            let boxed = match token.symbol {
                                 Symbol::Terminal(_) => self.is_tokentype_boxed,
-                                Symbol::NonTerminal(nonterm_idx) => {
-                                    self.nonterminals[nonterm_idx].ruletype_boxed
-                                }
+                                Symbol::NonTerminal(nt) => self.nonterminals[nt].ruletype_boxed,
                             };
-                            data_maptos.push(Some((
-                                variant_name.clone(),
-                                mapto.unwrap(),
-                                is_boxed,
-                            )));
-                        } else {
-                            data_maptos.push(None);
-                        }
+                            (variant_name, binding, boxed)
+                        });
+                        inputs.push(stack::Input {
+                            index: token_idx,
+                            location: location_mapto,
+                            value,
+                        });
                     }
+
+                    let moves_first = inputs.last().is_some_and(|first| first.value.is_some());
+                    // An unfused list reduction can append in its existing slot.
+                    // Keep the location pops and any user action chains unchanged.
+                    let slot = match &rule.reduce_action {
+                        Some(ReduceAction::VecPush {
+                            vec_idx: 0,
+                            elem_idx,
+                        }) if self.optimize
+                            && (!split || always_push[nonterm_idx])
+                            && !nonterm.ruletype_boxed
+                            && nonterm.nonterm_type
+                                == Some(
+                                    rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft,
+                                )
+                            && rule.tokens[0].symbol == Symbol::NonTerminal(nonterm_idx)
+                            && matches!(rule.tokens[*elem_idx].symbol, Symbol::NonTerminal(_))
+                            && rule
+                                .tokens
+                                .iter()
+                                .all(|t| t.reduce_action_chains.is_empty())
+                            && moves_first =>
+                        {
+                            stack::Slot::Append(rule.token_binding_ident(*elem_idx))
+                        }
+                        // An ignored value may still own data. Drop it in the
+                        // usual order unless the slot is known to be Empty.
+                        _ if self.optimize
+                            && !split
+                            && rule.tokens.first().is_some_and(|first| {
+                                moves_first
+                                    || token_to_variant_name(first.symbol) == &empty_variant_name
+                            }) =>
+                        {
+                            stack::Slot::Reuse
+                        }
+                        _ => stack::Slot::Push,
+                    };
+                    let plan = stack::Plan {
+                        inputs,
+                        slot,
+                        result: variant_name,
+                        conditional: !always_push[nonterm_idx],
+                    };
 
                     // On a unit reduction the runtime moved the sole child
                     // into location0. Only an owned child binding needs a copy.
-                    if let [child] = location_maptos.as_slice() {
-                        if let Some(name) = child {
+                    if let Some(child) = plan.unit() {
+                        if let Some(name) = &child.location {
                             extract_data_stream.extend(quote! {
                                 let mut #name = ::core::clone::Clone::clone(__rustylr_location0);
                             });
                         }
                     } else {
                         let mut consecutive_unneeded = 0;
-                        for loc_mapto in &location_maptos {
-                            if let Some(loc_mapto) = loc_mapto {
+                        for input in &plan.inputs {
+                            if let Some(loc_mapto) = &input.location {
                                 if consecutive_unneeded > 0 {
                                     if consecutive_unneeded == 1 {
                                         extract_data_stream.extend(quote! {
@@ -2180,55 +2238,13 @@ impl Grammar {
                             }
                         }
                     }
-
-                    // An unfused list reduction can append in its existing slot.
-                    // Keep the location pops and any user action chains unchanged.
-                    let append_in_place = match &rule.reduce_action {
-                        Some(ReduceAction::VecPush {
-                            vec_idx: 0,
-                            elem_idx,
-                        }) if self.optimize
-                            && (!split || always_push[nonterm_idx])
-                            && !nonterm.ruletype_boxed
-                            && nonterm.nonterm_type
-                                == Some(
-                                    rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft,
-                                )
-                            && rule.tokens[0].symbol == Symbol::NonTerminal(nonterm_idx)
-                            && matches!(rule.tokens[*elem_idx].symbol, Symbol::NonTerminal(_))
-                            && rule
-                                .tokens
-                                .iter()
-                                .all(|t| t.reduce_action_chains.is_empty())
-                            && data_maptos.last().is_some_and(Option::is_some) =>
-                        {
-                            data_maptos.pop();
-                            Some(rule.token_binding_ident(*elem_idx))
-                        }
-                        _ => None,
-                    };
-                    // Bindings are in pop order. Keep the leftmost slot for
-                    // the result if we move its payload out or know it is Empty.
-                    // An ignored value can still own data, so let the usual
-                    // pop/truncate logic drop it in the original order.
-                    let reuse_slot = self.optimize
-                        && !split
-                        && append_in_place.is_none()
-                        && rule.tokens.first().is_some_and(|first| {
-                            data_maptos.last().is_some_and(Option::is_some)
-                                || token_to_variant_name(first.symbol) == &empty_variant_name
-                        });
-                    let first_binding = if reuse_slot {
-                        data_maptos.pop().flatten()
-                    } else {
-                        None
-                    };
                     let mut terminal_arg = None;
                     // 2. Generate data stack pops/truncates
                     {
                         let mut consecutive_unneeded = 0;
-                        for (pop_index, data_info) in data_maptos.iter().enumerate() {
-                            if let Some((variant_name, data_mapto, is_boxed)) = data_info {
+                        for input in plan.pops() {
+                            if let Some((variant_name, data_mapto, is_boxed)) = &input.value {
+                                let variant_name = *variant_name;
                                 if consecutive_unneeded > 0 {
                                     if consecutive_unneeded == 1 {
                                         extract_data_stream.extend(discard_one.clone());
@@ -2256,7 +2272,7 @@ impl Grammar {
                                             debug_assert_eq!(tag,Some(#idx));
                                         }
                                     });
-                                    if pop_index == 0
+                                    if input.index + 1 == rule.tokens.len()
                                         && rule.tokens.len() > 1
                                         && self.use_payload_stack()
                                         && !tracked
@@ -2314,8 +2330,8 @@ impl Grammar {
                         }
                     }
 
-                    if let Some((variant, binding, _)) = first_binding {
-                        let take = take_fn(&variant);
+                    if let Some((variant, binding, _)) = plan.retained() {
+                        let take = take_fn(variant);
                         extract_data_stream.extend(quote! {
                             let mut #binding = Self::#take::<true>(__data_stack);
                         });
@@ -2548,8 +2564,29 @@ impl Grammar {
                         }
                         None => TokenStream::new(),
                     };
-                    let variant_name = &variant_names_for_nonterm[nonterm_idx];
+                    let variant_name = plan.result;
+                    let reuse_slot = matches!(plan.slot, stack::Slot::Reuse);
                     if variant_name != &empty_variant_name {
+                        let skip = plan.conditional
+                            && self.optimize
+                            && matches!(
+                                &rule.reduce_action,
+                                Some(ReduceAction::Custom(action)) if action.can_skip_if_unused()
+                            );
+                        #[cfg(feature = "certificate-data")]
+                        if let Some(out) = capture.as_deref_mut()
+                            && plan.retained().is_some()
+                            && matches!(rule.reduce_action, Some(ReduceAction::Custom(_)))
+                            && !skip
+                            && !has_chains
+                            && alias_stream.is_empty()
+                        {
+                            out.entries.push(plan.evidence(
+                                rule_index,
+                                &variant_names_in_order,
+                                location_typename,
+                            ));
+                        }
                         let res_expr = if reduce_action_body.is_empty() {
                             quote! { () }
                         } else {
@@ -2560,7 +2597,7 @@ impl Grammar {
                         } else {
                             quote! { __res }
                         };
-                        let commit_value = if let Some(elem) = append_in_place {
+                        let commit_value = if let stack::Slot::Append(elem) = &plan.slot {
                             let append = if let Some(acc) = list {
                                 acc.update(quote!(__rustylr_items), quote!(#elem))
                             } else {
@@ -2584,7 +2621,7 @@ impl Grammar {
                                     }
                                 }
                             }
-                        } else if always_push[nonterm_idx] {
+                        } else if !plan.conditional {
                             let store = if reuse_slot {
                                 quote! { *__data_stack.last_mut().unwrap() = Self::#variant_name(#push_val); }
                             } else if !tracked {
@@ -2601,11 +2638,6 @@ impl Grammar {
                             // A valueless unit bypass can suppress this one
                             // result even when other callers need the value.
                             // Input chains have already run unconditionally.
-                            let skip = self.optimize
-                                && matches!(
-                                    &rule.reduce_action,
-                                    Some(ReduceAction::Custom(action)) if action.can_skip_if_unused()
-                                );
                             let evaluate = quote!(let __res = #res_expr;);
                             let eager = (!skip).then_some(&evaluate);
                             let on_demand = skip.then_some(&evaluate);
@@ -3612,18 +3644,39 @@ impl Grammar {
     }
 
     pub fn emit_compiletime(&self) -> TokenStream {
-        let stream = self.emit_code();
         #[cfg(all(test, feature = "verification-tests"))]
-        self.verify_emission()
-            .unwrap_or_else(|e| panic!("emission validation failed: {e}"));
-        stream
+        return self.emit_compiletime_with_stack_plans().0;
+        #[cfg(not(all(test, feature = "verification-tests")))]
+        self.emit_code(None)
+    }
+
+    /// Emit the parser and report tagged stack plans in the same traversal.
+    ///
+    /// Entries cover eager, typed custom reductions that reuse the first
+    /// payload without aliases or inlined actions. Each uses the final rule
+    /// index and zero-based RHS indices in pop order. The report also names
+    /// the location type and private repetition storage. It is internal
+    /// verification evidence, separate from the generator certificate.
+    #[cfg(feature = "certificate-data")]
+    pub fn emit_compiletime_with_stack_plans(&self) -> (TokenStream, serde_json::Value) {
+        let mut capture = stack::Capture::default();
+        let stream = self.emit_code(Some(&mut capture));
+        let plans = capture.finish(&self.location_typename);
+        #[cfg(all(test, feature = "verification-tests"))]
+        {
+            self.verify_emission()
+                .unwrap_or_else(|e| panic!("emission validation failed: {e}"));
+            self.verify_stack_plans(&plans)
+                .expect("invalid stack plans");
+        }
+        (stream, plans)
     }
 
     // Fixtures with hand-edited states or artificial terminal classes have
     // no valid translation history. Check the encoder on its own input.
     #[cfg(test)]
     pub(super) fn emit_fixture(&self) -> TokenStream {
-        let stream = self.emit_code();
+        let stream = self.emit_code(None);
         #[cfg(feature = "verification-tests")]
         if !self.states.is_empty() {
             self.verify_fixture();
@@ -3631,7 +3684,7 @@ impl Grammar {
         stream
     }
 
-    fn emit_code(&self) -> TokenStream {
+    fn emit_code(&self, capture: Option<&mut stack::Capture>) -> TokenStream {
         let mut stream = TokenStream::new();
         // Repetition types also appear in synthesized productions. A glob lets
         // explicit imports in the grammar take precedence over the prelude.
@@ -3644,7 +3697,7 @@ impl Grammar {
         self.emit_termclass_enum(&mut stream);
         self.emit_nonterm_enum(&mut stream);
         let counted = self.counted_plan();
-        self.emit_data_stack(&mut stream, counted.as_ref());
+        self.emit_data_stack(&mut stream, counted.as_ref(), capture);
         #[cfg(feature = "verification")]
         self.clear_encoding();
         self.emit_parser(&mut stream, counted.as_ref());
