@@ -1,0 +1,270 @@
+/* Keep the decision and its cost visible together at desktop widths. */
+.parseActions { display: flex; align-items: flex-end; gap: 8px }
+.parseActions #run { flex: 1; white-space: nowrap }
+#profile {
+  color: #9e3512; font-size: 14px; background: var(--peach); padding: 0 12px; gap: 6px;
+  height: 46px; border: 1px solid #f4c5b5; border-radius: 9px; flex: none;
+}
+#profile:hover { background: #ffe6d7; text-decoration: underline }
+#profile svg { width: 16px; height: 16px }
+/* The editor can be resized independently of the viewport. */
+@media (min-width: 781px) {
+  .parseActions { container-type: inline-size }
+  .parseActions #run kbd { display: none }
+  @container (min-width: 300px) {
+    .parseActions #run kbd { display: inline-block }
+  }
+}
+@media (max-width: 780px) {
+  #profile { height: 42px }
+}
+@media (max-width: 510px) {
+  .editor:not(:has(details[open])) .parseActions { grid-column: 2; grid-row: 2 }
+  .parseActions { gap: 5px }
+  #profile { padding-inline: 8px; font-size: 13px }
+}
+#dfsProfile {
+  width: min(1070px, 96vw); max-height: 93dvh; padding: 0;
+  font-size: 14px; overflow-wrap: anywhere; overscroll-behavior: contain;
+  box-shadow: 0 22px 65px #17203540;
+}
+#dfsProfile :is(h3, p) { margin: 0 }
+#dfsProfile h3 { font-size: 16px; letter-spacing: -.2px }
+#dfsProfile label { min-width: 0; flex: 1; font-size: 14px }
+#dfsProfile small, #dfsProfile .hint { color: var(--muted); font-size: 13px }
+#dfsProfile button:not(form button) {
+  background: white; font-size: 13px; padding: 6px 10px; gap: 6px;
+  border: 1px solid #d6dde6; min-height: 34px;
+}
+#dfsProfile button:enabled:hover { border-color: #9aa8bc; background: #f3f6fb }
+#dfsProfile button svg { width: 16px; height: 16px }
+#dfsProfile :is(input,textarea,select) {
+  min-width: 0; border: 1px solid #cbd2dd; background: white; padding: 7px 8px;
+  font: 14px/1.4 var(--mono); box-shadow: none; width: 100%;
+}
+#dfsProfile select { appearance: auto; flex: 1; height: 37px; font-size: 13px; text-overflow: ellipsis }
+#dfsProfile code { font: 13px/1.45 var(--mono); background: none; white-space: pre-wrap; word-break: break-word }
+#dfsProfile .profileHeader { padding: 16px 22px; border-bottom: 1px solid var(--line) }
+#profileTitle i { color: var(--accent) }
+.profileScope { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; color: var(--muted); font-size: 13px }
+.profileScope span:first-child { color: #84341d; font-weight: 600; background: var(--peach); border-radius: 5px; padding: 3px 7px }
+#profileStartName { font-family: var(--mono); color: var(--ink) }
+#dfsProfile #profileStartLabel { flex: 0 1 auto; max-width: 300px }
+#dfsProfile #profileStart { height: 31px; padding: 3px }
+.profileLayout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(365px, 1fr) }
+.profileMain, .profileSide { min-width: 0; padding: 20px 22px }
+.profileSide { border-left: 1px solid var(--line); background: #f8fafc }
+.profileTools { flex-wrap: wrap; gap: 8px }
+#dfsProfile #profileFind { color: #983415; background: var(--peach); border-color: #edbfa8 }
+#dfsProfile #profileFind:hover { background: #ffe4d5 }
+#dfsProfile #profileSearch { margin: 8px 0 13px }
+#profileMessage:not(:empty) { margin: 19px 0; color: var(--muted); white-space: pre-wrap }
+#profileMessage h3 { color: var(--ink) }
+#profileExamples, .readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+#dfsProfile .profileExample, #dfsProfile .reading, #dfsProfile .outcome {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+  text-align: left; gap: 5px; min-width: 0; background: white; color: var(--ink);
+  border-radius: 9px; border: 1px solid #d4dae4; padding: 11px 12px; font-weight: 400;
+}
+#dfsProfile .profileExample strong { font-size: 14px }
+#dfsProfile div.profileExample { border-style: dashed; background: #f8fafc }
+#dfsProfile .profileExample code { font-size: 15px; color: #2c394d }
+#dfsProfile .profileExample[aria-pressed=true] { border-color: #c7461e; box-shadow: inset 0 0 0 1px #c7461e; background: #fff8f3 }
+#dfsProfile .profileExample[aria-pressed=true] strong { color: #a5310e }
+#dfsProfile mark { background: #ffe1bb; border-radius: 3px; font-weight: bold; color: #7e310d }
+#dfsProfile .profileDecision { margin: 17px 0; gap: 7px }
+#dfsProfile .profileDecision .row { gap: 4px }
+#dfsProfile .profileDecision button { padding: 6px }
+#profileVisits h3 { margin-bottom: 9px }
+#dfsProfile .readings { grid-template-columns: repeat(2, minmax(0,1fr)) }
+#dfsProfile .reading, #dfsProfile .outcome { font-size: 15px; padding: 13px }
+#dfsProfile .reading:hover { border-color: var(--green); background: #f3fcfa }
+#dfsProfile .reading[aria-pressed=true] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); background: #f0fcf8 }
+.readings .row { flex-wrap: wrap; gap: 4px }
+.reading[aria-pressed=true] strong::before { content: "✓ "; color: var(--green) }
+.readings .accepted, .readings .failed { font-size: 12px; font-weight: 600; padding: 3px 7px; border-radius: 5px }
+.readings .accepted { color: #0b6049; background: var(--mint) }
+.readings .failed { background: #fff0eb; color: #9b310f }
+#dfsProfile .readings .matched { color: var(--green); font-size: 15px; font-weight: 600 }
+.readings .listLabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px }
+.readings mark { padding: 1px 2px }
+.readings :is(.reading, .outcome) > small { margin-top: auto }
+#dfsProfile .profileChoices { flex-wrap: wrap; gap: 5px; margin-top: 8px }
+.profileChoices output { font-size: 13px; color: var(--muted); margin-right: auto }
+#dfsProfile .profileWarning, #dfsProfile #profileHint { background: var(--peach); border-radius: 9px; padding: 12px 14px; color: #79321c; font-size: 13px }
+#dfsProfile .profileWarning { margin-top: 8px }
+#dfsProfile #profileTrees { border: none; margin: 7px 0; min-height: 0; height: auto }
+#dfsProfile #profileTrees summary { color: #475673; height: 36px; font-size: 13px }
+#profileTrees code { display: block; background: var(--bg); margin: 5px 0 10px; padding: 8px; border-radius: 7px }
+#profileTrees .hint { padding-bottom: 8px }
+#dfsProfile #profileHint h3 { display: inline; font-size: 14px; margin-right: 10px }
+#profileHint .listEdit { display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; vertical-align: baseline }
+#profileHint .listEdit code { font-size: 14px; font-weight: 600; color: #552716 }
+#profileHint .listEdit code:last-child { color: var(--green) }
+#dfsProfile #profileHint p { margin: 4px 0 0 }
+.profileLines { flex-wrap: wrap; gap: 3px 12px; justify-content: flex-start; margin-top: 3px }
+#dfsProfile .profileLines button, #dfsProfile #clearWeights, #dfsProfile #restoreInputs {
+  min-height: 26px; border: none; background: none; padding: 0; color: #3e5473;
+}
+#dfsProfile .profileLines button { color: #943211; text-decoration: underline; text-underline-offset: 3px }
+.profileInput { display: grid; grid-template-columns: 22px minmax(0,1fr) 91px 34px; gap: 6px; margin: 8px 0; align-items: center }
+.profileInput strong { font: 13px var(--mono); text-align: center; padding-block: 4px; color: var(--muted) }
+.profileInput.current strong { color: #a3310e; font-weight: bold; background: #ffe7d8; border-radius: 5px }
+.profileInput textarea { resize: vertical; max-height: 136px }
+#profileInputs input[aria-invalid=true] { border-color: #b3482d }
+#dfsProfile .profileInput button { font: 19px/1 var(--mono); color: var(--muted); padding: 6px }
+#dfsProfile #compareCases { background: #b73914; color: white; border-color: #b73914 }
+#dfsProfile #compareCases:hover { background: #9e3210 }
+#dfsProfile #profileStatus { color: var(--muted); font-size: 13px; margin: 9px 0 4px }
+#profileWork { margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line) }
+#profileWork .workTable { overflow: auto; margin: 10px 0; border-radius: 8px; border: 1px solid var(--line); background: white }
+#profileWork table { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; font-size: 13px }
+#profileWork :is(td,th) { padding: 8px; text-align: right; min-width: 60px }
+#profileWork :is(td,th):first-child { text-align: left }
+#profileWork tr:first-child { color: #495970; font-size: 12px; background: #f0f3f7 }
+#profileWork tr + tr { border-top: 1px solid var(--line) }
+#profileWork .weighted { background: #e1f7ef; color: #0e6049; font-weight: 650 }
+#dfsProfile #profileWork p { font-size: 13px; margin-top: 7px }
+.workSummary { color: var(--green); font-weight: 600 }
+.changeNote { color: #813312 }
+#jumpInputs, #jumpExamples { display: none }
+@media (max-width: 990px) {
+  .profileMain, .profileSide, #dfsProfile .profileHeader { padding: 14px }
+  #profileExamples, #dfsProfile .readings { gap: 7px }
+  #dfsProfile .profileExample, #dfsProfile .reading, #dfsProfile .outcome { padding: 9px }
+  #dfsProfile .profileExample small { font-size: 12px }
+}
+@media (max-width: 845px) {
+  .profileLayout { display: block }
+  .profileSide { border: none; border-top: 1px solid var(--line) }
+  #jumpInputs, #jumpExamples { display: flex }
+  #jumpExamples { margin-top: 12px }
+}
+@media (max-width: 640px) {
+  #dfsProfile { max-height: 96dvh; max-width: 96vw }
+  #dfsProfile #profileTitle { font-size: 18px }
+  #dfsProfile .profileHeader { padding-block: 10px }
+  .profileScope, #dfsProfile .hint { font-size: 12px }
+  #profileSiteLabel { flex-basis: 100% }
+  #dfsProfile #profileSiteLabel { flex-basis: 100% }
+  #dfsProfile .profileDecision { margin: 12px 0 }
+  #dfsProfile .profileDecision label { font-size: 0; gap: 0 }
+  #dfsProfile .profileDecision select { font-size: 12px; padding: 4px }
+  #dfsProfile .profileExample { padding: 7px }
+  #dfsProfile .profileExample strong { font-size: 13px }
+  #dfsProfile .profileExample small { font-size: 11px }
+  .profileChoices output { flex: 1 }
+  .profileInput { grid-template-columns: 18px minmax(0,1fr) 82px 34px; gap: 5px }
+  #profileWork :is(td,th) { padding: 7px 5px }
+}
+@media (max-width: 510px) {
+  #profileExamples { grid-template-columns: 1fr }
+  #dfsProfile .profileExample { display: grid; grid-template-columns: 80px minmax(0,1fr) auto; align-items: center; gap: 4px; min-height: 43px }
+  #dfsProfile div.profileExample small { grid-column: 2 / -1 }
+  #dfsProfile .reading, #dfsProfile .outcome { font-size: 14px }
+  .readings .row { align-items: start; flex-direction: column }
+  #dfsProfile .readings small { font-size: 12px }
+  #profile svg { display: none }
+}
+@media (max-width: 370px) {
+  .profileMain, .profileSide, #dfsProfile .profileHeader { padding: 10px }
+  #dfsProfile .profileDecision .row { display: none }
+  #dfsProfile .profileExample { grid-template-columns: 78px minmax(0,1fr) }
+  #dfsProfile .profileExample small { grid-column: 2 }
+  .profileChoices output { flex-basis: 100% }
+}
+@media (forced-colors: active) {
+  #dfsProfile button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px }
+}
+#dfsProfile #shareProfile { margin-left: auto; color: #344f72 }
+#dfsProfile #profileFocus { display: block; margin: -4px 0 14px; background: #f3f6fa; padding: 8px; border-radius: 6px }
+#dfsProfile .profileInput textarea { overflow: auto; scrollbar-width: none }
+#dfsProfile .profileInput textarea:focus { white-space: pre-wrap; scrollbar-width: auto }
+#dfsProfile .profileExample[aria-pressed=true]:hover { background: #fff8f3; border-color: #c7461e }
+#dfsProfile .reading[aria-pressed=true]:hover { background: #f0fcf8; border-color: var(--green) }
+@media (max-width: 530px) {
+  #shareProfile span { display: none }
+  #dfsProfile #profileTitle { gap: 6px; font-size: 17px }
+  #dfsProfile #shareProfile { padding: 6px }
+  #dfsProfile .profileHeader > .row { gap: 5px }
+}
+@media (max-width: 350px) {
+  #profileTitle i { display: none }
+}
+@media (min-width: 846px) and (max-height: 800px) {
+  .profileMain, .profileSide, #dfsProfile .profileHeader { padding-block: 10px }
+  #dfsProfile .profileDecision { margin: 9px 0 }
+  #dfsProfile .profileExample, #dfsProfile .reading, #dfsProfile .outcome { padding-block: 8px; gap: 3px }
+  #dfsProfile #profileTrees { margin-block: 2px }
+  #dfsProfile #profileHint { padding-block: 8px }
+  #profileWork { margin-top: 10px; padding-top: 10px }
+}
+
+#dfsProfile #previewEdit {
+  margin-left: auto; color: white; background: #b73914; border-color: #b73914;
+  padding: 7px 14px; font-weight: 600; text-decoration: none;
+}
+#dfsProfile #previewEdit:enabled:hover { background: #9e3210 }
+#profileEdit { padding: 16px 22px 20px; min-width: 0 }
+#profileEdit .editNav { gap: 8px; flex-wrap: wrap; margin-bottom: 14px }
+#dfsProfile #backToProfile { border: none; background: none; padding-left: 0; color: #365782 }
+#dfsProfile #editScope { flex: 0 1 auto }
+#profileEdit .editHeader {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 16px; padding: 14px 16px; background: #f3f6fa; border-radius: 10px;
+}
+#profileEdit .editHeader > div { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; min-width: 0 }
+#profileEdit .editExpression { color: var(--muted); min-width: 0 }
+#profileEdit .editExpression code {
+  background: #fde6de; padding: 3px 6px; color: #8d321a; font-size: 15px;
+  border-radius: 5px; font-weight: 600; box-decoration-break: clone;
+}
+#profileEdit #editTo { color: #085e48; background: #dcf5ea }
+#editAt { color: var(--muted); font-size: 13px }
+#dfsProfile #editStatus { margin: 15px 0 10px }
+#editWork { overflow: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px }
+#editWork table { width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; border-collapse: collapse }
+#editWork th, #editWork td { padding: 9px 13px; text-align: left; vertical-align: middle }
+#editWork th:first-child { width: 32% }
+#editWork th:last-child { width: 25% }
+#editWork thead { background: #f3f6fa; color: #485a74; font-size: 13px }
+#editWork tfoot { color: #0e6049; background: var(--mint); font-weight: 600 }
+#editWork tbody tr, #editWork tfoot tr { border-top: 1px solid var(--line) }
+#editWork tbody tr { cursor: pointer }
+#editWork tbody tr:hover { background: #f7f9fc }
+#editWork tr:has([aria-pressed=true]) { background: #fff6f1; box-shadow: inset 3px 0 #c44217 }
+#editWork tbody th { padding-block: 4px }
+#dfsProfile #editWork button {
+  width: 100%; min-width: 0; color: var(--ink); border: none; background: none;
+  justify-content: start; padding: 4px 0; text-align: left;
+}
+#editWork button b { flex: none; min-width: 20px; color: var(--muted) }
+#editWork button[aria-pressed=true] b { color: #ac310c }
+#dfsProfile #editWork code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#editWork button small { margin-left: auto; padding-left: 3px; flex: none }
+#editWork td span { font-size: 12px; font-weight: 650; display: inline-block; padding: 2px 5px; border-radius: 5px; margin-left: 7px }
+#editWork .more { color: #92341b; background: #ffe2d5 }
+#editWork .less { color: #065941; background: #d0f1e5 }
+#dfsProfile .moved { color: #9c360f; font-weight: 600 }
+#profileEdit .editSelection { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; margin: 21px 0 10px }
+#editChange { color: var(--muted); font-size: 13px }
+#editReadings { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 13px; margin-bottom: 10px }
+#editReadings section { min-width: 0; padding: 10px 14px; border: 1px solid #d7dee7; border-radius: 10px }
+#editReadings section:last-child { background: #f4fbf8; border-color: #b3ded1 }
+#editReadings .row { margin-bottom: 8px }
+#dfsProfile #editReadings button { color: var(--green); font-size: 13px; min-height: 30px }
+#editReadings small, #editReadings code { display: block; margin: 7px 0 }
+#editReadings .summary { padding-top: 8px; border-top: 1px solid var(--line) }
+@media (max-width: 730px) {
+  #profileEdit { padding: 12px }
+  #editWork th, #editWork td { font-size: 12px; padding: 6px }
+  #editWork th:first-child { width: 27% }
+  #editWork th:last-child { width: 29% }
+  #editWork td span { display: block; width: fit-content; margin: 2px 0 0; overflow-wrap: anywhere }
+  #dfsProfile #editWork button { display: block }
+  #dfsProfile #editWork code { display: block; font-size: 12px }
+  #editWork button small { padding: 0 }
+  #editReadings { grid-template-columns: minmax(0,1fr); gap: 9px }
+  #profileEdit .editHeader { padding: 12px }
+  #dfsProfile #editScope { width: 100% }
+}

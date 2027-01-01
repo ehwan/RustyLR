@@ -278,3 +278,31 @@ test("recovery positions preserve the decision and the second identical result",
     if (event === "accept") assert.equal(saved.target.ordinal, 2);
   }
 });
+
+test("profile destinations keep exact visits and validate weights before restoring inputs", () => {
+  const t = {op:"profile", start:"S", inputs:["", "a\r\n"], weights:[1, 0],
+    focus:{sample:1, state:3, lookahead:"x", position:2, fork:0}};
+  assert.deepEqual(links.decode(links.encode(t, {sample:"guided/profile"})).target, t);
+  const generated = {op:"profile", start:"S", inputs:[]};
+  assert.deepEqual(links.decode(links.encode(generated, {sample:"guided/profile"})).target, generated);
+  for (const fields of [{inputs:["",1]}, {inputs:Array(17).fill("x"),weights:null},
+    {weights:[-2,1]}, {weights:[1]}, {weights:[0,0]}, {weights:[1,1000001]}, {weights:[0.5,1]},
+    {focus:{...t.focus,sample:2}}, {focus:{...t.focus,state:-1}}, {generated:"yes"}]) {
+    assert.throws(() => links.encode({...t,...fields}, {sample:"guided/profile"}));
+  }
+});
+
+test("profile commands quote all inputs and keep the preview scope", async () => {
+  const target = {op:"profile", start:"S", inputs:["", "-x", "q'r"], weights:[0,3,2],
+    preview:"Spec+?", occurrence:2, previewSample:1};
+  const sample = "guided/profile";
+  assert.deepEqual(links.decode(links.encode(target, {sample})).target, target);
+  const {command, json} = await commands.prepare({target,sample},engine,links,diff);
+  assert.match(command, /--profile --start='S' --preview='Spec\+\?' --occurrence 2/);
+  assert.ok(command.includes("--case='-x' --case=" + commands.quote("q'r")));
+  assert.ok(command.endsWith("--weights 0,3,2 --sample -- 'guided/profile' ''"));
+  assert.ok(json.includes("--json -- 'guided/profile' ''"));
+  for (const edit of [{occurrence:0}, {preview:""}, {preview:false}, {previewSample:3}, {preview:undefined}]) {
+    assert.throws(() => links.encode({...target, ...edit}, {sample}));
+  }
+});

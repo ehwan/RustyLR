@@ -541,3 +541,44 @@ fn concurrent_writers_publish_complete_documents_and_restore_a_missing_viewer() 
     assert!(output.contains("grammar is ambiguous") && urls(&output).is_empty());
     assert_eq!(fs::read(&viewer).unwrap(), b"unrelated");
 }
+
+#[test]
+fn profile_links_reopen_generated_and_weighted_reports() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let mut args = vec![
+        "playground",
+        "--sample",
+        "guided/profile",
+        "--profile",
+        "--playground-links",
+        "always",
+    ];
+    let search = run(dir, &args);
+    assert!(search.contains("Open profile in Playground"));
+    assert_eq!(
+        document(dir)["targets"][0],
+        json!({"op":"profile","start":"S","inputs":[],"weights":null})
+    );
+    args.extend(["--case", "ixp", "--case", "", "--weights", "2,1,0"]);
+    let cases = run(dir, &args);
+    assert_ne!(urls(&cases), urls(&search));
+    let manual = document(dir);
+    assert_eq!(
+        manual["targets"][0],
+        json!({"op":"profile","start":"S","inputs":["ix","ixp",""],"weights":[2,1,0]})
+    );
+    args.push("--json");
+    assert!(serde_json::from_str::<Value>(&run(dir, &args)).is_ok());
+    assert_eq!(document(dir), manual);
+    args.pop();
+    args.extend(["--preview", "--occurrence", "1"]);
+    run(dir, &args);
+    assert_eq!(
+        document(dir)["targets"][0],
+        json!({
+            "op":"profile", "start":"S", "inputs":["ix","ixp",""], "weights":[2,1,0],
+            "preview":"Spec+", "occurrence":1
+        })
+    );
+}

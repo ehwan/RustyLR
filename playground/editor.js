@@ -121,8 +121,10 @@ const GrammarEditor = (() => {
     grammar.scrollLeft = 0;
     highlight([{range, kind:"target"}], true);
   }
-  function selectLine(line) {
+  function selectLine(line, column, pattern) {
     const i = Math.max(0, Math.min(starts.length, line) - 1);
+    const from = starts[i] + (column ?? 0);
+    if (pattern && text.startsWith(pattern, from)) return target([from, from + pattern.length]);
     target([starts[i], i + 1 < starts.length ? starts[i + 1] - 1 : text.length]);
   }
 

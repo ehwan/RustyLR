@@ -1,5 +1,7 @@
 //! Native presentation of the same immutable steps used for browser playback.
 
+mod profile;
+
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, Read, Write};
 
@@ -11,7 +13,7 @@ use clap::ValueEnum;
 
 const HELP: &str =
     "Enter/step | feed | back | goto STEP | run | end | branches | branch N | choose N
-tree | context | link [context] | events | state [N [LEVEL]] | next STATE | break STATE (toggle)
+tree [raw] | context | link [context] | events | state [N [LEVEL]] | next STATE | break STATE (toggle)
 optimization [balanced|speed|size] | replay [LEVEL] [paths|incremental|batch|first] | diagram [RULE] | help | quit";
 
 #[derive(serde::Deserialize)]
@@ -44,7 +46,13 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
             .into_iter()
             .find(|s| Some(&s.id) == args.grammar.as_ref())
             .ok_or("Unknown sample. Run rustylr playground --samples to list the IDs.")?;
-        args.input = args.input.or(Some(sample.input));
+        // A sample with no requested cases follows the same grammar-only
+        // workflow as a file. With --case the bundled input is case 1.
+        if !args.profile
+            || (!args.find_examples && (!args.cases.is_empty() || args.weights.is_some()))
+        {
+            args.input = args.input.or(Some(sample.input));
+        }
         args.start = args.start.or(sample.start);
         sample.grammar
     } else if let Some(grammar) = &args.grammar {
@@ -62,6 +70,7 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
     if source.len() > playground::MAX_SOURCE {
         return Err("Keep the grammar within 1 MiB.".into());
     }
+    let had_bom = source.starts_with('\u{feff}');
     let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
     let origin = || {
         let name = args.grammar.as_deref()?;
@@ -72,6 +81,57 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
         })
     };
     let link = |target| browser::show(origin()?, source, target);
+    if args.profile {
+        let inputs: Vec<_> = args.input.into_iter().chain(args.cases).collect();
+        if inputs.is_empty() && args.weights.is_some() {
+            return Err(
+                "Weights require explicit inputs. Generated examples carry no weight.".into(),
+            );
+        }
+        let mut report = playground::profile::run(
+            source,
+            inputs,
+            args.start.as_deref(),
+            args.weights.as_deref(),
+            args.preview.as_deref(),
+            args.occurrence,
+        )?;
+        return if args.json {
+            // The grammar reader ignores the BOM. Byte offsets exported
+            // for tools that edit the original file must still include it.
+            if had_bom {
+                let hints = report
+                    .sites
+                    .iter_mut()
+                    .filter_map(|site| site.list.as_mut())
+                    .flat_map(|hint| &mut hint.occurrences);
+                let edits = report
+                    .preview
+                    .iter_mut()
+                    .flat_map(|preview| &mut preview.edits);
+                for loc in hints.chain(edits) {
+                    loc.byte += '\u{feff}'.len_utf8();
+                }
+            }
+            print_json(&report)
+        } else {
+            profile::show(&report, args.ask, args.details)?;
+            if links {
+                link(PlaygroundTarget::Profile {
+                    start: report.start,
+                    inputs: if report.search.is_some() {
+                        vec![]
+                    } else {
+                        report.samples.into_iter().map(|s| s.input).collect()
+                    },
+                    weights: args.weights,
+                    preview: report.preview.map(|change| change.before),
+                    occurrence: args.occurrence,
+                });
+            }
+            Ok(())
+        };
+    }
     if let Some(path) = &args.inspect_certificate {
         use playground::certificate;
         // Like --verify-certificate, reject pipes before a read can block.
@@ -567,19 +627,29 @@ fn replay(
     }
 }
 
-fn tree(trace: &Trace, roots: &[usize], level: usize) {
+fn tree(trace: &Trace, roots: &[usize], level: usize, lists: Option<&playground::lists::Lists>) {
     for &index in roots {
         let node = &trace.nodes[index];
+        let list = lists.and_then(|view| view.matched(index));
         println!(
             "{}{} [{}..{}] step {}",
             "  ".repeat(level),
-            node.label.escape_debug(),
+            list.as_ref().map_or_else(
+                || node.label.escape_debug().to_string(),
+                ToString::to_string
+            ),
             node.from,
             node.to,
             node.step + 1
         );
         if let Some(children) = &node.children {
-            tree(trace, children, level + 1);
+            if let Some(view) = lists
+                && list.is_some()
+            {
+                tree(trace, &view.children(index), level + 1, lists);
+            } else {
+                tree(trace, children, level + 1, lists);
+            }
         }
     }
 }
@@ -772,7 +842,13 @@ fn explore(
                     println!("Choose an action at a fork.");
                 }
             }
-            ["tree"] => tree(trace, &steps[at].stack, 0),
+            ["tree"] => tree(
+                trace,
+                &steps[at].stack,
+                0,
+                Some(&playground::lists::Lists::new(project, trace)),
+            ),
+            ["tree", "raw"] => tree(trace, &steps[at].stack, 0, None),
             ["diagram"] | ["diagram", _] => {
                 if let Err(error) =
                     alternatives(&playground::diagram(source)?, words.get(1).copied())

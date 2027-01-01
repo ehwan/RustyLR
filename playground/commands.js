@@ -37,6 +37,7 @@ const PlaygroundCommands = (() => {
       case "diagram": return (t.graph ? "Dependency graph" : "Railroad") + (t.rule ? " · " + t.rule : "");
       case "state": return (t.analysis ? "Analysis state " : "LR state ") + t.index + " · " + t.level;
       case "lookahead": return "Compare lookahead · Analysis state " + t.selection.state + " · " + t.level;
+      case "profile": return (t.preview ? "Grammar preview · " + t.preview : "Backtracking profile") + " · Start " + t.start;
       case "optimization": return "LR tables · none vs " + t.level;
       case "analyze": return "Grammar analysis · " + t.level;
       default: return "Grammar";
@@ -58,6 +59,17 @@ const PlaygroundCommands = (() => {
       const state = t.op === "lookahead" ? t.selection.state : t.op === "state" ? t.index : undefined;
       if (state !== undefined) options.push("--analysis-state", String(state));
       if (t.op === "lookahead") notes.push("The CLI shows the full diagnostic and analysis state for this pair.");
+    } else if (t.op === "profile") {
+      options.push("--profile", "--start=" + quote(t.start));
+      if (t.preview) options.push("--preview=" + quote(t.preview));
+      if (t.occurrence) options.push("--occurrence", String(t.occurrence));
+      if (!t.inputs.length) options.push("--find-examples");
+      else {
+        for (const input of t.inputs.slice(1)) options.push("--case=" + quote(input));
+        if (t.weights) options.push("--weights", t.weights.join(","));
+      }
+      notes.push(t.inputs.length ? "Replays the displayed inputs. Visit selections and local preferences stay in the Playground."
+        : "Searches for examples from the grammar.");
     } else if (parse || replay) {
       if (t.start) options.push("--start=" + quote(t.start));
       if (replay) {
@@ -116,6 +128,7 @@ const PlaygroundCommands = (() => {
     if (useSample) args.push("--sample");
     const inputs = ["--", quote(useSample ? sample : "./" + file)];
     if (parse || replay) inputs.push(quote(t.input));
+    if (t.op === "profile" && t.inputs.length) inputs.push(quote(t.inputs[0]));
     const json = !compiler && t.op !== "diagram" ? [...args, "--json", ...inputs].join(" ") : null;
     const prefix = instructions.length ?
       "printf '%s\\n' " + [...instructions, "quit"].map(quote).join(" ") + " | " : "";

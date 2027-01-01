@@ -37,7 +37,7 @@ pub struct PlaygroundArgs {
     pub grammar: Option<String>,
 
     /// Text for char or u8 grammars, or space-separated %token names.
-    #[arg(required_unless_present_any = ["diagram", "state", "analyze", "optimization", "samples", "sample", "inspect_certificate"])]
+    #[arg(required_unless_present_any = ["diagram", "state", "analyze", "optimization", "samples", "sample", "inspect_certificate", "profile"])]
     pub input: Option<String>,
 
     /// List bundled grammar IDs and example inputs.
@@ -55,6 +55,43 @@ pub struct PlaygroundArgs {
     /// Explore syntax paths (default), follow feed or parse_all, or stop at the first result.
     #[arg(long, value_enum, requires = "replay")]
     pub mode: Option<crate::playground::replay::Mode>,
+
+    /// Compare DFS priorities. Omit input to find shift/reduce examples from a grammar file.
+    #[arg(long, conflicts_with_all = ["samples", "replay", "analyze", "diagram", "state", "optimization", "inspect_certificate"])]
+    pub profile: bool,
+
+    /// Search for shift-only, reduce-only and shared examples without input.
+    #[arg(long, requires = "profile", conflicts_with_all = ["input", "cases", "weights"])]
+    pub find_examples: bool,
+
+    /// Add a profile input. Repeat for up to 15 additional inputs.
+    #[arg(long = "case", value_name = "INPUT", requires = "profile")]
+    pub cases: Vec<String>,
+
+    /// Set one explicit count per profile input, including the positional one.
+    #[arg(
+        long,
+        value_delimiter = ',',
+        value_name = "N,...",
+        requires = "profile"
+    )]
+    pub weights: Option<Vec<u32>>,
+
+    /// Rebuild a grammar copy with the first list hint or a named pattern and replay every input.
+    #[arg(long, requires="profile", value_name="PATTERN", num_args=0..=1, require_equals=true, default_missing_value="")]
+    pub preview: Option<String>,
+
+    /// Change only occurrence N of the previewed pattern, numbered from 1 in source order.
+    #[arg(long, requires = "preview", value_name = "N")]
+    pub occurrence: Option<usize>,
+
+    /// Show every visit, tree preview and failure in the profile.
+    #[arg(long, requires = "profile", conflicts_with = "json")]
+    pub details: bool,
+
+    /// Ask which successful reading to try first at ambiguous forks.
+    #[arg(long, requires = "profile", conflicts_with = "json")]
+    pub ask: bool,
 
     /// Compare a local generator v2 certificate with the current grammar.
     #[arg(long, value_name = "FILE", conflicts_with_all = ["analyze", "diagram", "state", "samples", "replay", "input", "start"])]

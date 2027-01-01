@@ -74,7 +74,7 @@ async function check(browser) {
   await p.keyboard.press("Home");
   await p.keyboard.press("c");
   assert.equal(await p.locator("#tree .node").count(), 1);
-  assert.match(await p.textContent("#tree :focus"), /hidden · 0\.\.19/);
+  assert.ok((await p.textContent("#tree :focus")).endsWith((nodes - 1) + " hidden · 0..19"));
   await p.keyboard.press("c");
   assert.equal(await p.locator("#tree .node").count(), nodes);
   await p.keyboard.press("Tab");

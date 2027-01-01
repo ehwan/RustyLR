@@ -48,6 +48,24 @@ async function check() {
     const run = await commands.prepare({file,source:edited,target:{op:"parse",input:text,start:"S"}},engine,links,diff);
     assert.equal(JSON.parse(bash(run.command)).chars.join(""),text);
   }
+  // Both share modes must replay the exact inputs with the original
+  // weights and scope, even when the input starts with a dash.
+  const guided = samples.find(e => e.id === "guided/profile");
+  const profile = {op:"profile", start:"S", preview:"Spec+", occurrence:1,
+    inputs:["ix","ixp","ixa"], weights:[0,40,60]};
+  const preview = await commands.prepare({sample:guided.id,source:guided.grammar,target:profile},engine,links,diff);
+  assert.match(bash(preview.command),/840 → 860 \(\+20\)/);
+  const {preview:edit} = JSON.parse(bash(preview.json));
+  assert.deepEqual(edit.weighted,{first:[840,860], all:[920,920]});
+  assert.deepEqual(edit.comparisons[0].order,[2,1]);
+  const custom = "%start S; S: '-' Spec+ End | 'b' Spec+ End; Spec: 'i' | 'x'; End: 'x' | ;";
+  fs.writeFileSync(join(cwd,file),custom);
+  const target = {...profile, occurrence:2, inputs:["-ix","bix",""], weights:[1,1,0]};
+  const saved = await commands.prepare({file,source:custom,target},engine,links,diff);
+  const result = JSON.parse(bash(saved.json));
+  assert.deepEqual(result.samples.map(s => s.input), target.inputs);
+  assert.deepEqual(result.preview.comparisons.map(r => r.change), ["same","reordered","both_reject"]);
+  assert.equal(fs.readFileSync(join(cwd,file),"utf8"),custom);
   assert.ok(!fs.existsSync(join(cwd,"cache")));
   console.log("Passed Bash quoting, actual CLI positions, file inputs, tables and JSON output.");
 }

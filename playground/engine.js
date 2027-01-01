@@ -139,11 +139,13 @@
   const samples = () => raw({op: "samples"});
   const replay = (source, input, level = "balanced", start, mode = "paths") =>
     raw({op: "replay", source, input, level, start, mode});
+  const profile = (source, inputs, start, weights, edit = {}, signal) =>
+    raw({op: "profile", source, inputs, start, weights, preview:edit.preview, occurrence:edit.occurrence}, signal);
   const certificate = (source, document, level) =>
     raw({op: "certificate", source, document, level});
   const parse = (source, input, start, level = "none", signal) => traceFor(source, input, start, level, false, signal);
   const recover = (source, input, start, level = "none") => traceFor(source, input, start, level, true);
   const outline = source => raw({op:"outline", source});
-  globalThis.RustyLR = {recover, certificate, raw, parse, diagram, outline, state, stateView, analyze, optimization, samples, replay};
+  globalThis.RustyLR = {recover, certificate, profile, raw, parse, diagram, outline, state, stateView, analyze, optimization, samples, replay};
   if (typeof module !== "undefined") module.exports = globalThis.RustyLR;
 })();

@@ -63,6 +63,17 @@ pub(crate) enum PlaygroundTarget {
         input: String,
         conflict: Option<Conflict>,
     },
+    Profile {
+        start: String,
+        // An empty list requests grammar search. An empty string is
+        // a real test case and retains its position in the workload.
+        inputs: Vec<String>,
+        weights: Option<Vec<u32>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        preview: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        occurrence: Option<usize>,
+    },
     Replay {
         start: String,
         input: String,
@@ -92,6 +103,7 @@ impl PlaygroundTarget {
             Self::Optimization { .. } => "Compare tables",
             Self::Parse { .. } => "View parse",
             Self::Replay { .. } => "Compare input replay",
+            Self::Profile { .. } => "Open profile",
         }
     }
 }

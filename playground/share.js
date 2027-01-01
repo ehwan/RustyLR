@@ -9,7 +9,7 @@ const ShareView = (() => {
     const {target, trace, source, file, local, linkSample} = snapshot;
     const dialog = $("share"), status = $("copyStatus"), include = $("includeSource");
     const json = $("commandJson"), url = $("viewUrl"), command = $("viewCommand");
-    const hasInput = target.input !== undefined;
+    const hasInput = target.input !== undefined || !!target.inputs?.length;
     const version = revision;
     const current = ticket => dialog.open && version === revision && generation === ticket;
     $("shareSummary").textContent = commands.describe(target, trace);
@@ -48,7 +48,8 @@ const ShareView = (() => {
         "The link checks a separate grammar file. Edits stay out of the URL.";
       $("sharePrivacy").textContent =
         (location.protocol === "file:" ? "This local URL reveals a file path. Use a replay file on another device. " : "") +
-        (hasInput ? "The URL includes the input and can appear in browser history." :
+        (target.op === "profile" ? "The URL can include profile inputs, weights and the edit scope. Local choices stay private." :
+          hasInput ? "The URL includes the input and can appear in browser history." :
           "The URL can appear in browser history.");
       try {
         const origin = embedded ? {source} : linkSample ? {sample:linkSample} : local ?

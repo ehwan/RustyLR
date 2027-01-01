@@ -25,6 +25,10 @@ fn session(source: &str, args: &[&str], commands: &str, expected: i32) -> String
     let result = child.wait_with_output().unwrap();
     assert_eq!(result.status.code(), Some(expected), "{result:?}");
     assert_eq!(fs::read(output).unwrap(), b"preserve");
+    assert_eq!(
+        fs::read_to_string(dir.path().join("input.rustylr")).unwrap(),
+        source
+    );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     String::from_utf8(result.stdout).unwrap() + &String::from_utf8(result.stderr).unwrap()
 }
@@ -556,4 +560,305 @@ fn generator_files_match_their_build_and_report_disconnected_snapshots() {
         fs::write(&cert, serde_json::to_vec(&records).unwrap()).unwrap();
         assert!(session(source, &args, "", 1).contains("state 0 differs"));
     }
+}
+
+#[test]
+fn profile_asks_only_at_competing_successes_and_leaves_sources_alone() {
+    let grammar = "%start S; S: Spec+ End { panic!(\"never run\"); }; Spec: 'i' | 'x'; End: 'p' | 'x' 'a' | 'x' | ;";
+    let text = session(
+        grammar,
+        &[
+            "ix",
+            "--profile",
+            "--case",
+            "ixp",
+            "--case",
+            "ixa",
+            "--weights",
+            "0,40,60",
+            "--ask",
+        ],
+        "2\n",
+        0,
+    );
+    assert_eq!(text.matches("Which successful path").count(), 1);
+    assert!(text.contains("Spec+ → Spec+?"));
+    assert!(text.contains("Another priority uses fewer weighted steps"));
+    assert!(text.contains("\"example_branch\":2"));
+    let unweighted = session(grammar, &["ix", "--profile"], "", 0);
+    assert!(unweighted.contains("No workload assumed"));
+    assert!(!unweighted.contains("Which successful path"));
+    let one = session(grammar, &["ixa", "--profile", "--ask"], "", 0);
+    assert!(!one.contains("Which successful path"));
+    assert!(one.contains("First failure at token 2"));
+    assert!(
+        session(grammar, &["ix", "--profile", "--weights", "1,2"], "", 1)
+            .contains("one integer weight")
+    );
+    assert!(
+        session(grammar, &["ix", "--profile", "--ask", "--json"], "", 2).contains("cannot be used")
+    );
+}
+
+#[test]
+fn profile_without_a_positional_input_finds_verified_examples() {
+    let grammar = "%start S; S: 'a' 'x' | P 'a' 'y' | 'a' | P 'a'; P: ;";
+    let text = session(grammar, &["--profile", "--ask"], "1\n", 0);
+    assert!(text.contains("Shift only · \"ax\""));
+    assert!(text.contains("Reduce only · \"ay\""));
+    assert!(text.contains("Both · \"a\""));
+    assert_eq!(text.matches("Which successful path").count(), 1);
+    let text = session(grammar, &["--profile", "", "--json"], "", 0);
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(json.get("search").is_none());
+    assert_eq!(json["samples"][0]["input"], "");
+    assert!(session(grammar, &["--profile", "--weights", "10"], "", 1).contains("explicit inputs"));
+    let one_sided = session(
+        "%start S; S: 'a' | P 'a' 'y'; P: ;",
+        &["--profile", "--ask"],
+        "",
+        0,
+    );
+    assert!(one_sided.contains("Both · not found within search limits"));
+    assert!(!one_sided.contains("Which successful path"));
+}
+
+#[test]
+fn profile_shortcuts_use_the_action_and_preserve_input_order() {
+    let lazy = "%start S; S: Spec+? End; Spec: 'i' | 'x'; End: 'p' | 'x' 'a' | 'x' | ;";
+    let summary = session(lazy, &["--profile", "--ask"], "invalid\ns\n", 0);
+    assert!(summary.contains("Enter the number of a successful path"));
+    assert!(summary.contains("To try Shift first, test Spec+? → Spec+"));
+    assert!(summary.contains("\"example_branch\":2"));
+    assert!(summary.contains("Spec+? [\"i\", \"x\"] [0..2)"));
+    assert!(!summary.contains("S(Spec+? ["));
+    let details = session(lazy, &["--profile", "--details"], "", 0);
+    assert!(details.contains("S(Spec+? ["));
+    let manual = ["ix", "--profile", "--case", "ix", "--ask"];
+    let both = session(lazy, &manual, "r\ns\n", 0);
+    assert!(both.contains("current order already tries Reduce"));
+    assert!(both.contains("Preferences differ"));
+    let stopped = session(lazy, &manual, "q\n", 0);
+    assert_eq!(stopped.matches("Which successful path").count(), 1);
+    assert!(!stopped.contains("Local expectation"));
+    let skipped = session(lazy, &manual, "\n\n", 0);
+    assert_eq!(skipped.matches("Which successful path").count(), 2);
+    assert!(!skipped.contains("Local expectation"));
+}
+
+#[test]
+fn profile_tree_flattens_list_blocks_without_changing_steps_or_user_recursion() {
+    let grammar = "%start S; S: Spec+; Spec: 'i' | 'x';";
+    let shown = session(grammar, &["ix"], "end\ntree\nquit\n", 0);
+    assert!(shown.contains(r#"  Spec+ ["i", "x"] [0..2] step 7"#));
+    assert!(shown.contains("\n    Spec [1..2] step 5"));
+    assert!(!shown.contains("Spec+ [1..2]"));
+    let raw = session(grammar, &["ix"], "end\ntree raw\nquit\n", 0);
+    assert!(raw.contains("\n    Spec+ [1..2] step 6\n      Spec [1..2] step 5"));
+    let explicit = session("%start S; S: S 'x' | 'x';", &["xx"], "end\ntree\nquit\n", 0);
+    assert!(explicit.contains("\n  S [0..1] step"));
+}
+
+#[test]
+fn profile_preview_rebuilds_the_grammar_and_preserves_the_same_inputs() {
+    use serde_json::{Value, json};
+    let grammar = "%start S; S: Spec+ End; Spec: 'i' | 'x'; End: 'p' | 'x' 'a' | 'x' | ;";
+    let args = [
+        "ix",
+        "--profile",
+        "--case",
+        "ixp",
+        "--case",
+        "ixa",
+        "--case",
+        "ix!",
+        "--case",
+        "i",
+        "--weights",
+        "0,40,60,0,0",
+    ];
+    let mut preview = args.to_vec();
+    preview.push("--preview");
+    let text = session(grammar, &preview, "", 0);
+    assert!(text.contains("Spec+ → Spec+?"));
+    assert!(text.contains("840 → 860 (+20)"));
+    assert!(text.contains("Edited order by original result number · [2, 1]"));
+    assert!(text.contains("rejected · furthest token 2"));
+    preview.push("--json");
+    let report: Value = serde_json::from_str(&session(grammar, &preview, "", 0)).unwrap();
+    let edit = &report["preview"];
+    assert_eq!(edit["weighted"], json!({"first":[840,860],"all":[920,920]}));
+    let comparisons = edit["comparisons"].as_array().unwrap();
+    assert_eq!(comparisons.len(), 5);
+    assert_eq!(comparisons[0]["change"], "reordered");
+    assert_eq!(comparisons[0]["order"], json!([2, 1]));
+    assert_eq!(comparisons[3]["change"], "both_reject");
+    assert_eq!(comparisons[4]["change"], "same");
+    // Check both columns against fresh runs of the actual grammars, including
+    // the unaffected input, a rejection and the case with zero weight.
+    for (column, source) in [
+        ("before", grammar.to_string()),
+        ("after", grammar.replace("Spec+", "Spec+?")),
+    ] {
+        let mut check = args.to_vec();
+        check.push("--json");
+        let actual: Value = serde_json::from_str(&session(&source, &check, "", 0)).unwrap();
+        assert!(actual.get("preview").is_none());
+        for (i, row) in comparisons.iter().enumerate() {
+            let sample = &actual["samples"][i];
+            for field in ["first", "all"] {
+                assert_eq!(row[column][field], sample[field]);
+            }
+            assert_eq!(
+                row[column]["results"].as_array().unwrap().len(),
+                sample["accepted"].as_u64().unwrap() as usize
+            );
+        }
+    }
+    let generated: Value = serde_json::from_str(&session(
+        grammar,
+        &["--profile", "--preview=Spec+", "--json"],
+        "",
+        0,
+    ))
+    .unwrap();
+    assert_eq!(
+        generated["preview"]["comparisons"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(generated["preview"]["weighted"], Value::Null);
+}
+
+#[test]
+fn profile_preview_limits_edits_and_accounts_for_duplicate_results() {
+    let source =
+        "%start S; S: '🦀' Spec+ End | '🦑' Spec+ End; Spec: 'i' | 'x'; End: 'x' | 'x' | ;";
+    let args = [
+        "🦀ix",
+        "--profile",
+        "--case",
+        "🦑ix",
+        "--preview=Spec+",
+        "--occurrence",
+        "2",
+        "--json",
+    ];
+    let out = session(source, &args, "", 0);
+    let data: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let p = &data["preview"];
+    let offset = source.rfind("Spec+").unwrap();
+    assert_eq!(
+        p["edits"],
+        serde_json::json!([{"line":1,"column":source[..offset].encode_utf16().count(),"byte":offset}])
+    );
+    assert_eq!(p["comparisons"][0]["change"], "same");
+    assert_eq!(p["comparisons"][1]["order"], serde_json::json!([2, 3, 1]));
+    assert_eq!(p["comparisons"][1]["first_changed"], true);
+    for n in ["0", "3"] {
+        let msg = session(
+            source,
+            &["🦀ix", "--profile", "--preview", "--occurrence", n],
+            "",
+            1,
+        );
+        assert!(msg.contains("occurrence from 1 to 2"));
+    }
+    assert!(session(source, &["🦀ix", "--profile", "--preview=Other+"], "", 1).contains("No hint"));
+    assert!(
+        session("%start S; S:'x';", &["x", "--profile", "--preview"], "", 1)
+            .contains("No written list hint")
+    );
+    assert!(
+        session(source, &["🦀ix", "--profile", "--occurrence", "1"], "", 2).contains("--preview")
+    );
+}
+
+#[test]
+fn profile_preview_distinguishes_later_results_and_scoped_work() {
+    use serde_json::{Value, json};
+    // An independent success comes first. Trying a different list order
+    // only permutes results two and three, with no change to either count.
+    let source = "%start S; S: Prefix 'i' 'x' | Other Spec+ End; Prefix: ; Other: ; Spec: 'i' | 'x'; End: 'x' | ;";
+    let args = ["ix", "--profile", "--preview"];
+    let text = session(source, &args, "", 0);
+    assert!(text.contains("Later results reordered"));
+    let report: Value = serde_json::from_str(&session(
+        source,
+        &["ix", "--profile", "--preview", "--json"],
+        "",
+        0,
+    ))
+    .unwrap();
+    let row = &report["preview"]["comparisons"][0];
+    assert_eq!(row["first_changed"], false);
+    assert_eq!(row["order"], json!([1, 3, 2]));
+    for key in ["first", "all"] {
+        assert_eq!(row["before"][key], row["after"][key]);
+    }
+
+    // Two callers share the same reduction. Changing only one of the
+    // occurrences splits the table and changes exhaustive work.
+    let source = "%start S; S: Spec+ 'x' ';' | Spec+ 'x' '[' 'x' ']'; Spec: 'i' | 'x';";
+    let run = |scope: &[&str]| {
+        let mut args = vec!["ixx[x]", "--profile", "--preview", "--json"];
+        args.extend_from_slice(scope);
+        let data: Value = serde_json::from_str(&session(source, &args, "", 0)).unwrap();
+        data["preview"]["comparisons"][0].clone()
+    };
+    let all = run(&[]);
+    let one = run(&["--occurrence", "2"]);
+    assert_eq!(one["change"], "same");
+    assert_eq!(all["change"], "same");
+    assert_eq!(one["before"], all["before"]);
+    assert_eq!(one["before"]["all"], all["after"]["all"]);
+    assert_ne!(one["after"]["all"], all["after"]["all"]);
+    let edited = source.replace("| Spec+", "| Spec+?");
+    let check: Value =
+        serde_json::from_str(&session(&edited, &["ixx[x]", "--profile", "--json"], "", 0)).unwrap();
+    for key in ["first", "all"] {
+        assert_eq!(one["after"][key], check["samples"][0][key]);
+    }
+}
+
+#[test]
+fn profile_preview_round_trips_greedy_and_lazy_lists() {
+    use serde_json::{Value, json};
+    for end in ["+", "*"] {
+        let parse = |suffix: &str| {
+            let grammar =
+                format!("%start S; S: Spec{end}{suffix} End; Spec: 'i' | 'x'; End: 'x' | ;");
+            let data: Value = serde_json::from_str(&session(
+                &grammar,
+                &["ix", "--profile", "--preview", "--json"],
+                "",
+                0,
+            ))
+            .unwrap();
+            data["preview"].clone()
+        };
+        let forward = parse("");
+        let reverse = parse("?");
+        assert_eq!(forward["before"], format!("Spec{end}"));
+        assert_eq!(forward["after"], format!("Spec{end}?"));
+        for (a, b) in [("before", "after"), ("after", "before")] {
+            assert_eq!(forward[a], reverse[b]);
+            assert_eq!(forward["comparisons"][0][a], reverse["comparisons"][0][b]);
+        }
+        assert_eq!(forward["comparisons"][0]["order"], json!([2, 1]));
+    }
+}
+
+#[test]
+fn profile_preview_exports_file_byte_offsets_with_a_bom() {
+    let source = "\u{feff}// Spec+ 🦀\r\n%start S;\r\nS: Spec+ End; Spec: 'i' | 'x'; End: 'x' | ;";
+    let result = session(source, &["ix", "--profile", "--preview", "--json"], "", 0);
+    let data: serde_json::Value = serde_json::from_str(&result).unwrap();
+    let location = &data["preview"]["edits"][0];
+    assert_eq!(location["byte"], source.rfind("Spec+").unwrap());
+    assert_eq!(location["line"], 3);
+    assert_eq!(location["column"], 3);
+    assert_eq!(location, &data["sites"][0]["list"]["occurrences"][0]);
 }

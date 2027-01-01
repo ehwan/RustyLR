@@ -286,3 +286,52 @@ test("generator v2 snapshots agree without invoking a checker during inspection"
     await assert.rejects(certificate(source, JSON.stringify(bad), option), /normalization/);
   }
 });
+
+test("DFS profiles preserve mixed outcomes, priorities and explicit weights", async () => {
+  const example = examples.find(e => e.id === "guided/profile");
+  const inputs = ["ix", "ixp", "ixa"];
+  for (const weights of [undefined, [0, 40, 60], [0, 20, 80]]) {
+    const report = await raw({ op: "profile", source: example.grammar, inputs, weights });
+    const terminal = native(example.id, "--sample", "--profile", "--case", inputs[1],
+      "--case", inputs[2], ...(weights ? ["--weights", weights.join(",")] : []));
+    assert.deepEqual(report, terminal);
+    assert.deepEqual(report.sites[0].visits.map(v => v.outcomes.map(o => o.successes)),
+      [[1, 1], [1, 0], [0, 1]]);
+    const [shift, reduce] = report.sites[0].visits[0].outcomes;
+    assert.deepEqual(shift.lists, [{label: "Spec+", from: 0, to: 2, items: ["i", "x"], spans: [[0, 1], [1, 2]]}]);
+    assert.deepEqual(reduce.lists, [{label: "Spec+", from: 0, to: 1, items: ["i"], spans: [[0, 1]]}]);
+    assert.equal(reduce.group.label, "End");
+  }
+});
+
+test("grammar-only witnesses match the CLI and carry no workload", async () => {
+  const { grammar, id } = examples.find(e => e.id === "guided/profile");
+  const report = await raw({ op: "profile", source: grammar });
+  assert.deepEqual(report, native(id, "--sample", "--profile", "--find-examples"));
+  const site = report.sites[0];
+  assert.equal(site.weighted_first, null);
+  for (const key of ["shift_only", "reduce_only", "both"]) {
+    const v = site.visits[site.examples[key]];
+    assert.equal(v.reading, key);
+    const input = report.samples[v.sample].input;
+    const check = await raw({ op: "profile", source: grammar, inputs: [input] });
+    assert.equal(check.sites[0].visits.find(x => x.fork === v.fork).reading, key);
+  }
+});
+
+test("grammar edit previews preserve the original sample order in the CLI and WebAssembly", async () => {
+  const { grammar:source, id } = examples.find(e => e.id === "guided/profile");
+  const inputs = ["ix","ixp","ixa","ix!","i"];
+  const weights = [0,20,80,0,0];
+  const report = await raw({op:"profile", source, inputs, weights, preview:"Spec+", occurrence:1});
+  const args = inputs.slice(1).flatMap(s => ["--case",s]);
+  assert.deepEqual(report, native(id, "--sample", "--profile", "--preview=Spec+", "--occurrence", "1",
+    ...args, "--weights", weights.join(",")));
+  const {weighted, comparisons} = report.preview;
+  assert.deepEqual(weighted, {first:[820,780], all:[860,860]});
+  assert.deepEqual(comparisons.map(r => r.change), ["reordered", "same", "same", "both_reject", "same"]);
+  assert.deepEqual(comparisons[0].order, [2,1]);
+  assert.equal(comparisons[3].after.failure.position, 2);
+  assert.match(comparisons[0].after.results[0], /Spec\+\? \["i"\] End "x"/);
+  await assert.rejects(raw({op:"profile",source,inputs,preview:"Spec+",occurrence:2}),/occurrence/);
+});

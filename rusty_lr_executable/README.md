@@ -187,7 +187,8 @@ cargo run -q -p rustylr -- playground example/diagnostics/multiple.rustylr '2pbc
 | `optimization [LEVEL]` | [Compare LR tables](../playground/README.md#compare-optimizations) at `none` and `balanced` (default), `speed` or `size`. |
 | `state [N]`, `state N LEVEL` | Inspect the current state, an unoptimized LR state or state N in the selected table. |
 | `break N`, `next N` | Toggle a breakpoint on state N or jump to its next visit. |
-| `tree`, `diagram [RULE]` | Print the current forest or the written alternatives for one or all rules. |
+| `tree`, `tree raw` | Print the current forest with repetition items in source order. Use `tree raw` to inspect the generated recursive nodes. |
+| `diagram [RULE]` | Print the written alternatives for one or all rules. |
 | `help`, `quit` | List commands or leave the session. |
 
 Steps, branches and choices start at 1. State numbers and token positions start at 0. Use `--start NAME` for grammars with several start symbols. See [input formats and limits](../playground/README.md#open-a-project-grammar). The alias `rustylr debug` accepts the same options.
@@ -231,6 +232,50 @@ Use `--analyze`, `--diagram` or `--state N` without input for the [analysis repo
 `--diagram --json` also returns the [dependency graph](../playground/README.md#follow-rule-dependencies) data. Under `dependencies`, `references` follows the order of rules and alternatives in `sources`. Each site gives a zero-based target rule index and a half-open UTF-16 range within that alternative. The `left` flag marks calls possible before consuming a token. A null flag marks zero repetitions. `nullable` follows rule order. Each rule's `roots` and each helper's `children` index the separate `helpers` array.
 
 **Acceptance covers syntax only.** Rejected paths are inspectable results, so even a session with no accepting branch exits successfully. Grammar, input configuration and analysis errors return a nonzero status. To see a live parser with Rust actions and user data, try the [runtime example](../RUNTIME.md#stepping-through-a-live-parser).
+
+### Compare DFS preferences
+
+```sh
+rustylr playground grammar.rustylr --profile
+rustylr playground --sample guided/profile --profile --ask
+```
+
+Omit the input to find complete examples from a file or a bundled grammar. `--find-examples` makes that intent explicit. Pass `""` to test one empty input and `--start NAME` to pick an entry point. A bounded search can leave some cases open. Generated examples carry no frequency estimate.
+
+For the guided list example, the default report includes these three visits.
+
+```text
+  Shift only · "ixp" · #2 at token 1 · step 3
+    Reduce · First failure at token 2 ("p"), state 10
+  Reduce only · "ixa" · #3 at token 1 · step 3
+    Shift · First failure at token 2 ("a"), state 3
+  Both · "ix" · #1 at token 1 · step 3
+```
+
+On `ix`, Shift shows `Spec+ ["i", "x"]`. Reduce shows `Spec+ ["i"]` and `End "x"`. `--ask` accepts a successful action number, or `s` and `r` for a single shift and reduction. Press Enter to skip a decision or `q` to stop asking. The printed JSON expectation applies to that visit. The grammar stays unchanged. Use `--details` to inspect every visit and tree preview, including other visits to the same state.
+
+```sh
+rustylr playground --sample guided/profile --profile --case ixp --case ixa --weights 0,40,60
+rustylr playground grammar.rustylr "first input" --profile --case "second input" --json
+```
+
+For manual comparisons, the first input is positional or the bundled default when using `--sample` with `--case` or `--weights`. Add up to 15 more with `--case`. Each weight is a whole count from 0 to 1,000,000, in input order. At least one must be positive. In this example the counts apply to `ix`, `ixp` and `ixa`. A zero keeps `ix` visible while excluding it from the totals.
+
+The [offline Playground link](#cache-and-privacy) reopens the search or the explicit inputs and weights. It omits your answers. Use `--playground-links never` to avoid caching the grammar and inputs.
+
+For scripts, `--json` excludes prompts, links and text output. In each site, `examples.shift_only`, `examples.reduce_only` and `examples.both` index `visits` or are `null` when missing. A visit’s `sample` indexes `samples`. Each successful outcome can include a `group` around the lookahead with a half-open `from..to` range. Its `highlight` pair gives the UTF-16 offsets of the lookahead in the displayed `text`. When a repetition can be identified, `lists` contains its label, range, matched `items` and one half-open `[from, to]` pair in `spans` per top-level item. Visit, sample, position and step indices start at zero. Branch numbers start at one. Read the [profile guide](../playground/README.md#profile-backtracking) for the work model and limits.
+
+#### Preview a list edit
+
+```sh
+rustylr playground --sample guided/profile --profile --preview
+rustylr playground --sample guided/profile --profile --case ixp --case ixa --weights 0,40,60 --preview='Spec+'
+rustylr playground grammar.rustylr --profile --preview='Spec+' --occurrence 1 --json
+```
+
+`--preview` uses the first available list hint in the profile. Specify a pattern with `=` to select a particular hint. The edit toggles the greedy or lazy spelling at all listed occurrences, or just the one selected by `--occurrence N` in source order starting at 1. The file stays unchanged. The command rebuilds the grammar in memory and compares [results and work](../playground/README.md#preview-a-grammar-edit) on exactly the same inputs. Add `--details` for all result excerpts and the original profile.
+
+In JSON, `preview.edits` gives the original UTF-8 byte offset, one-based line and zero-based UTF-16 column of each replacement. Each entry in `preview.comparisons` indexes a sample and includes `before`, `after`, `change`, `first_changed` and `order`. For example, `[2, 1]` means the results swapped, and `null` in this array marks an unmatched edited result. `preview.weighted` is `null` unless you supply counts. With counts, `first` and `all` are pairs of original and edited totals.
 
 ## Check a grammar
 
