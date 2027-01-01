@@ -250,7 +250,7 @@ impl Project {
             .filter(|i| !g.is_info_allowed(i))
             .map(|i| report(g.render_info(i), Some(i)));
         Analysis {
-            algorithm: if g.lalr { "LALR(1)" } else { "LR(1)" },
+            algorithm: "LR(1)",
             states: g.states.len(),
             diagnostics: warnings.chain(infos).collect(),
         }

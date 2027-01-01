@@ -147,6 +147,7 @@ impl Grammar {
                 match opt_target {
                     None => return true,
                     Some(target) => match warning {
+                        Warning::DeprecatedDirective { .. } => {}
                         Warning::SubstitutionTypo { name, .. } => {
                             if matches!(target, ResolvedAllowTarget::Name(target) if target == name.value())
                             {

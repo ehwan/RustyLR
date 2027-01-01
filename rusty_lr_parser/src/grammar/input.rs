@@ -584,7 +584,7 @@ impl Grammar {
         // visible before any of its dependencies have been cached.
         let mut provider_keys: Vec<String> = providers.keys().cloned().collect();
         provider_keys.sort_unstable_by_key(|key| key != "tokentype");
-        let mut warnings = Vec::new();
+        let mut warnings = grammar_args.warnings;
         let mut stack = Vec::new();
         for key in provider_keys {
             let loc = providers[&key].location;
@@ -713,7 +713,6 @@ impl Grammar {
             syntax_edges: Default::default(),
             nonterminals_index: Default::default(),
 
-            lalr: grammar_args.lalr,
             deny_conflicts: grammar_args.deny_conflicts,
             deny_ambiguity: grammar_args.deny_ambiguity,
 
@@ -724,6 +723,8 @@ impl Grammar {
 
             builder: rusty_lr_core::builder::Grammar::new(),
             states: Vec::new(),
+            lookahead_savings: 0,
+            lookahead_guards: Default::default(),
             #[cfg(feature = "verification")]
             state_certificates: Vec::new(),
             #[cfg(feature = "verification")]

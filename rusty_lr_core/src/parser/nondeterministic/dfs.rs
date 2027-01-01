@@ -3277,6 +3277,7 @@ impl<
         #[cfg(not(feature = "tree"))]
         if Store::ENABLED
             && Data::TYPED_STACK
+            && !P::PLAN_REDUCTIONS
             && core::mem::size_of::<Data>() > 64
             && !P::HAS_CONFLICTS
             && !Data::HAS_MERGES
@@ -3565,7 +3566,11 @@ impl<
             }
             return Ok(());
         }
-        if P::HAS_CONFLICTS || P::ERROR_USED || Data::HAS_MERGES {
+        if P::HAS_CONFLICTS
+            || P::ERROR_USED
+            || Data::HAS_MERGES
+            || (P::PLAN_REDUCTIONS && (cfg!(feature = "tree") || P::DIRECT.is_none()))
+        {
             let mut input = input.into_iter();
             while let Some((term, location)) = input.next() {
                 #[cfg(not(feature = "tree"))]
@@ -3903,7 +3908,6 @@ impl<
         debug_assert!(top.is_exclusive() && top.parent.is_none());
         let states = &mut top.state_stack;
         let values = &mut top.data_stack;
-        let locations = &mut top.location_stack;
         // Single-token feeds can already own live columns. Only a
         // standalone long batch needs to convert the ordinary stack.
         let split = STREAM
@@ -3937,6 +3941,9 @@ impl<
         let mut offset = top.sub_offset;
         let mut input = input;
         while let Some((token, location, class)) = input.next() {
+            let states = &mut top.state_stack;
+            let values = &mut top.data_stack;
+            let locations = &mut top.location_stack;
             let term = TerminalSymbol::Terminal(token);
             // The generated enum driver can resume a partial terminal chain.
             // The typed expression driver enters only at a full LR state.
@@ -4003,19 +4010,24 @@ impl<
             // reading it. Epsilon, errors and shifts require a real slot.
             let mut height = states.len();
             loop {
+                let states = &mut top.state_stack;
+                let values = &mut top.data_stack;
+                let locations = &mut top.location_stack;
                 let action = if fused {
                     next
                 } else {
-                    direct.actions[state * direct.width + class]
-                };
-                debug_assert_eq!(
-                    action,
-                    if fused {
-                        P::BATCH_ACTIONS[state * direct.width + class]
+                    let raw = direct.actions[state * direct.width + class];
+                    if P::PLAN_REDUCTIONS
+                        && !P::ERROR_USED
+                        && raw >> 31 != 0
+                        && P::plan_reduction(state, class)
+                    {
+                        0
                     } else {
-                        direct.actions[state * direct.width + class]
+                        raw
                     }
-                );
+                };
+                debug_assert!(!fused || action == P::BATCH_ACTIONS[state * direct.width + class]);
                 if action & (1 << 31) != 0 {
                     let rule = (action & 0xfff) as usize;
                     let len = (action >> 22 & 0x1ff) as usize;
@@ -4091,6 +4103,37 @@ impl<
                     continue;
                 }
                 let (target, fold) = if action == 0 {
+                    // A zero in the batch table materializes the previous
+                    // goto. The ordinary direct table identifies a masked
+                    // reduction and remains intact for the whole check.
+                    if P::PLAN_REDUCTIONS
+                        && !P::ERROR_USED
+                        && direct.actions[state * direct.width + class] >> 31 != 0
+                    {
+                        debug_assert!(!split && states.len() == height);
+                        debug_assert!(P::plan_reduction(state, class));
+                        state = match Self::guarded_path(
+                            direct,
+                            self.tables,
+                            top,
+                            &mut self.simulated,
+                            class,
+                        )? {
+                            Ok(q) => q,
+                            Err((base, source)) => {
+                                self.next_input_index = index;
+                                return Err(Failure::Syntax(
+                                    self.eager_error(term, location, base, source)?,
+                                ));
+                            }
+                        };
+                        height = top.state_stack.len();
+                        offset = 0;
+                        if fused {
+                            next = P::BATCH_ACTIONS[state * direct.width + class];
+                        }
+                        continue;
+                    }
                     // Compressed states keep the next expected terminal
                     // in the chain, outside the action matrix.
                     let step = if P::HAS_CHAINS {
@@ -4193,7 +4236,7 @@ impl<
             top.sub_offset = offset;
         }
         if split && !STREAM {
-            slots.restore(states, values)?;
+            slots.restore(&top.state_stack, &mut top.data_stack)?;
         }
         self.next_input_index = index;
         self.buffer_start_index = index;

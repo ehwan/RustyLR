@@ -18,6 +18,7 @@
 //!    - [`pattern_fold`]: fold pure auto-generated pattern reduce states (`FoldAction`).
 //!    - [`pruning`]: prune unreachable states, mark `rule.is_used`, and prune dead custom reduce actions.
 //!    - [`state_minimize`]: merge bisimilar LR automaton states via Moore partition refinement.
+//!    - [`lookahead_merge`]: prove extra lookaheads dead and split unsafe classes.
 //!    - [`shift_chain`]: compress maximal linear terminal-shift chains into `IntermediateChain` states.
 
 use proc_macro2::TokenStream;
@@ -34,6 +35,7 @@ use crate::nonterminal_info::Rule;
 mod data_liveness;
 #[cfg(feature = "certificate-data")]
 pub(super) mod evidence;
+mod lookahead_merge;
 mod pattern_fold;
 mod pruning;
 mod push_liveness;
@@ -244,6 +246,8 @@ impl Grammar {
             self.certify(StatePass::Prune, input, &new_states);
         }
         self.mark_used_rules(&new_states);
+        self.lookahead_savings = 0;
+        self.lookahead_guards.clear();
 
         if self.optimize {
             self.prune_dead_custom_reduce_actions();
@@ -255,9 +259,40 @@ impl Grammar {
                 self.certify(StatePass::Minimize, input, &new_states);
             }
 
+            // A smaller quotient can break a linear chain or widen a dense
+            // span. Compare the actual final layouts before committing it.
+            let proposals = self.lookahead_candidates(&new_states);
             #[cfg(feature = "verification")]
-            let input = self.checker.is_some().then(|| new_states.clone());
+            let mut input = self.checker.is_some().then(|| new_states.clone());
             new_states = Self::compress_linear_shift_chains(new_states);
+            if !proposals.is_empty() {
+                let limit = self.lookup_bytes(&new_states);
+                let best = proposals
+                    .into_iter()
+                    .filter_map(|merged| {
+                        let candidate = Self::compress_linear_shift_chains(merged.rows.clone());
+                        if candidate.len() >= new_states.len() {
+                            return None;
+                        }
+                        let bytes = self.lookup_bytes(&candidate);
+                        if bytes > limit {
+                            return None;
+                        }
+                        let guards = merged.guarded_cells(&candidate)?;
+                        Some((merged, candidate, bytes, guards))
+                    })
+                    .min_by_key(|(_, rows, bytes, guards)| (rows.len(), *bytes, guards.len()));
+                if let Some((_merged, candidate, _, guards)) = best {
+                    self.lookahead_savings = new_states.len() - candidate.len();
+                    self.lookahead_guards = guards;
+                    #[cfg(feature = "verification")]
+                    if let Some(before) = input.take() {
+                        self.certify(StatePass::Merge, before, &_merged.rows);
+                        input = Some(_merged.rows);
+                    }
+                    new_states = candidate;
+                }
+            }
             #[cfg(feature = "verification")]
             if let Some(input) = input {
                 self.certify(StatePass::Compress, input, &new_states);

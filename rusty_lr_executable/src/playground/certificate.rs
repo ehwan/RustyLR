@@ -106,7 +106,12 @@ fn generator(
         format!("{} productions · {level}", grammar.builder.rules.len()),
     )];
     let mut previous = None;
-    let passes: &[&str] = if optimized {
+    // Lookahead merging adds one table and a guard record after compression.
+    // Inspect the envelope here. Lean validates the guard sets themselves.
+    let merged = optimized && records.as_slice().iter().any(|(key, _)| key == "guards");
+    let passes: &[&str] = if merged {
+        &["Prune", "Minimize", "Merge", "Compress"]
+    } else if optimized {
         &["Prune", "Minimize", "Compress"]
     } else {
         &["Prune"]
@@ -136,6 +141,12 @@ fn generator(
             format!("{} → {} states", input.len(), output.len()),
         ));
         previous = Some(table["output"].take());
+    }
+    if merged {
+        let guards = take(&mut records, "guards")?;
+        if guards["planned"] != true || !guards["seeds"].is_array() || !guards["cells"].is_array() {
+            return Err("Malformed lookahead guards.".into());
+        }
     }
     let encoding = take(&mut records, "encoding")?;
     if !fields(

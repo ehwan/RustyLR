@@ -841,11 +841,7 @@ impl Grammar {
             }
             let mut builder = self.create_builder_from_current_rules();
             let mut trial = DiagnosticCollector::metadata_only();
-            let result = if self.lalr {
-                builder.build_lalr(augmented_idx, &mut trial)
-            } else {
-                builder.build(augmented_idx, &mut trial)
-            };
+            let result = builder.build(augmented_idx, &mut trial);
             let trial_blocked = result
                 .ok()
                 .filter(|g| self.find_glr_reduction_cycle(&g.states).is_none())

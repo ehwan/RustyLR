@@ -268,27 +268,27 @@ mod forced {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %lalr;
         S: 'p' A 'a' | 'p' A 'b' | 'p' B 'c' | 'q' A 'a' | 'q' B 'b';
         A: 'x' %dprec 1;
         B: 'x' %dprec 2 { CALLS.set(CALLS.get()+1); };
     }
 
     #[test]
-    fn failed_forced_reductions_are_not_repeated() {
+    fn caller_specific_priority_preserves_the_original_lookaheads() {
         CALLS.set(0);
-        let calls = &CALLS;
-        let mut ctx = SContext::new();
-        let err = ctx.parse("pxb").unwrap_err().into_syntax().unwrap();
-        let count = calls.get();
-        let expected = err.expected_token_str().unwrap().collect::<Vec<_>>();
-        // A direct driver can already have reduced B. The diagnostic
-        // describes the actual stack at failure, just like the state.
-        match count {
-            0 => assert_eq!(expected, ["'a'", "'c'"]),
-            1 => assert_eq!(expected, ["'c'"]),
-            _ => panic!("repeated reduction"),
-        }
+        // A higher priority in another caller must not discard A on 'b'.
+        SContext::new().parse("pxb").unwrap();
+        assert_eq!(CALLS.get(), 0);
+        let err = SContext::new()
+            .parse("qxc")
+            .unwrap_err()
+            .into_syntax()
+            .unwrap();
+        assert_eq!(err.input_index, 2);
+        assert!(err.expected_token_str().unwrap().eq(["'a'", "'b'"]));
+        assert_eq!(CALLS.get(), 0);
+        SContext::new().parse("qxb").unwrap();
+        assert_eq!(CALLS.get(), 1);
     }
 }
 

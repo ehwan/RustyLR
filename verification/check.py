@@ -20,6 +20,36 @@ def run(*args, reject=False, data=None, env=None):
     return result
 
 
+def reject_at(document, expected):
+    result = run(CHECKER, data=json.dumps(document).encode(), reject=True)
+    if expected not in result.stderr.decode():
+        raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
+
+
+def lookahead_mutations(document):
+    """Keep both LR tables and their encoding intact but omit eager guards."""
+    guards = dict(document)["guards"]
+    if not guards["seeds"] or not guards["cells"]:
+        raise RuntimeError("Expected newly enabled reductions and their guard cells")
+    bad = deepcopy(document)
+    dict(bad)["guards"]["planned"] = False
+    reject_at(bad, "missing lookahead planning")
+    bad = deepcopy(document)
+    dict(bad)["guards"]["seeds"].pop()
+    reject_at(bad, "missing lookahead seed")
+    bad = deepcopy(document)
+    dict(bad)["guards"]["cells"].pop()
+    reject_at(bad, "unguarded lookahead merge")
+    bad = deepcopy(document)
+    dict(bad)["guards"]["seeds"].append(guards["seeds"][0])
+    reject_at(bad, "invalid lookahead seed")
+    bad = deepcopy(document)
+    dict(bad)["guards"]["cells"].append(guards["cells"][0])
+    reject_at(bad, "invalid lookahead guard")
+    reject_at([r for r in document if r[0] != "guards"], "wrong number of table passes")
+    print("Rejected 6 changes to the lookahead merge guards")
+
+
 def early_mutations(records, calculator, sparse, optional, chain, inline, ties, choices, nested):
     """Require rejection at the affected stage, before later table checks."""
     count = 0
@@ -280,24 +310,30 @@ rusty_lr = {{ path = {dep}, features = ["derive", "verification"] }}
 [build-dependencies]
 rusty_lr = {{ path = {dep}, features = ["build"] }}
 """)
+    # Keep compatibility warnings visible through Cargo and both macro
+    # entry points, even in projects that promote Rust lints to errors.
+    legacy = app / "legacy.rustylr"
+    legacy.write_text(grammar.read_text().replace("%%", "%%\n%lalr;", 1))
     (app / "build.rs").write_text(f"""
 fn main() {{
     println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");
-    rusty_lr::build::Builder::new().file({json.dumps(str(grammar))}).build_impl().unwrap();
+    rusty_lr::build::Builder::new().file({json.dumps(str(legacy))}).build_impl().unwrap();
 }}
 """)
     source = app / "lib.rs"
 
     def expansion(name):
-        return f"mod test_{name} {{ rusty_lr::{name}! {{ %tokentype char; %start S; S: 'x'; }} }}\n"
+        return f"mod test_{name} {{ rusty_lr::{name}! {{ %lalr; %tokentype char; %start S; S: 'x'; }} }}\n"
 
-    source.write_text(expansion("lr1") + expansion("lr1_with_diagnostics"))
+    source.write_text("#![deny(warnings)]\n" + expansion("lr1") + expansion("lr1_with_diagnostics"))
     target = env.get("CARGO_TARGET_DIR", ROOT / "target")
     env = dict(env, CARGO_TARGET_DIR=str(Path(target).resolve()))
     env.pop("RUSTYLR_REQUIRE_MACRO_VERIFICATION", None)
     cmd = "cargo", "check", "--offline", "--manifest-path", app / "Cargo.toml"
     log.write_text("")
-    run(*cmd, env=env)
+    initial = run(*cmd, env=env)
+    if initial.stderr.count(b"`%lalr;` is no longer supported") != 3:
+        raise RuntimeError(f"expected three compatibility warnings\n{initial.stderr.decode()[-1200:]}")
     if log.read_text().splitlines() != ["checked"]:
         raise RuntimeError("expected only the build script to run the checker")
     source.write_text(source.read_text() + expansion("lr1_with_verification"))
@@ -322,6 +358,19 @@ fn main() {{
     absent = dict(env, RUSTYLR_CHECKER=str(tmp / "absent"))
     if run(*cmd, env=absent).stderr.count(b"RustyLR skipped verification") != 2:
         raise RuntimeError("expected warnings for the build script and explicit macro only")
+
+    # Cargo can also replay the build script's own warning. Check the
+    # macro-specific diagnostic separately from that Cargo summary.
+    source.write_text("""rusty_lr::lr1! {
+        %lalr; %tokentype char; %start S; %deny conflicts;
+        S: A | B; A: 'c'; B: 'c';
+    }""")
+    denied = subprocess.run(cmd, env=env, capture_output=True)
+    if (denied.returncode == 0 or denied.stderr.count(b"warning[deprecated_directive]") != 1
+            or b"because of `%deny conflicts;`" not in denied.stderr):
+        raise RuntimeError(
+            f"expected a warning alongside the conflict error\n{denied.stderr.decode()[-1200:]}"
+        )
 
 
 def main(cli, tmp):
@@ -429,6 +478,7 @@ P(u8) : '!' {{ 1 }} | E {{ 2 }};
         return json.loads(certificates[name].read_bytes())
 
     original, other = read("self"), read("sparse")
+    lookahead_mutations(other)
     early_mutations(read("patterns"), read("dense"), other, read("optional"), read("chain"),
                     read("inline"), read("ties"), read("choices"), read("nested"))
     invalid = [[], original[1:], original[:-1], original + original[-1:],

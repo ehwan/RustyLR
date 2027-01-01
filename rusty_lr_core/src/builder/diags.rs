@@ -26,15 +26,6 @@ pub struct ConflictCoverage {
     pub(crate) attempts: usize,
     /// At least one pair could not be examined or had no representative example.
     pub incomplete: bool,
-    /// At least one conflicting cell was conflict-free in every source state.
-    pub lalr_merge: bool,
-}
-
-impl ConflictCoverage {
-    /// No cell in this group required an ordinary pair search.
-    pub fn merge_only(self) -> bool {
-        self.lalr_merge && self.attempts == 0 && !self.incomplete
-    }
 }
 
 type ShiftGroup<T> = (T, Vec<LR0ItemRef>, Vec<LR0ItemRef>);

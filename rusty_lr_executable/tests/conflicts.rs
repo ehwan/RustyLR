@@ -328,7 +328,7 @@ fn ignores_unbounded_unknown_merge_only_and_resolved_conflicts() {
     assert_eq!(pairs[0]["lookahead"], "'+'");
     fs::write(
         d.join("g"),
-        include_str!("../../example/diagnostics/lalr.rustylr"),
+        include_str!("../../example/diagnostics/context-priority.rustylr"),
     )
     .unwrap();
     run(d, &[TRACK, SAVE, "base", "g"], 0);

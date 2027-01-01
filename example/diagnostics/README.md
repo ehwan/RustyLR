@@ -93,18 +93,12 @@ For example, two paths might share exactly 64 copies of `q` before one expects `
 
 RustyLR reports ambiguity only after replaying competing derivations on a common input and checking for an accepting continuation. Two paths reaching the same nonterminal can still require different input, as in [precedence](precedence.rustylr). The search is bounded and can miss ambiguities.
 
-### Conflicts introduced by LALR state merging
-
-In the [LALR example](lalr.rustylr), the default table remembers what came before `c`. On lookahead `d`, it reduces `c` to A after `a` and to B after `b`. With `%lalr;` both contexts share a state, so both reductions become available.
-
-If every original state was conflict-free on that token, RustyLR identifies the merge as the cause and skips lookahead analysis for that entry. Try removing [`%lalr;`](../../SYNTAX.md#lalr-parser-generation). Mixed groups retain examples for the original conflicts.
-
 ### Conflict severity and suppression
 
 | Strongest evidence in a group | CLI | Editor | Build summary |
 | --- | --- | --- | --- |
 | Confirmed ambiguity | Warning | Warning | Warning |
-| LALR merge, no fixed bound, unknown or incomplete coverage | Note | Information | Note |
+| No fixed bound, unknown or incomplete coverage | Note | Information | Note |
 | Complete coverage with finite bounds only | Help | Hint | Hint |
 
 RustyLR checks up to 32 action pairs per group and shows up to three examples. A later ambiguity takes priority over a lookahead example. **Sampled pairs** means the display shows selected comparisons. Unchecked pairs or missing examples raise the group to at least a note.
@@ -135,7 +129,7 @@ Expect one warning, two notes and one hint. Omit `-b` to include parser backtrac
 | [contexts](contexts.rustylr) | The same reductions in different states produce a hint on `'b'` and a warning on `'c'`. |
 | [targets](targets.rustylr) | One group spans two terminals. The suggested `%allow` hides the ambiguity on `'c'` and leaves a hint on `'b'`. |
 | [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
-| [lalr](lalr.rustylr) | LALR state merging introduces a conflict on `d` and `e`. Remove `%lalr;` to see it disappear. |
+| [context-priority](context-priority.rustylr) | The caller determines which rule reduces `c`. Both `ace` and `bcd` succeed because the priorities never compete in the same cell. |
 | [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
 | [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
 | [precedence](precedence.rustylr) | Each side can reach T through a different token after precedence resolution. Expect a hint with `k <= 3`. |

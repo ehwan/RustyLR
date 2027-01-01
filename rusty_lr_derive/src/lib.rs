@@ -100,6 +100,37 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
     };
     grammar.build_grammar();
     let conflict_errors = grammar.render_conflict_errors();
+    // Report expansion-time warnings even on a denied conflict. Only a
+    // successful expansion needs the tokens that trigger compiler lints.
+    let mut warning_tokens = proc_macro2::TokenStream::new();
+    for warning in &grammar.warnings {
+        if matches!(
+            warning,
+            rusty_lr_parser::error::Warning::DeprecatedDirective { .. }
+                | rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
+                | rusty_lr_parser::error::Warning::ListAllocator { .. }
+        ) {
+            // An obsolete directive should remain a warning under deny(warnings).
+            // Invalid Rust types can stop compilation before rustc runs deprecated
+            // lints. Report the suggestion during expansion in both macros.
+            if !grammar.is_warning_allowed(warning) {
+                let span = grammar
+                    .span_manager
+                    .get_span_in_location(&warning.locations()[0])
+                    .unwrap();
+                eprintln!(
+                    "warning[{}]: {}:{}:{}: {}",
+                    warning.name(),
+                    span.file(),
+                    span.line(),
+                    span.column(),
+                    grammar.render_warning(warning).format_build_conflict(" | ")
+                );
+            }
+        } else if conflict_errors.is_empty() {
+            warning_tokens.extend(warning.to_compile_warning(&grammar, &span_manager));
+        }
+    }
     if !conflict_errors.is_empty() {
         let mut output = proc_macro2::TokenStream::new();
         for rendered in conflict_errors {
@@ -128,32 +159,7 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
         let message = format!("Generator verification failed: {err}");
         return quote! { compile_error!(#message); }.into();
     }
-    for warning in &grammar.warnings {
-        if matches!(
-            warning,
-            rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
-                | rusty_lr_parser::error::Warning::ListAllocator { .. }
-        ) {
-            // Invalid Rust types can stop compilation before rustc runs deprecated
-            // lints. Report the suggestion during expansion in both macros.
-            if !grammar.is_warning_allowed(warning) {
-                let span = grammar
-                    .span_manager
-                    .get_span_in_location(&warning.locations()[0])
-                    .unwrap();
-                eprintln!(
-                    "warning[{}]: {}:{}:{}: {}",
-                    warning.name(),
-                    span.file(),
-                    span.line(),
-                    span.column(),
-                    grammar.render_warning(warning).format_build_conflict(" | ")
-                );
-            }
-        } else {
-            output.extend(warning.to_compile_warning(&grammar, &span_manager));
-        }
-    }
+    output.extend(warning_tokens);
     // Cost notes remain visible even when every conflict is suppressed.
     for info in &grammar.infos {
         if matches!(info, rusty_lr_parser::error::Info::RecursiveMerge { .. })

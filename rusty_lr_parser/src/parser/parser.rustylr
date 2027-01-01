@@ -933,13 +933,16 @@ Grammar(Box<GrammarArgs>)
         acc
     }
     | acc=Prefix percent lalr semicolon {
-        acc.lalr = true;
+        acc.warnings.push(crate::error::Warning::DeprecatedDirective {
+            location: Location::from(@lalr),
+            message: "`%lalr;` is no longer supported and is ignored. The optimizer automatically applies verified state merges where possible.",
+        });
         acc
     }
     | acc=Prefix percent lalr error semicolon {
         acc.error_recovered.push(RecoveredError {
             message: "Expected semicolon".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#lalr-parser-generation".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels".to_string(),
             location: Location::from(@error),
         });
         acc

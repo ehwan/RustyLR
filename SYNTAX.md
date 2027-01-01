@@ -15,7 +15,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
 | Choose between parses | [`%left`, `%right`, `%precedence` and `%prec`](#operator-precedence), [`%dprec`](#rule-priority), [greedy and lazy matches](#greedy-and-lazy-quantifiers) |
 | Combine alternative subtrees | [`%merge`](#merge) |
-| Control generation | [`%allow` and `%deny`](#diagnostic-suppression), [`%lalr`](#lalr-parser-generation), [`%optimize`](#optimization-levels), [`box`](#memory-optimization-with-box) |
+| Control generation | [`%allow` and `%deny`](#diagnostic-suppression), [`%optimize`](#optimization-levels), [`box`](#memory-optimization-with-box) |
 
 ## Grammar files
 
@@ -877,6 +877,7 @@ Unknown names are generation errors.
 | --- | --- |
 | `nonterm_unreachable` | No start symbol can reach this nonterminal. |
 | `nonterm_unproductive` | The nonterminal cannot derive a finite token sequence. An unproductive start is always an error. |
+| `deprecated_directive` | The generator ignores an obsolete directive. |
 | `list_allocator` | A [forwarded list](#repetition-and-lists) uses the context allocator. Target its declaration with `%allow list_allocator(Word);`. |
 | `ambiguous_repetition` | A [single count](#counted-repetition) could also be a numeric action. Target the enclosing nonterminal with `%allow ambiguous_repetition(Color);`. |
 | `binding_shadow` | An alternative repeats an explicit [binding name](#named-variables). Target the enclosing nonterminal. |
@@ -895,10 +896,6 @@ Unknown names are generation errors.
 
 ## Parser generation and storage
 
-### LALR parser generation
-
-Use `%lalr;` to merge states with the same core when generating the parser. This can [introduce conflicts](example/diagnostics/README.md#conflicts-introduced-by-lalr-state-merging) that the default construction avoids. It changes the generated table and leaves the depth-first search algorithm in place.
-
 ### Optimization levels
 
 Use `%optimize speed;` to allow larger generated parsers. The default is `balanced`. Use `size` to favor sparse tables under automatic layout selection. An explicit layout still takes precedence. The build script setting `Builder::new().optimization(Optimization::Speed)` and the CLI flag `--optimize speed` override the grammar setting. Inline macros use the grammar setting directly.
@@ -915,6 +912,10 @@ Use `%optimize none;` when debugging the grammar or inspecting states. It disabl
 A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. The [location](#location-tracking) of a single child is preserved even when the reduction is eliminated. A forwarded nonterminal can disappear from the generated `NonTerminals` enum and tree snapshots. Removing unused stack fields can also change whether a context implements `Send` or `Sync`.
 
 Terminal merging keeps alternatives separate when choosing one representative could reverse the order of competing reductions.
+
+**Unreleased.** Optimized parsers can share states with different lookahead sets for the same reduction. RustyLR checks each extra reduction against the possible caller stacks. A new reduction must lead to failure before shifting the current token in every context where the reduction was previously absent. The runtime checks the continuation before executing the reduction, without reading another input token. A failed check during generation splits the candidate group so other states can still share a row. The optimizer skips this pass for `%merge` and keeps the original rows when it cannot verify a saving.
+
+State numbers can change. As with [other optimizations](#discarding-values), a parser can skip actions on a path that cannot succeed. The [verification guide](verification/README.md#lookahead-merging) describes the checks and their limits.
 
 Use [`--explain-optimization`](rusty_lr_executable/README.md#explain-optimization-decisions) to see which tables and list representations the generator chose and why. The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
 

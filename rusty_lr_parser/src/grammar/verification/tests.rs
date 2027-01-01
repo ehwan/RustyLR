@@ -16,19 +16,17 @@ fn recursive(options: proc_macro2::TokenStream) -> Grammar {
 }
 
 #[test]
-fn each_certified_pass_shrinks_recursive_lr_and_lalr_tables() {
-    for options in [quote! {}, quote! { %lalr; }] {
-        let grammar = recursive(options);
-        let [prune, minimize, compress] = grammar.state_certificates.as_slice() else {
-            panic!("missing optimizer certificate");
-        };
-        // Identity transformations are valid certificates, but each pass must
-        // do real work here. Comparing just the two final sizes misses skips.
-        assert!(prune.input.len() > minimize.input.len());
-        assert!(minimize.input.len() > compress.input.len());
-        assert!(compress.input.len() > grammar.states.len());
-        syn::parse2::<syn::File>(grammar.emit_compiletime()).unwrap();
-    }
+fn each_certified_pass_shrinks_recursive_lr_tables() {
+    let grammar = recursive(quote! {});
+    let [prune, minimize, compress] = grammar.state_certificates.as_slice() else {
+        panic!("missing optimizer certificate");
+    };
+    // Identity transformations are valid certificates, but each pass must
+    // do real work here. Comparing just the two final sizes misses skips.
+    assert!(prune.input.len() > minimize.input.len());
+    assert!(minimize.input.len() > compress.input.len());
+    assert!(compress.input.len() > grammar.states.len());
+    syn::parse2::<syn::File>(grammar.emit_compiletime()).unwrap();
 }
 
 #[test]
@@ -39,6 +37,44 @@ fn disabled_optimizations_still_certify_reachability() {
         panic!("expected just the current build's pruning certificate");
     };
     assert_eq!(prune.pass, StatePass::Prune);
+}
+
+#[test]
+fn checked_sharing_keeps_the_one_priority_split_among_recursive_callers() {
+    let contexts = ('a'..='p').map(|open| {
+        let close = open.to_ascii_uppercase();
+        quote!(#open r=R #close { r } |)
+    });
+    let body = "0123456789qrstuv".chars().enumerate().map(|(i, symbol)| {
+        let value = (i + 1) as u8;
+        quote!(#symbol r=R { r.wrapping_add(#value) } | #symbol {{ #value }})
+    });
+    let source = quote! {
+        %tokentype char;
+        %start S;
+        S(u8): #(#contexts)*
+            'a' A 'd' {{1}} | 'b' A 'e' {{2}} | 'a' B 'e' {{3}} | 'b' B 'd' {{4}};
+        R(u8): #(#body)|*;
+        A: 'c' %dprec 2;
+        B: 'c' %dprec 1;
+    };
+    let checked = build_full(source.clone());
+    let [_, _, merge, compress] = checked.state_certificates.as_slice() else {
+        panic!("missing checked lookahead merge");
+    };
+    assert_eq!(merge.pass, StatePass::Merge);
+    assert_eq!(merge.input.len(), 334);
+    assert_eq!(compress.input.len(), 94);
+    assert_eq!(checked.states.len(), 94);
+    assert_eq!(checked.lookahead_guards.len(), 256);
+    let explanation = checked.explain_optimization();
+    assert!(explanation.contains("334 -> 94 states after chain compression"));
+    assert!(explanation.contains("256 guarded terminal cells"));
+    // A legacy source must receive exactly the same partition and guards.
+    let legacy = build_full(quote! { %lalr; #source });
+    assert_eq!(legacy.states.len(), checked.states.len());
+    assert_eq!(legacy.lookahead_guards, checked.lookahead_guards);
+    assert_eq!(legacy.explain_optimization(), explanation);
 }
 
 #[test]

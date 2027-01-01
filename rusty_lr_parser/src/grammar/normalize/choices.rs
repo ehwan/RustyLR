@@ -311,13 +311,10 @@ impl Grammar {
             }
         }
         let mut collector = DiagnosticCollector::metadata_only();
-        let states = if self.lalr {
-            builder.build_lalr(start, &mut collector)
-        } else {
-            builder.build(start, &mut collector)
-        }
-        .map_err(|err| self.table_error(err))?
-        .states;
+        let states = builder
+            .build(start, &mut collector)
+            .map_err(|err| self.table_error(err))?
+            .states;
         Ok(Table {
             builder,
             states,

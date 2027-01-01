@@ -37,7 +37,7 @@ For a warning about an unreachable rule, **Rule dependencies** opens the [direct
 rustylr --analyze --compact-lookahead example/diagnostics/grouped.rustylr
 ```
 
-The default report retains the complete explanation. With `--compact-lookahead`, a linked group with finite bounds and complete search coverage keeps the source labels, action order, optimization level, analysis states, per-pair bounds and suppression hint. Mixed, uncertain, LALR merge and unlinked reports keep the usual text. Use [the cache settings](#cache-and-privacy) to control link creation.
+The default report retains the complete explanation. With `--compact-lookahead`, a linked group with finite bounds and complete search coverage keeps the source labels, action order, optimization level, analysis states, per-pair bounds and suppression hint. Mixed, uncertain and unlinked reports keep the usual text. Use [the cache settings](#cache-and-privacy) to control link creation.
 
 The [state options](#check-a-grammar) preserve the optimization level and distinguish the table before compression from the final table. `--explain-optimization` can open a comparison with `none` for an optimized build. This compares the Playground's grammar tables with the selected optimization level. CLI layout overrides and code generation decisions remain in the text report. In a [debug session](#debug-a-grammar-interactively), enter `link` to print the current position. Use [Share](../playground/README.md#save-or-link-a-view) in the browser to save it.
 
@@ -333,6 +333,8 @@ Repetitions
 **Selected layout** explains the lookup cost comparison. `DirectDense` indexes a full rectangle, `DenseFlat` stores each row from its first occupied symbol to its last, and `SparseFlat` stores only occupied entries and their keys. The generator favors direct indexing for small tables, even when another layout would use fewer bytes. `--dense-limit` sets a threshold for automatic selection. A dense layout can still win above it when the sparse alternative saves too little space. Automatic layout in `size` mode always selects `SparseFlat` and ignores the limit.
 
 **Generated actions** describes what the parser actually uses. With automatic layout selection, a single lossless set of packed tables can replace the selected arrays. If a packed entry cannot express a conflict, for example, the parser may need both sets. The packed byte count covers the action and goto arrays. All figures exclude shared metadata, optional indexes and other generated code. The final binary size also depends on the Rust compiler and target.
+
+**Checked lookahead merge** appears when [automatic state sharing](../SYNTAX.md#optimization-levels) saves rows. Both counts include shift chain compression. The first count uses the ordinary minimized table. The second includes every accepted partial merge. Both preserve the same conflict decisions. The last number counts distinct cells in the final table that require a check on a real input token. EOF already has its own planning step.
 
 **Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser keeps a count and folds two reductions into terminal shifts. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
 

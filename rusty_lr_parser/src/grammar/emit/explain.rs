@@ -34,7 +34,7 @@ impl Grammar {
         }
     }
 
-    /// Explain layout selection, packed tables and repetition optimizations
+    /// Explain state sharing, layout selection, packed tables and repetition optimizations
     /// after [building the grammar](Self::build_grammar), without emitting Rust.
     /// Byte estimates cover lookup arrays only. A list reduction's eligibility
     /// for folding does not guarantee that every parse can use the fold.
@@ -85,6 +85,16 @@ impl Grammar {
             writeln!(out, "Packed lookup bytes       {bytes} (actions and gotos)").unwrap();
         }
 
+        if self.lookahead_savings != 0 {
+            writeln!(
+                out,
+                "Checked lookahead merge   {} -> {} states after chain compression ({} guarded terminal cells)",
+                self.states.len() + self.lookahead_savings,
+                self.states.len(),
+                self.lookahead_guards.len()
+            )
+            .unwrap();
+        }
         let mut shifts = vec![0usize; self.nonterminals.len()];
         let mut chains = 0;
         for state in &self.states {

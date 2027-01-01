@@ -108,19 +108,13 @@ fn distinct_lookahead_bounds_survive_a_runtime_state_merge() {
 }
 
 #[test]
-fn similar_states_are_in_the_selected_automaton() {
-    let lalr = include_str!("../../example/diagnostics/lalr.rustylr");
-    let lr = lalr.replace("%lalr;", "");
-    let args = ["-c", "--analysis-state", "3"];
-    let separate = analyze(&lr, &args);
+fn similar_states_keep_their_context_specific_reductions() {
+    let source = include_str!("../../example/diagnostics/context-priority.rustylr");
+    let report = analyze(source, &["-c", "--analysis-state", "3"]);
     assert!(
-        separate.contains("Similar States: {\n    Analysis state 9\n}"),
-        "{separate}"
+        report.contains("Similar States: {\n    Analysis state 9\n}"),
+        "{report}"
     );
-    let merged = analyze(lalr, &args);
-    assert!(!merged.contains("Similar States:"), "{merged}");
-    assert!(
-        merged.contains("'d' => { A -> 'c'\n              B -> 'c' }"),
-        "{merged}"
-    );
+    assert!(report.contains("'d' => { A -> 'c' }"), "{report}");
+    assert!(report.contains("'e' => { B -> 'c' }"), "{report}");
 }

@@ -30,6 +30,88 @@ impl<
     Store: StreamStorage<Data>,
 > Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 {
+    // A merged row can reduce on a caller's delimiter that this stack
+    // cannot actually shift. Simulate only state indices, borrowing the
+    // original prefix. Only empty productions need a scratch slot.
+    #[cold]
+    #[inline(never)]
+    fn validate_reductions(
+        direct: &crate::parser::table::DirectTables,
+        tables: &P::Tables,
+        mut prefix: &[StateIndex],
+        mut state: usize,
+        extra: &mut Vec<StateIndex, Data::Allocator>,
+        class: usize,
+    ) -> AllocResult<bool> {
+        extra.clear();
+        loop {
+            let action = direct.actions[state * direct.width + class];
+            if action >> 31 == 0 {
+                // At least one reduction preceded this lookup, so a
+                // compressed chain always starts at its first step.
+                return Ok(action != 0
+                    || (P::HAS_CHAINS
+                        && tables
+                            .chain_step(state, 0)
+                            .is_some_and(|s| s.expected.to_usize() == class)));
+            }
+            let width = (action >> 22 & 511) as usize;
+            let base = if width == 0 {
+                extra.push_checked(StateIndex::from_usize_unchecked(state))?;
+                state
+            } else if width <= extra.len() {
+                extra.truncate(extra.len() + 1 - width);
+                extra.last().unwrap().into_usize()
+            } else {
+                prefix = &prefix[..prefix.len() - (width - 1 - extra.len())];
+                extra.clear();
+                prefix.last().unwrap().into_usize()
+            };
+            let lhs = (action >> 12 & 1023) as usize;
+            state = (direct.gotos[base * direct.goto_width + lhs] & 0x7fff) as usize;
+        }
+    }
+
+    // A widened cell suspends eager dispatch. Validate its entire forced
+    // suffix once, then commit up to the shift. Rechecking at every new
+    // cell would make recursive reductions quadratic.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn guarded_path(
+        direct: &crate::parser::table::DirectTables,
+        tables: &P::Tables,
+        top: &mut Node<Data, StateIndex>,
+        extra: &mut Vec<StateIndex, Data::Allocator>,
+        class: usize,
+    ) -> AllocResult<Result<usize, (usize, Option<Data::ReduceActionError>)>> {
+        let (last, prefix) = top.state_stack.split_last().unwrap();
+        let mut state = last.into_usize();
+        if !Self::validate_reductions(direct, tables, prefix, state, extra, class)? {
+            return Ok(Err((state, None)));
+        }
+        loop {
+            let action = direct.actions[state * direct.width + class];
+            if action >> 31 == 0 {
+                return Ok(Ok(state));
+            }
+            let len = ((action >> 22) & 511) as usize;
+            let lhs = ((action >> 12) & 1023) as usize;
+            let id = (action & 4095) as usize;
+            let depth = top.state_stack.len() - len;
+            let base = top.state_stack[depth - 1].into_usize();
+            let goto = direct.gotos[base * direct.goto_width + lhs];
+            state = (goto & 0x7fff) as usize;
+            let target =
+                ShiftTarget::new(StateIndex::from_usize_unchecked(state), goto & 0x8000 != 0);
+            let loc =
+                Self::action_location(&mut top.location_stack, &mut top.empty_locations, len)?;
+            top.state_stack.truncate(depth);
+            if let Err(source) = Self::apply_reduction(top, id, target, loc).separate()? {
+                return Ok(Err((base, Some(source))));
+            }
+        }
+    }
+
     // The compiled driver validates each reduction against its continuation.
     // Stop before the first unproven lookahead so the recovery probe sees
     // the original stack and token. Never synthesize EOF at a chunk boundary.
