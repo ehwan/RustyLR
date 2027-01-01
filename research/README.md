@@ -85,6 +85,8 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 
 In Chromium, jumping to line 2 of `abc\n123\ndef` from a search field without cancelling Enter replaced `123` with a newline. A simulated click missed this. [Browser checks](../playground/check-editor.cjs) use key presses and verify the original text, including a declaration after 35,000 tabs.
 
+In Chromium 161 on WSL, one Playwright fill of the 37,809-character grammar sent 2,071 input events. The first already exposed the entire text. Adding relational CSS selectors for a separate dialog also made the multiline test time out. Use an explicit class on the dialog and ignore duplicate notifications only within the same revision, field and value. With the CSS fix on both sides, five warmups and 30 alternating pairs at 1366×768, median fill time including two animation frames fell from 2.88 s to 1.21 s after suppressing duplicate edits. This measures an automated browser interaction. Native paste, IME behavior in other browsers and parser execution time require separate measurements.
+
 ## Mixed dense and sparse tables
 
 **2026-12-30 · `eabe17ed`.** Choosing a representation per state saved an estimated 2.33% in C and 1.92% in Lua beyond sparse tables with a shared rank index. Against the current dense layout, the model predicted more distinct 64-byte cache lines touched in all 42 input and result-mode combinations. The model used lookup traces and four array offsets. It did not measure cache misses or elapsed time.

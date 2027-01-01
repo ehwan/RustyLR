@@ -247,13 +247,13 @@ const GrammarEditor = (() => {
     // A line jump is usable immediately. Keep its button and keyboard focus.
     if (current() && (tokens || !/^\d+$/.test(field.value.trim()))) draw();
   }
-  async function showRule(name, dialog) {
+  async function showRule(name, dialog, current = () => $("railRule").value === name) {
     const source = text, entry = active, id = ++request;
     let match;
     try {
       match = (await outline(source)).find(row => row.kind === "Rule" && row.name === name);
     } catch { /* Keep line navigation available if declarations cannot be read. */ }
-    if (request !== id || entry !== active || source !== text || !dialog.open || $("railRule").value !== name) return;
+    if (request !== id || entry !== active || source !== text || !dialog.open || !current()) return;
     dialog.close();
     if (match) target(match.range);
     else search(false, name);

@@ -1205,8 +1205,7 @@ function renderComparison({ level, before, after, rules, decisions }) {
   selector.replaceChildren(new Option("none"), new Option(level));
   selector.value = level;
   selector.onchange = () => {
-    ++analysisRequest;
-    $("analysisState").hidden = true;
+    StateExplorer.reset();
     const max = (selector.value === "none" ? before : after).states - 1;
     $("stateNumber").max = max;
     $("stateNumber").value = 0;
@@ -1224,9 +1223,7 @@ function renderComparison({ level, before, after, rules, decisions }) {
         selector.value = mode;
         selector.onchange();
         $("stateNumber").value = n;
-        $("inspectState").requestSubmit();
-        $("analysisState").focus();
-        $("inspectState").scrollIntoView({ block: "start" });
+        StateExplorer.open(button);
       };
       cell.append(button);
     }
@@ -1487,7 +1484,8 @@ function clearCertificate() {
   $("certificateLevel").value = "";
 }
 analysis.addEventListener("close", () => {
-  ++analysisRequest;
+  if (analysis.open) return;
+  StateExplorer.reset();
   clearCertificate();
 });
 
@@ -1532,9 +1530,8 @@ $("certificateLevel").onchange = () => { if (artifact) inspectCertificate(); };
 
 let analysisLevel = "none", beforeCompression = false, selectedPair, inspectedState;
 function setInspector(pre, state, count) {
-  ++analysisRequest;
+  StateExplorer.reset();
   beforeCompression = pre;
-  $("analysisState").hidden = true;
   $("stateNumber").labels[0].textContent = pre ? "Analysis state" : "LR state";
   $("stateRange").textContent = pre ? "Before compression" : "0–" + (count - 1);
   if (pre) $("stateNumber").removeAttribute("max");
@@ -1543,6 +1540,7 @@ function setInspector(pre, state, count) {
 }
 
 async function showAnalysis(compare, replay = false, certificate = false, table = "none", pre = false, pair) {
+  StateExplorer.reset();
   selectedPair = null;
   $("lookahead").hidden = true;
   $("lookahead").replaceChildren();
@@ -1603,11 +1601,12 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
       catch (error) { $("analysisSummary").textContent = error.message; }
     }
     let linked;
-    function inspectCell(selection) {
-      setInspector(true, selection.state);
-      $("inspectState").requestSubmit();
-      $("analysisState").focus();
-      $("inspectState").scrollIntoView({block:"start"});
+    function inspectCell(cell, button) {
+      setInspector(true, cell.state);
+      StateExplorer.open(button, cell, () => {
+        if (selectedPair) setInspector(true, selectedPair.selection.state);
+        else setInspector(pre, initialState, states);
+      });
     }
     // Keep the actual input's conflicts together. Preserve the generator's
     // order within both groups and each report's original case numbers.
@@ -1624,7 +1623,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
         compareLookahead(report, initial, current => {
           selectedPair = current;
           setInspector(true, current.selection.state);
-        }, () => inspectCell(selectedPair.selection), () => {
+        }, (_, button) => inspectCell(selectedPair.selection, button), () => {
           const previous = selectedPair;
           selectedPair = null;
           $("lookahead").hidden = true;
@@ -1637,6 +1636,7 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
       if (report === match?.report) linked = () => show(match.pair);
     }
     linked?.();
+    return true;
   } catch (error) {
     if (request !== analysisRequest || !analysis.open) return;
     $("analysisSummary").textContent = replay ? "Could not replay this input." : "Could not build the grammar.";
@@ -1653,26 +1653,7 @@ $("compareInput").onclick = () => showAnalysis(true, true);
 $("replayMode").onchange = () => showAnalysis(true, true);
 $("optimizationLevel").onchange = () => showAnalysis(true, $("compareInput").getAttribute("aria-pressed") === "true");
 
-$("inspectState").onsubmit = async event => {
-  event.preventDefault();
-  const request = ++analysisRequest;
-  const details = $("analysisState");
-  details.hidden = false;
-  details.textContent = "Loading LR items…";
-  const state = $("stateNumber").valueAsNumber;
-  // Only share a rendered state. The number field may contain an unsent edit.
-  inspectedState = null;
-  const level = $("stateTable").hidden ? analysisLevel : $("stateLevel").value;
-  const target = {op:"state", index:state, level, analysis:beforeCompression};
-  try {
-    const text = await engine().state(grammar.value, state, level, target.analysis);
-    if (request !== analysisRequest || !analysis.open) return;
-    details.textContent = text;
-    inspectedState = target;
-  } catch (error) {
-    if (request === analysisRequest && analysis.open) details.textContent = error.message;
-  }
-};
+StateExplorer.setup();
 
 const breakpoints = new Set();
 let breakpointSource, breakpointTable;
@@ -1943,8 +1924,14 @@ function configureInput(model, start) {
   inputInfo();
 }
 
+let lastEdit;
 function edited(event) {
-  revision++;
+  // A single multiline insertion can fire thousands of input events, all
+  // exposing the final value. Invalidate and redraw once per actual edit.
+  // A run or document switch advances revision even for identical text.
+  const field = event.target;
+  if (lastEdit?.revision === revision && lastEdit.field === field && lastEdit.value === field.value) return;
+  lastEdit = {revision:++revision, field, value:field.value};
   selection++;
   if (event.target === grammar) {
     highlight();

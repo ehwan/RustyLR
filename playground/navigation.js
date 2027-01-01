@@ -154,7 +154,6 @@ const Navigation = (() => {
         if (target.op === "state" && analysis.open && !$("inspectState").hidden) {
           $("stateNumber").value = target.index;
           $("inspectState").requestSubmit();
-          $("analysisState").scrollIntoView({block:"nearest"});
         }
         return;
       case "optimization":

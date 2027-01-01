@@ -16,7 +16,15 @@ check(async open => {
   };
   const big = readFileSync(join(__dirname, "../rusty_lr_parser/src/parser/parser.rustylr"), "utf8");
   const lines = big.split("\n");
+  // Chromium can issue an input event for every line of one insertion.
+  // Repeated notifications of the same value must leave the view intact.
   await p.fill("#grammar", big);
+  assert.ok(await p.evaluate(() => {
+    const before = document.querySelector("#tree p");
+    for (let i = 0; i < 20; i++)
+      document.querySelector("#grammar").dispatchEvent(new Event("input", {bubbles:true}));
+    return before && before === document.querySelector("#tree p");
+  }));
   await selectLine(p, 777);
   assert.equal(await selected(p), lines[776]);
   assert.ok(await p.inputValue("#grammar") === big);
