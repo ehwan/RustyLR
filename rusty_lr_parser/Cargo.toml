@@ -19,6 +19,10 @@ rusty_lr_core = { version = "5.2.0", path = "../rusty_lr_core", features = [
 ] }
 syn = { version = "3.0", features = ["extra-traits", "full", "visit"] }
 
+[dev-dependencies]
+# Only the generator's unit tests request the builder capture hook.
+rusty_lr_core = { path = "../rusty_lr_core", features = ["verification-tests"] }
+
 [features]
 default = []
 # Carry source occurrences and list roles through Playground table optimization.

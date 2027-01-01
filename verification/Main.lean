@@ -1,3 +1,4 @@
+import RustyLR.Conflict
 import RustyLR.Counted
 import RustyLR.DFSTables
 import RustyLR.Early
@@ -179,13 +180,18 @@ def fragment (records : Records) : Except String Unit := do
   | #[("merge",v)] =>
     let (rules,w) ← decode v
     Lookahead.check rules w
-  | #[("tables",v)] =>
+  | #[("tables",v)] | #[("tables",v), ("ambiguities",_)] =>
     let (header, stages, rows) ← decode v
     let ⟨builder,changes,output,route⟩ ← checkTables header stages rows none
     Language.verify (Language.view builder.trace.source) (Language.view header.final)
       (Language.normalize builder.trace changes).toList
     checkSharing route.sharing (productionShapes header.final) output
     LR.checkBuilder builder
+    if let some (_,data) := records[1]? then
+      let (sites,runs) : List Conflict.Site × List Conflict.Witness ← decode data
+      if sites.length != runs.length then
+        throw s!"incomplete ambiguity evidence (reported {sites.length}, completed {runs.length})"
+      unless Conflict.check builder sites runs do throw "invalid ambiguity evidence"
   | #[("encoding",v)] =>
     let p : Encoding.Payload ← decode v
     -- A counted layout also needs the private productions and the row map.

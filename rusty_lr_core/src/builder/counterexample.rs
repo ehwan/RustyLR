@@ -1029,6 +1029,8 @@ where
 
 pub(super) struct ConflictAnalysis<'a, T, N> {
     primary: Analysis<'a, T, N>,
+    #[cfg(feature = "verification-tests")]
+    pub(super) evidence: Option<super::AmbiguityEvidence<TerminalSymbol<T>>>,
     tracking: Option<Box<AmbiguityTracking<'a, T, N>>>,
 }
 
@@ -1046,6 +1048,11 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> ConflictAnalysis<'a, T, N> {
     ) -> Self {
         Self {
             primary: Analysis::new(grammar, states),
+            #[cfg(feature = "verification-tests")]
+            evidence: grammar
+                .ambiguity_evidence
+                .as_ref()
+                .map(|_| Default::default()),
             tracking: grammar.confirmed_ambiguities.as_ref().map(|_| {
                 Box::new(AmbiguityTracking {
                     extra: Analysis::new(grammar, states),
@@ -1140,6 +1147,9 @@ where
             if !lr.confirm_merge(
                 augmented_name,
                 &a.stack.state_key(),
+                #[cfg(feature = "verification-tests")]
+                // Extra shift-item probes do not issue another report.
+                search.evidence.as_mut().filter(|_| pending.is_empty()),
                 [&a.stack, &b.stack]
                     .map(|stack| stack.frames.iter().filter_map(|f| f.tree.as_ref())),
                 |t| {
@@ -1568,6 +1578,21 @@ where
             b,
             Some(analysis),
         ) {
+            // Use the pair actually reported, even when suffix search failed.
+            #[cfg(feature = "verification-tests")]
+            if let Some(out) = &mut analysis.evidence
+                && let ConflictCounterexample::Ambiguous {
+                    branch1_action,
+                    branch2_action,
+                    ..
+                } = &ce
+            {
+                let actions = [branch1_action, branch2_action].map(|action| match action {
+                    ConflictAction::Shift { .. } => None,
+                    ConflictAction::Reduce { production_idx } => Some(*production_idx),
+                });
+                out.sites.push((state_id, term, actions));
+            }
             results.push(ce);
         } else {
             coverage.incomplete = true;

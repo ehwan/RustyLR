@@ -240,3 +240,16 @@ The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `ver
 [Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 
 CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.
+
+### Ambiguity replay
+
+The generator's `verification-tests` unit tests collect each reported ambiguity before display sampling. The [conflict search](../rusty_lr_core/src/builder/counterexample.rs) records the state, lookahead and action pair. Separately, the [builder](../rusty_lr_core/src/builder/lookahead/replay.rs) keeps the selected follow token and searches for one common continuation through EOF. Exhausting that budget leaves the completion unknown and fails the test for missing evidence. It cannot change the diagnostic.
+
+Only the internal `--fragment` check accepts an `ambiguities` record alongside `tables`. [Conflict.check_sound](RustyLR/Conflict.lean) requires distinct reported sites and a witness for each. On the reconstructed `early.raw` table, the two [DFS executions](RustyLR/Postorder.lean) share a virtual start, input word and history, including reductions on the held token. Both must take the reported actions from the same configuration and accept through EOF. This verifies the supplied syntax claims. It does not establish search completeness, source items behind a shift, semantic acceptance or recovery behavior.
+
+After building the checker, run the focused tests from the repository root.
+
+```sh
+cargo test -p rusty_lr_parser --features verification-tests --lib grammar::verification::tests::ambiguity
+cargo test -p rusty_lr_core --features builder --lib completion_holds_the_follow
+```

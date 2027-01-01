@@ -174,8 +174,7 @@ impl Grammar {
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
-    pub(super) fn verify_translation(&self) {
-        self.clear_encoding();
+    fn table_fragment(&self) -> Value {
         // Analysis can stop here, before code generation. Replay the same
         // state and normalization evidence that accompanies a complete file.
         let evidence = self.evidence.borrow();
@@ -183,11 +182,55 @@ impl Grammar {
             .iter()
             .filter(|r| r[0] == "normalization" || r[0] == "early")
             .collect::<Vec<_>>();
-        check_fragments(&[json!([
+        json!([
             "tables",
             [self.certificate_header(), [stages, self.tables()]]
-        ])])
-        .unwrap_or_else(|e| panic!("table validation failed: {e}"));
+        ])
+    }
+
+    #[cfg(all(test, feature = "verification-tests"))]
+    fn ambiguities(&self) -> (Vec<Value>, Vec<Value>) {
+        let evidence = self
+            .builder
+            .ambiguity_evidence
+            .as_ref()
+            .expect("ambiguity capture disabled");
+        let sites = evidence
+            .sites
+            .iter()
+            .map(|&(state, t, [a, b])| json!({"state": state, "term": term(t), "a": a, "b": b}))
+            .collect();
+        let runs = evidence
+            .runs
+            .iter()
+            .map(|(input, [left, right])| {
+                let [Term::VirtualStart(start), tokens @ .., Term::Eof] = input.as_slice() else {
+                    panic!("ambiguity evidence lacks the virtual start or EOF");
+                };
+                let tokens = tokens
+                    .iter()
+                    .map(|t| t.to_term().expect("expected terminal class"))
+                    .collect::<Vec<_>>();
+                // Include reductions on the held token in the shared history.
+                let n = left.iter().zip(right).take_while(|(x, y)| x == y).count();
+                json!({
+                    "start": start, "tokens": tokens, "history": &left[..n],
+                    "left": &left[n..], "right": &right[n..]
+                })
+            })
+            .collect();
+        (sites, runs)
+    }
+
+    #[cfg(all(test, feature = "verification-tests"))]
+    pub(super) fn verify_translation(&self) {
+        self.clear_encoding();
+        let mut records = vec![self.table_fragment()];
+        let (sites, runs) = self.ambiguities();
+        if !sites.is_empty() || !runs.is_empty() {
+            records.push(json!(["ambiguities", [sites, runs]]));
+        }
+        check_fragments(&records).unwrap_or_else(|e| panic!("table validation failed: {e}"));
     }
 
     #[cfg(all(test, feature = "verification-tests"))]
