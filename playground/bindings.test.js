@@ -131,7 +131,10 @@ test("a valueless list links two distinct occurrences to the same source pattern
   const broken = await run(examples[9]);
   const link = broken.trace.origins.find(o => o.list?.length === 2);
   delete link.list;
-  assert.equal(broken.model.inspect(broken.roots[0]).rows[0].items, null);
+  const row = broken.model.inspect(broken.roots[0]).rows[0];
+  assert.equal(row.items, null);
+  assert.equal(Bindings.listText(broken.trace, row.node), null);
+  assert.equal(Bindings.listChildren(broken.trace, row.node), row.node.children);
 });
 
 test("left and right recursion, discarded values and trailing separators agree", async () => {
@@ -221,6 +224,37 @@ test("three identical normalized right-hand sides keep their original item ordin
 
 const optimized = ["balanced", "speed", "size"];
 const signature = rows => rows.map(r => [r.label, r.span, r.raw, r.marks, r.items && signature(r.items)]);
+
+test("list drawings preserve item nodes, separators and nested lists across table layouts", async () => {
+  for (const level of ["none", ...optimized]) {
+    for (const [expr, input, labels] of [
+      ["A+", "aaa", ["A", "A", "A"]],
+      ["A*?", "aaa", ["A", "A", "A"]],
+      ["A{1,12}", "aaaaa", Array(5).fill("A")],
+      ["$sep(A, ',', trailing)", "a,a,a,", ["A", ",", "A", ",", "A", ","]],
+      ["$sep(A, A)", "aaaaa", Array(5).fill("A")],
+    ]) {
+      const grammar = "%start S; S: xs=" + expr + "; A: 'a';";
+      const { trace, rows: [[{node}]] } = await run({grammar, input}, level);
+      const raw = [...node.children];
+      const shown = Bindings.listChildren(trace, node);
+      assert.deepEqual(shown.map(x => x.label), labels, expr + " " + level);
+      assert.deepEqual(shown.map(x => x.from), labels.map((_, i) => i));
+      assert.deepEqual(node.children, raw);
+      assert.ok(Bindings.entries(trace, node).every(item => shown.includes(item)));
+    }
+    const { trace, rows: [[{node}]] } = await run(examples[2], level);
+    assert.equal(Bindings.listText(trace, node), '[["a", "bc"], ["d", "ef"], ["g"]]');
+    const omitted = await run(examples[12], level);
+    assert.equal(Bindings.listText(omitted.trace, omitted.rows[0][0].node), '["!", null, "!"]');
+    const nested = Bindings.listChildren(trace, node);
+    assert.deepEqual(nested.map(x => [x.from, x.to]), [[0,4],[4,5],[5,9],[9,10],[10,11]]);
+    assert.deepEqual(Bindings.listChildren(trace, nested[0]).map(x => x.label), ["Word", ",", "Word"]);
+  }
+  const {trace, roots: [root]} = await run({grammar: "%start S; S: S 'x' | 'x';", input: "xxx"});
+  assert.equal(Bindings.listChildren(trace, root), root.children);
+  assert.equal(root.children[0].children[0].label, "S");
+});
 
 test("optimized tables preserve the source rows for every accepted path in the examples", async () => {
   for (const example of [...examples, ...require("./guided.json")]) {

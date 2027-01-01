@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="diagrams.css">
   <link rel="stylesheet" href="cases.css">
   <link rel="stylesheet" href="share.css">
+  <link rel="stylesheet" href="profile.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -39,6 +40,8 @@
   <script defer src="replay-diff.js"></script>
   <script defer src="diagrams.js"></script>
   <script defer src="cases.js"></script>
+  <script defer src="profile-preview.js"></script>
+  <script defer src="profile.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -159,7 +162,10 @@
         <textarea id="input" rows="1" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"
           autocorrect="off" placeholder="Empty input"></textarea>
       </div>
-      <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
+      <div class="parseActions">
+        <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
+        <button id="profile" aria-haspopup="dialog" title="Find shift/reduce examples and compare DFS priorities"><i data-icon="fork"></i>Profile</button>
+      </div>
       <div class="about">
         <span id="inputMode"></span><span>Rust actions off</span>
         <button id="showCases" aria-haspopup="dialog" disabled>Cases</button>
@@ -393,6 +399,89 @@
     </div>
   </dialog>
 
+  <dialog id="dfsProfile" aria-labelledby="profileTitle">
+    <div class="profileHeader">
+      <div class="row">
+        <h2 id="profileTitle"><i data-icon="fork"></i>Backtracking profile</h2>
+        <button class="shareView" id="shareProfile" aria-label="Share profile" aria-haspopup="dialog" disabled><i data-icon="link"></i><span>Share view</span></button>
+        <form method="dialog"><button aria-label="Close profile"><i data-icon="close"></i></button></form>
+      </div>
+      <div class="profileScope">
+        <span>Syntax only</span>
+        <label id="profileStartLabel" hidden>Start <select id="profileStart"></select></label>
+        <span id="profileStartName"></span>
+        <span>Table <code>none</code> · Rust actions, recovery, merges and batch pruning off</span>
+      </div>
+    </div>
+    <section id="profileEdit" hidden aria-labelledby="editTitle">
+      <div class="row editNav">
+        <button id="backToProfile"><i data-icon="prev"></i>Back to profile</button>
+        <label id="editScope">Edit scope <select id="editLocation"></select></label>
+      </div>
+      <div class="editHeader">
+        <div>
+          <h3 id="editTitle">Grammar preview</h3>
+          <div class="editExpression"><code id="editFrom"></code> → <code id="editTo"></code></div>
+        </div>
+        <span id="editAt"></span>
+      </div>
+      <p id="editStatus" role="status"></p>
+      <div id="editResults" hidden>
+        <div id="editWork"></div>
+        <p class="hint">Work counts shifts and reductions to the first result or failure and across all paths. Select an input to inspect its results.</p>
+        <div class="editSelection">
+          <h3 id="editInput"></h3>
+          <span id="editChange"></span>
+        </div>
+        <div id="editReadings"></div>
+        <p class="hint">Preview uses the same inputs and start with a rebuilt table. Check Rust values, side effects and recovery with the generated parser.</p>
+      </div>
+    </section>
+    <div class="profileLayout">
+      <section class="profileMain" aria-label="Compare paths">
+        <div class="row profileTools">
+          <label id="profileSiteLabel" for="profileSite" hidden>Conflict <select id="profileSite"></select></label>
+          <button id="profileFind" title="Generate complete inputs from this grammar"><i data-icon="search"></i>Find examples</button>
+          <button id="restoreInputs" hidden><i data-icon="reset"></i>Restore my inputs</button>
+          <button id="jumpInputs">Inputs &amp; weights</button>
+        </div>
+        <p id="profileSearch" class="hint" hidden></p>
+        <div id="profileMessage" role="status"></div>
+        <div id="profileReport" hidden>
+          <div id="profileExamples" role="group" aria-label="Shift and reduce examples"></div>
+          <div class="row profileDecision">
+            <label for="profileVisit">Visit <select id="profileVisit"></select></label>
+            <div class="row">
+              <button id="profilePrev" aria-label="Previous visit"><i data-icon="prev"></i></button>
+              <button id="profileNext" aria-label="Next visit"><i data-icon="next"></i></button>
+            </div>
+          </div>
+          <code id="profileFocus" hidden></code>
+          <div id="profileVisits" class="profileVisit"></div>
+          <details id="profileTrees">
+            <summary>Tree previews and action details<i data-icon="down"></i></summary>
+            <div></div>
+          </details>
+          <div id="profileHint"></div>
+        </div>
+      </section>
+      <section class="profileSide" aria-labelledby="profileInputsTitle">
+        <div class="row">
+          <h3 id="profileInputsTitle">Inputs &amp; weights</h3>
+          <button id="clearWeights">Clear weights</button>
+        </div>
+        <div id="profileInputs"></div>
+        <div class="row profileTools">
+          <button id="addCase">+ Add input</button>
+          <button id="compareCases">Compare paths</button>
+        </div>
+        <p id="profileStatus" role="status"></p>
+        <div id="profileWork" hidden></div>
+        <button id="jumpExamples">Back to examples ↑</button>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="analysis" aria-labelledby="analysisTitle">
     <form method="dialog"><button aria-label="Close analysis"><i data-icon="close"></i></button></form>
     <button class="shareView dialogShare" aria-haspopup="dialog">Share view</button>
@@ -567,6 +656,11 @@
       <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
       <p>With three or more ordinary branches, choose <strong>Compare</strong> to find the first different choice on two paths. Pin the pair to inspect the same token or compare final groupings. Choose <strong>Change pair</strong> to restore the full list.</p>
       <p>Open <strong>Edit precedence</strong> and choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
+    </details>
+    <details name="guideSection" id="profileGuide">
+      <summary>Backtracking and list preferences<i data-icon="down"></i></summary>
+      <p>Open <strong>Guided → DFS preferences</strong> and choose <strong>Profile</strong>. For your own grammar, use <strong>Find examples</strong>. Select <strong>Both</strong> to compare two successful readings at one decision. Enter weights only if you know how often those inputs occur.</p>
+      <p>Choose <strong>Preview edit</strong> to try <code>Spec+ → Spec+?</code>. It rebuilds a copy and replays every input. Select a row to inspect the result order. <strong>Edit scope</strong> appears for repeated patterns. <strong>Open copy</strong> opens a separate document. Check Rust actions with the generated parser.</p>
     </details>
     <details name="guideSection" id="stateGuide">
       <summary>Context and breakpoints<i data-icon="down"></i></summary>

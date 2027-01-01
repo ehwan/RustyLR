@@ -11,6 +11,8 @@ Read the relevant skill before working on its topics, including related tests an
 
 Before brainstorming, check the [research log](research/README.md) for earlier attempts. If you revisit an idea, explain what has changed. Record useful negative results and unresolved questions there when the investigation ends.
 
+The [backtracking profiler study](research/backtracking-profiler/README.md) covers C examples, DFS preference suggestions and prototypes for the CLI and Playground.
+
 ## Documentation
 
 Update the affected documentation alongside specification, API or behavior changes. Keep each detailed explanation in one place. Elsewhere, summarize what the reader needs and link to the details.
@@ -33,5 +35,6 @@ Preserve heading anchors used by diagnostics. When editing Markdown, verify that
 
 ## Communication
 
+- Always use English for user-facing text in RustyLR, including CLI output, diagnostics, prompts, Playground labels, accessibility text and research prototypes. Preserve user-provided content.
 - When asked to write a pull request, provide the title and description in professional English in raw Markdown blocks for copying.
 - If you create an implementation plan artifact, also print the full plan in chat for WSL displays that cannot render it.

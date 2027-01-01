@@ -156,6 +156,41 @@ const Bindings = (() => {
     return visit(root) ? items : null;
   }
 
+  function formatItem(value) {
+    return Array.isArray(value) ? "[" + value.map(formatItem).join(", ") + "]" : JSON.stringify(value);
+  }
+
+  // List items are source matches. A user nonterminal remains one item,
+  // even if it contains a list or matches several tokens.
+  function listText(trace, root) {
+    function values(node) {
+      const items = entries(trace, node);
+      if (!items) return null;
+      return items.map(item => item.omitted ? null : values(item) ??
+        trace.chars.slice(item.from, item.to).join(trace.mode === "char" ? "" : " "));
+    }
+    const list = values(root);
+    return list && formatItem(list);
+  }
+
+  // Inline a child only if lowering identified it as another block of
+  // this repetition. Retain nested items, separators and real node IDs.
+  function listChildren(trace, root) {
+    const result = [];
+    function add(node) {
+      const roles = origin(trace, node)?.list;
+      if (!roles) return false;
+      const blocks = new Set(roles.filter(([, role]) => role === "list").map(([i]) => i));
+      for (const [i, child] of node.children.entries()) {
+        if (blocks.has(i)) {
+          if (!add(child)) return false;
+        } else result.push(child);
+      }
+      return true;
+    }
+    return add(root) ? result : root.children ?? [];
+  }
+
   function model(trace, grammar, text) {
     const source = offsets(grammar), input = inputRange(trace, text);
     function row(node, label, slot, level = 0, untypedList = false) {
@@ -208,7 +243,7 @@ const Bindings = (() => {
     }
     return { inspect, declaration };
   }
-  return { model, origin, entries, inputRange, offsets };
+  return { model, origin, entries, listChildren, listText, formatItem, inputRange, offsets };
 })();
 
 if (typeof module !== "undefined") module.exports = { Bindings, BindingExamples };

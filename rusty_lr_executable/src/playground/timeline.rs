@@ -180,7 +180,7 @@ pub(super) fn actions(g: &Grammar, state: usize, term: Term) -> Vec<Action> {
     actions
 }
 
-fn goto(g: &Grammar, state: usize, lhs: usize) -> Result<usize, String> {
+pub(super) fn goto(g: &Grammar, state: usize, lhs: usize) -> Result<usize, String> {
     let row = &g.states[state].shift_goto_map_nonterm;
     row.binary_search_by_key(&lhs, |x| x.0)
         .map(|i| row[i].1.state)

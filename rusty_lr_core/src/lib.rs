@@ -35,6 +35,9 @@ pub mod builder;
 /// module for core parser functionality
 pub mod parser;
 
+#[cfg(feature = "profile")]
+pub mod profile;
+
 /// centralized compatibility versions
 #[doc(hidden)]
 pub mod versions;

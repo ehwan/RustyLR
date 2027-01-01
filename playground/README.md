@@ -10,7 +10,7 @@ Use the search button beside the example selector to find a sample by name, path
 
 **Guide** starts with an action for the current grammar or trace. Open a section for details or choose **Input guide** to go straight to grammar and input help. On phones, **Files** contains open, save and share actions.
 
-Use the selector above the editor. **Guided** includes a list folding example. **Examples**, **Diagnostics**, **Benchmarks** and **Repository** load the project's tracked `.rustylr` files with editable inputs. **Reset** restores the original grammar and input.
+Use the selector above the editor. **Guided** includes examples of list folding and [DFS preferences](#profile-backtracking). **Examples**, **Diagnostics**, **Benchmarks** and **Repository** load the project's tracked `.rustylr` files with editable inputs. **Reset** restores the original grammar and input.
 
 Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmarks → Repetition stress** for folded shifts or **Examples → JSON** for nested values. Choose **Error recovery** to [step through a syntax error](#follow-error-recovery). **Diagnostics → Recovery** also exercises competing reductions on the synthetic symbol.
 
@@ -120,6 +120,55 @@ Choose **Compare lookahead** in an unresolved conflict or follow a [Lookahead li
 
 The CLI command `rustylr playground grammar.rustylr --analyze --json` returns the same evidence at `none`. A diagnostic with these examples has a `lookahead` array. Its one-based `number` matches the displayed case. `selection` contains the analysis state, terminal class key and ordered action IDs for this build. `result.kind` is `bounded`, `unbounded` or `unknown`. Re-run analysis after editing a grammar. The [scope limits](#scope) apply to all views.
 
+## Profile backtracking
+
+Open the [guided profile](index.html#profile) in a local build, or choose **Profile** next to **Run parser**. With an empty input or the original **Guided → DFS preferences** example, the Playground searches the grammar automatically. Otherwise, choose **Find examples**. **Restore my inputs** brings back your inputs and weights. Use **Compare paths** to analyze those inputs, including an empty string. The same [CLI report](../rusty_lr_executable/README.md#compare-dfs-preferences) supports text and JSON.
+
+Choose a conflict by state and lookahead. **Shift only** means a complete parse succeeds through the shift and none through any competing reduction at that visit. **Reduce only** means at least one reduction succeeds and the shift fails. **Both** needs a success on each side at the same visit. Select a card to inspect that exact decision. Use **Visit** or its arrows to review every occurrence. A second visit can produce a different answer on the same input. The highlighted token is the lookahead at that decision. Positions start at zero.
+
+The search tries short prefixes from the selected start and completes them using the LR stack. It replays each candidate from the start. Only complete syntax traces count. The search tries up to three contexts per state and checks at most 128 candidates of up to 48 tokens, returning at most 16 inputs. The cell count includes all start symbols. A missing example is inconclusive. Named tokens use `%token` names and byte inputs must be valid UTF-8. Generated inputs carry no statistical weight.
+
+The guided example has one decision on `x`. Should `Spec+` take another item or leave `x` for `End`? Only the shift path accepts `ixp` and only the reduction path accepts `ixa`. Both accept `ix`. Select **Both**. The two panels show the first differing groups around the lookahead in one successful tree per action. **Shift** shows `Spec+ ["i", "x"]`. **Reduce** shows `Spec+ ["i"]` and `End "x"`. Highlighting uses the input position, so you can tell repeated items apart. Expand **Tree previews and action details** for the production and the surrounding tree.
+
+A repetition shows one array of matched input in source order. Each item can span several tokens. A separated list omits its delimiters, nested lists keep their boundaries and duplicate items remain separate. `[]` means no items, `[""]` means one empty match and `[null]` marks an omitted optional item. These are syntax matches. The Playground never runs Rust actions to compute values.
+
+Choose the reading of `ix` you expect first. **Copy JSON** exports the expectation for this visit using the original branch numbering. **Clear choice** removes it. A different choice at another visit flags conflicting preferences. **Share view** includes the inputs, weights and selected visit. Choices stay local. Reopening a generated view checks the examples again before restoring any weights.
+
+Weights are optional and independent of this choice. For `ix`, `ixp` and `ixa` try the following counts in order.
+
+| Input counts | Shift first | Reduce first | Exhaust all paths |
+|---|---:|---:|---:|
+| 0, 40, 60 | 840 | 860 | 920 |
+| 0, 20, 80 | 820 | 780 | 860 |
+
+Each count is a number of independent parses. A zero keeps a witness visible without including it in the totals. **Clear weights** removes the workload assumption. The report never applies an edit. Changing an input invalidates the comparison and its choices.
+
+The report walks the `none` table, without batch pruning, recovery, Rust actions or merges. A repeated shift consumes a token position already reached by another path. The profile charges it once to the most recent restore. The conflict list ranks repeated shifts before restore counts, across all paths and before weighting. Counts of visits can include nested paths on the same input.
+
+The work table counts **shifts and reductions** until the first syntax success or exhaustion. Trying action `k` first moves its entire subtree ahead at every visit to that one cell. The other alternatives keep their relative order. Exhaustive syntax work stays constant under this permutation. The first branch and the order of later results can change even on a tie. A missing example is inconclusive. Up to 16 inputs are supported, each subject to the [trace limits](#scope).
+
+For a shift and one competing reduction, the profiler looks for the written list in the successful trees. A shared internal reduction can belong to both `Spec*` and `Spec+`. When the observed callers disagree, the profiler withholds the edit. For a confirmed list, the hint can show a [greedy or lazy](../SYNTAX.md#greedy-and-lazy-quantifiers) spelling and source lines. Choose a line to select that pattern in the editor. Open **Profile** again without editing the grammar or input to resume your comparison. A source edit can affect more than one table cell.
+
+### Preview a grammar edit
+
+Choose **Preview edit** next to a list hint such as `Spec+ → Spec+?`. This changes a copy of the grammar, rebuilds its table and replays the same start, inputs and optional counts. Generated examples stay fixed. If a pattern occurs more than once, use **Edit scope** to compare changing all listed occurrences with editing just one. The locations refer to parsed list patterns. Rust code and comments stay intact.
+
+Select an input in the table to see the original and edited results. In **DFS preferences**, changing `Spec+` to `Spec+?` gives these counts.
+
+| Input | First result | All paths | Effect |
+|---|---:|---:|---|
+| `ix` | 8 → 6 | 12 → 12 | The two results swap. `x` now belongs to `End` in the first result. |
+| `ixp` | 9 → 11 | 11 → 11 | Same result, more work to reach it. |
+| `ixa` | 8 → 7 | 8 → 8 | Same result, less work to reach it. |
+
+![The lazy list gives a different first reading for ix and raises the weighted first-result count from 840 to 860.](profile-preview.png)
+
+**Result 1 · was #2** means the edited grammar returned the original second syntax tree first. The comparison uses complete trees with list items in source order. It distinguishes written alternatives, matches duplicates one at a time and checks later results even if the first one stays the same. The panels show compact excerpts. When both grammars reject an input, compare the furthest position and expected tokens. A failed build or incomplete trace makes the preview inconclusive.
+
+**Open copy** opens the selected grammar and input in a separate document. **Back to profile** or Escape restores your choices. **Share view** preserves the preview and input selection. Its [CLI command](#reproduce-a-view-in-the-cli) pins the inputs for comparison.
+
+Exhaustive work can change when the new table splits a shared path. [Measure the generated parser](../RUNTIME.md#profile-a-generated-parser) for actual replay attempts and Rust action rejections. The [C study](../research/backtracking-profiler/README.md) shows why the two measures can disagree.
+
 ## Compare optimizations
 
 Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `speed` or `size`. The selected levels override `%optimize` for this comparison. **Inspect step** on either **All paths** track changes the main tree to that table and step.
@@ -202,6 +251,8 @@ In **Diagnostics → Multiple**, run `2pbcy` with the **none** table. Under **Af
 ![Two stacks after 2pbc. Branch 1 rejects y and Branch 2 can shift it.](branches.png)
 
 For two ordinary paths with a rejection, the cards compare the first rejected token at the same input position on both paths. They omit identical stack entries at the bottom and show the expected tokens after the dot. The badges give the final outcomes. Select **EOF** for the selected branch's result. A state with one LR item shows it below the tree during comparison. Open **Context** to see all items. Other branch lists open each branch's result directly.
+
+The tree groups the items of a repetition under one node, regardless of the direction of the generated recursion. Hover or focus the list to see its array. Separators remain clickable in the tree. Select an item to jump to its own step. The timeline and **Context** retain the original reductions, including generated helpers. User-written recursive productions keep their original shape.
 
 When the tree extends beyond the viewport, **Center** returns to the top of the stack. **Fit** shows the whole drawing. On large trees, use **−** and **+** on a nonterminal to hide or show its descendants. A collapsed node shows their count and the half-open input range. Bindings and recovery keep their own views. Tab into the tree once, then use ↑ and ↓ for parent and first child, ← and → for siblings, Home for the top of the stack, C to toggle a subtree and Enter to select a node.
 
@@ -308,6 +359,8 @@ The [Pages workflow](../.github/workflows/playground.yml) builds and tests the C
 The parity test compares bundled sources, paired replays and optimization reports for all three target levels. It also checks all three planning modes on every bundled input at `balanced`. It checks analysis, diagrams and empty-input traces for every tracked grammar, plus complete sessions and generator state listings at all four levels on selected inputs. Set `RUSTYLR_CLI` to the binary path if you use a custom target directory.
 
 ## Verification
+
+Run `node playground/check-profile.cjs` with Playwright for the profile dialog, input weights, shared examples, list navigation, edit scopes and independent copies at desktop and phone widths.
 
 Run `node --test playground/cases.test.js` for grouping, order and input modes. Use `node playground/check-cases.cjs` with Playwright to check saved baselines, copies, cancellation and small screens.
 

@@ -72,6 +72,7 @@ const Navigation = (() => {
   }
 
   function current() {
+    if ($("dfsProfile").open) return DfsProfile.destination();
     if (railroad.open) {
       const diagram = {op:"diagram", rule:$("railRule").value};
       if (!$("graphPanel").hidden) {
@@ -170,6 +171,10 @@ const Navigation = (() => {
       case "optimization":
         $("optimizationLevel").value = target.level;
         return showAnalysis(true);
+      case "profile":
+        if (![...startRule.options].some(o => o.value === target.start)) throw Error("Unknown start symbol.");
+        startRule.value = target.start;
+        return openProfile(target);
       case "replay":
         if (target.start && ![...startRule.options].some(o => o.value === target.start))
           throw Error("Unknown start symbol.");
@@ -272,7 +277,11 @@ const Navigation = (() => {
     if (active || revision || selection) return;
     await navigate();
     if (!active && !revision && !pending) {
-      if (location.hash === "#bindings") {
+      if (location.hash === "#profile") {
+        examplePicker.value = "guided/profile";
+        await loadExample();
+        return openProfile();
+      } else if (location.hash === "#bindings") {
         examplePicker.value = "bindings/no-values";
         treeLevel.value = "grammar";
       } else if (location.hash === "#call") {

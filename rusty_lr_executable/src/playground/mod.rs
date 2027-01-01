@@ -5,8 +5,10 @@
 mod bindings;
 pub mod certificate;
 mod diagram;
+pub mod lists;
 pub mod lookahead;
 mod optimization;
+pub mod profile;
 pub mod replay;
 pub mod state;
 mod timeline;
@@ -308,6 +310,15 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
     #[serde(tag = "op", rename_all = "lowercase")]
     enum Request {
         Samples,
+        Profile {
+            source: String,
+            #[serde(default)]
+            inputs: Vec<String>,
+            start: Option<String>,
+            weights: Option<Vec<u32>>,
+            preview: Option<String>,
+            occurrence: Option<usize>,
+        },
         Bindings {
             #[serde(default)]
             recovery: bool,
@@ -370,6 +381,21 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             level,
             document,
         } => json(&certificate::inspect(&source, level.as_deref(), &document)?),
+        Request::Profile {
+            source,
+            inputs,
+            start,
+            weights,
+            preview,
+            occurrence,
+        } => json(&profile::run(
+            &source,
+            inputs,
+            start.as_deref(),
+            weights.as_deref(),
+            preview.as_deref(),
+            occurrence,
+        )?),
         Request::Samples => Ok(SAMPLES.as_bytes().to_vec()),
         Request::Bindings {
             recovery,

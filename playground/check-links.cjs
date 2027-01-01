@@ -30,6 +30,20 @@ async function check(browser) {
   p.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   p.setDefaultTimeout(5000);
   try {
+    const profile = ["playground", "--sample", "guided/profile", "--profile"];
+    await p.goto(reports(...profile)[0]);
+    await p.waitForSelector("#profileExamples button");
+    assert.deepEqual(await p.locator("#profileExamples code").allTextContents(), ['"ixp"', '"ixa"', '"ix"']);
+    assert.match(await p.textContent("#profileSearch"), /Generated/);
+    await p.goto(reports(...profile, "--case", "ixp", "--case", "ixa", "--weights", "0,40,60")[0]);
+    await p.waitForSelector("#profileWork .weighted");
+    assert.deepEqual(await p.locator("#profileWork .weighted > *").allTextContents(), ["Weighted","840","860","920"]);
+    assert.match(await p.textContent("#profileSearch"), /Observed/);
+    await p.goto(reports(...profile, "--preview=Spec+", "--occurrence", "1")[0]);
+    await p.waitForSelector("#editWork button");
+    assert.equal(await p.textContent("#editChange"), "First result changed");
+    assert.match(await p.textContent("#editFrom"), /Spec\+/);
+    assert.equal(await p.locator(".reading[aria-pressed=true]").count(), 0);
     const grammar = "example/diagnostics/multiple.rustylr";
     const [first] = reports(grammar, path.join(dir, "out.rs"));
     await p.goto(first);

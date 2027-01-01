@@ -42,6 +42,13 @@
     "grammar": "%%\n%tokentype char;\n%start S;\n\nS    : Item+;\nItem : '(' 'a' ')';"
   },
   {
+    "id": "guided/profile",
+    "group": "Guided",
+    "name": "DFS preferences",
+    "input": "ix",
+    "grammar": "%%\n%tokentype char;\n%start S;\n\n// Open Profile to generate examples from this grammar.\nS : Spec+ End;\nSpec : 'i' | 'x';\nEnd : 'p' | 'x' 'a' | 'x' | ;"
+  },
+  {
     "id": "calculator",
     "name": "Calculator",
     "group": "Examples",

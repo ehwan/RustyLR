@@ -30,6 +30,20 @@ const PlaygroundLinks = (() => {
       }
       case "optimization": if (level(t.level)) return t; break;
       case "state": if (table && (t.analysis === undefined || typeof t.analysis === "boolean") && Number.isSafeInteger(t.index) && t.index >= 0) return t; break;
+      case "profile": {
+        if (!text(t.start) || !Array.isArray(t.inputs) || t.inputs.length > 16 ||
+            !t.inputs.every(text) || (t.generated !== undefined && typeof t.generated !== "boolean")) break;
+        if (t.weights != null && (!Array.isArray(t.weights) || t.weights.length !== t.inputs.length ||
+            !t.weights.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 1000000) || !t.weights.some(Boolean))) break;
+        if (t.preview !== undefined && (!text(t.preview) || !t.preview.length)) break;
+        if (t.occurrence !== undefined && (!t.preview || !positive(t.occurrence))) break;
+        if (t.previewSample !== undefined && (!t.preview || !Number.isSafeInteger(t.previewSample) ||
+            t.previewSample < 0 || t.previewSample >= t.inputs.length)) break;
+        const f = t.focus;
+        if (f === undefined || (f && text(f.lookahead) && f.sample < t.inputs.length &&
+          [f.sample, f.position, f.fork, f.state].every(n => Number.isSafeInteger(n) && n >= 0))) return t;
+        break;
+      }
       case "replay":
         if (input && level(t.level) && ["paths","incremental","batch","first"].includes(t.mode)
             && (t.frame === undefined || positive(t.frame))

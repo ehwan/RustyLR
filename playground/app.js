@@ -89,7 +89,8 @@ function inspect(node, discarded = false) {
   }
   if (!node) return;
   const step = trace.steps[node.step];
-  $("inspect").textContent = (node.binding ? "Synthetic error · @error " + Recovery.range(node)
+  const list = Bindings.listText(trace, node);
+  $("inspect").textContent = (list ? node.label + " " + list : node.binding ? "Synthetic error · @error " + Recovery.range(node)
     : node.inline ? "Inlined " + node.label
     : node.bypass != null ? "Bypass " + production(trace.rules[node.bypass])
     : step.fold != null && node.children ? "Fold " + production(trace.rules[step.fold])
@@ -307,6 +308,7 @@ function drawTree(before, follow = false) {
   const edges = svg("svg", { width, height, "aria-hidden": true });
   diagram.append(edges);
   const active = stack.at(-1);
+  const operands = new Set(active ? Inspector.children(active) : []);
   const first = active ?? discarded[0];
   let tabStop;
   // Folding only affects the ordinary tree. Recovery and Bindings always
@@ -329,7 +331,7 @@ function drawTree(before, follow = false) {
         line = svg("path", { d: "M " + parentX + " " + (y - pitch)
           + " C " + parentX + " " + (mid + 22) + " " + x + " " + (mid - 22) + " " + x + " " + y });
         if (ghost) line.classList.add("lost");
-        else if (active?.children?.includes(node)) line.classList.add("hot");
+        else if (operands.has(node)) line.classList.add("hot");
         if (skipped) line.classList.add("skipped");
         edges.append(line);
       }
@@ -388,7 +390,7 @@ function drawTree(before, follow = false) {
         btn.setAttribute("aria-expanded", !folded);
         btn.setAttribute("aria-keyshortcuts", "c");
         if (folded) {
-          const count = node => (node.children ?? []).reduce((n, child) => n + 1 + count(child), 0);
+          const count = node => Inspector.children(node).reduce((n, child) => n + 1 + count(child), 0);
           const caption = count(node) + " hidden · " + node.from + ".." + node.to;
           btn.append(element("small", "", caption));
           btn.setAttribute("aria-label", btn.getAttribute("aria-label") + ", " + caption);
@@ -975,6 +977,18 @@ function grouping(node, root = true) {
   return root || node.children.length === 1 || Bindings.origin(trace, node)?.generated ? body : "(" + body + ")";
 }
 
+// A list and its suffix can divide the same input in different ways.
+// Keep the item boundaries visible in the branch picker as well.
+function branchText(root) {
+  if (root.children?.length > 1 && !trace.attempts.length && !Bindings.origin(trace, root)?.generated) {
+    const lists = root.children.map(node => Bindings.listText(trace, node));
+    if (lists.some(Boolean)) {
+      return root.children.map((node, i) => lists[i] ?? grouping(node, false)).join(" ");
+    }
+  }
+  return grouping(root);
+}
+
 // Show the operator structure of the two actual arithmetic trees in miniature.
 function miniature(root) {
   const tree = svg("svg", { viewBox: "0 0 50 40", "aria-hidden": true });
@@ -1113,7 +1127,7 @@ function makePaths() {
       return;
     }
     const result = results && stack[0]?.children ? stack[0].children.map(n => visible(n.label)).join(" ") :
-      stack.map(node => grouping(node)).join(" ") || "∅";
+      stack.map(branchText).join(" ") || "∅";
     let choices;
     const split = pathSplit(n);
     if (split) {
@@ -2178,6 +2192,21 @@ grammar.oninput = input.oninput = edited;
 GrammarEditor.setup();
 InputCases.setup();
 $("run").onclick = () => run();
+$("profile").onclick = () => openProfile();
+function openProfile(target) {
+  stop();
+  const guided = active?.id === "guided/profile" && grammar.value === active.grammar && input.value === active.input;
+  return DfsProfile.open({
+    source: grammar.value, text: input.value, entry: startRule.value || selectedStart,
+    starts: [...startRule.options].map(o => o.value), find: guided || !input.value,
+    document: active, selectLine, target,
+    openCopy(label, source, text, start) {
+      const file = "profile-" + label.toLowerCase() + ".rustylr";
+      addExample(file, {file, grammar:source, input:text, start, caseLevel:"none", parse:true, recovery:false});
+      examplePicker.focus();
+    },
+  });
+}
 if (/Mac/.test(navigator.platform)) document.querySelector("kbd").textContent = "⌘ ↵";
 document.addEventListener("keydown", event => {
   if (event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || document.querySelector("dialog:modal")) return;

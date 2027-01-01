@@ -15,7 +15,7 @@ const Inspector = (() => {
   // Collapse generated spines only in the drawing. Keep the stack roots,
   // user productions, separated-list boundaries and empty reductions.
   function children(node) {
-    if (!open()) return node.children ?? [];
+    if (!open()) return Bindings.listChildren(trace, node);
     function add(child) {
       if (!child.children?.length || !generated(child) ||
           (sep(child) && !generated(node))) return [child];

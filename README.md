@@ -49,6 +49,8 @@ RustyLR explores alternatives depth first, finding [one result or many](#one-res
 
 ![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
 
+Use the [backtracking profile](playground/README.md#profile-backtracking) to compare DFS choices across inputs. Enable the [`profile` feature](RUNTIME.md#profile-a-generated-parser) to count actual checkpoint resumes, buffered token attempts and Rust action rejections.
+
 <a name="keeping-two-readings-in-one-subtree"></a>
 
 ## Selective merging
