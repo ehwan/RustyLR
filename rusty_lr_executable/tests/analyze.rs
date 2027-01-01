@@ -225,6 +225,21 @@ fn retired_directive_warns_without_creating_conflicts() {
             "{text}"
         );
     }
+    fs::write(
+        &input,
+        "%%\n%lalr; %tokentype char; %start S; %deny conflicts; S: A | B; A: 'c'; B: 'c';",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+        .args(["--analyze", "--no-conflict", "--playground-links", "never"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).to_string()
+        + &String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains("because of `%deny conflicts;`"), "{text}");
+    assert_eq!(text.matches("no longer supported").count(), 1, "{text}");
 }
 
 #[test]

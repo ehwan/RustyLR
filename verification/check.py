@@ -359,6 +359,19 @@ fn main() {{
     if run(*cmd, env=absent).stderr.count(b"RustyLR skipped verification") != 2:
         raise RuntimeError("expected warnings for the build script and explicit macro only")
 
+    # Cargo can also replay the build script's own warning. Check the
+    # macro-specific diagnostic separately from that Cargo summary.
+    source.write_text("""rusty_lr::lr1! {
+        %lalr; %tokentype char; %start S; %deny conflicts;
+        S: A | B; A: 'c'; B: 'c';
+    }""")
+    denied = subprocess.run(cmd, env=env, capture_output=True)
+    if (denied.returncode == 0 or denied.stderr.count(b"warning[deprecated_directive]") != 1
+            or b"because of `%deny conflicts;`" not in denied.stderr):
+        raise RuntimeError(
+            f"expected a warning alongside the conflict error\n{denied.stderr.decode()[-1200:]}"
+        )
+
 
 def main(cli, tmp):
     generation_policy(cli, tmp)

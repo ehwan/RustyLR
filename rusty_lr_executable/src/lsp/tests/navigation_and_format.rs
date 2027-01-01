@@ -614,6 +614,29 @@ fn retired_directive_warns_at_its_name_and_is_not_suggested() {
 }
 
 #[test]
+fn a_denied_conflict_does_not_hide_a_directive_warning() {
+    let diagnostics = compile_and_get_diagnostics(
+        "%%\n%lalr; %tokentype char; %start S; %deny conflicts; S: A | B; A: 'c'; B: 'c';",
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|d| d.severity == Some(DiagnosticSeverity::WARNING)
+                && d.message.contains("no longer supported"))
+            .count(),
+        1,
+        "{diagnostics:?}"
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.severity == Some(DiagnosticSeverity::ERROR)
+                && d.message.contains("%deny conflicts")),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
 fn same_reductions_in_different_contexts_have_independent_evidence() {
     let src = include_str!("../../../../example/diagnostics/contexts.rustylr");
     for mode in ["%deny conflicts;", ""] {
