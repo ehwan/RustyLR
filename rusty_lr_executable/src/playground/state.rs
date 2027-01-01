@@ -212,16 +212,10 @@ pub(super) fn view(g: &Grammar, index: usize, analysis: bool) -> Result<Vec<u8>,
         .map(|item| {
             let id = item.production_idx;
             let rule = &g.builder.rules[id].rule;
-            let nt = &g.nonterminals[rule.lhs];
-            let augmented = matches!(
-                rule.rhs.first(),
-                Some(Symbol::Terminal(TerminalSymbol::VirtualStart(_)))
-            );
-            let source = (!nt.is_auto_generated() && !augmented).then(|| nt.name.value().clone());
             Item {
                 id,
                 lhs: name(rule.lhs),
-                source,
+                source: super::source_rule(g, id).map(str::to_owned),
                 dot: item.dot,
                 rhs: rule
                     .rhs

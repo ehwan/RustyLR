@@ -67,6 +67,8 @@ pub struct Action {
     pub label: String,
     pub production: String,
     pub backtrace: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sources: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -122,7 +124,24 @@ pub fn selection(example: &Example) -> Option<Selection> {
     })
 }
 
-fn action(g: &Grammar, info: &Info, a: &ConflictAction) -> Action {
+fn action(g: &Grammar, info: &Info, a: &ConflictAction, interactive: bool) -> Action {
+    // A shift can serve several productions. Keep all distinct declared
+    // rules in the same order as the report, independent of pretty names.
+    let mut sources = Vec::new();
+    if interactive {
+        let ids = match a {
+            ConflictAction::Reduce { production_idx } => std::slice::from_ref(production_idx),
+            ConflictAction::Shift { shift_rules } => shift_rules.as_slice(),
+        };
+        let mut seen = std::collections::HashSet::new();
+        for &id in ids {
+            if let Some(name) = super::source_rule(g, id)
+                && seen.insert(name)
+            {
+                sources.push(name.to_owned());
+            }
+        }
+    }
     let production = |id: usize| {
         let rule = &g.builder.rules[id].rule;
         let text = rule.clone().map(
@@ -138,6 +157,7 @@ fn action(g: &Grammar, info: &Info, a: &ConflictAction) -> Action {
                 g.nonterm_pretty_name(g.builder.rules[*id].rule.lhs)
             ),
             production: production(*id),
+            sources,
             // The group already has a trace for each production. The first
             // line is a CLI heading, replaced by the column label in the UI.
             backtrace: match info {
@@ -153,6 +173,7 @@ fn action(g: &Grammar, info: &Info, a: &ConflictAction) -> Action {
         },
         ConflictAction::Shift { shift_rules } => Action {
             label: "Shift".into(),
+            sources,
             production: match shift_rules.as_slice() {
                 [] => String::new(),
                 [id] => production(*id),
@@ -237,8 +258,8 @@ pub fn conflict(g: &Grammar, info: &Info) -> Option<Conflict> {
             number: i + 1,
             cell,
             actions: [
-                action(g, info, branch1_action),
-                action(g, info, branch2_action),
+                action(g, info, branch1_action, true),
+                action(g, info, branch2_action, true),
             ],
         });
     }
@@ -251,7 +272,7 @@ pub fn conflict(g: &Grammar, info: &Info) -> Option<Conflict> {
     })
 }
 
-pub fn pairs(g: &Grammar, info: &Info) -> Vec<Pair> {
+pub fn pairs(g: &Grammar, info: &Info, interactive: bool) -> Vec<Pair> {
     let (examples, coverage) = match info {
         Info::ShiftReduceConflictGLR {
             counterexamples,
@@ -310,8 +331,8 @@ pub fn pairs(g: &Grammar, info: &Info) -> Vec<Pair> {
                 })
                 .collect();
             let mut actions = [
-                action(g, info, branch1_action),
-                action(g, info, branch2_action),
+                action(g, info, branch1_action, interactive),
+                action(g, info, branch2_action, interactive),
             ];
             if actions[0].label == actions[1].label {
                 for (action, branch) in actions.iter_mut().zip([branch1_action, branch2_action]) {

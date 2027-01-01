@@ -6,6 +6,7 @@ const Inspector = (() => {
   let model, selected, branch, pinned, preview, chosen, expanded, mapped, positions = false;
   const open = () => !!model && $("bindingToggle").getAttribute("aria-expanded") === "true";
   const canSelect = node => open() && !!node.children;
+  const declaration = node => node && model?.declaration(node);
   const generated = node => Bindings.origin(trace, node)?.generated;
   const sep = node => node.label.startsWith("$sep(");
   const label = node => !node.children ? visible(node.label)
@@ -199,6 +200,11 @@ const Inspector = (() => {
     const rows = $("bindRows"), step = $("bindStep");
     rows.replaceChildren();
     $("bindTitle").textContent = node ? label(node) : "Bindings";
+    const rule = declaration(node);
+    const diagram = $("bindDiagram");
+    diagram.hidden = !rule;
+    diagram.onclick = rule ? () => Diagrams.open(rule) : null;
+    diagram.setAttribute("aria-label", rule ? "Diagram for " + rule : "Diagram");
     $("bindBranch").textContent = "Branch " + (branch + 1);
     $("bindUnit").textContent = ({char: "Unicode scalars", u8: "UTF-8 bytes", tokens: "Token names"})[trace.mode] + " · [start, end)";
     $("bindPositions").hidden = step.hidden = !node;
@@ -247,6 +253,7 @@ const Inspector = (() => {
     $("bindRows").replaceChildren();
     $("bindList").replaceChildren();
     $("bindStep").onclick = null;
+    $("bindDiagram").onclick = null;
     $("inputMark").replaceChildren();
     highlight();
   }
@@ -285,5 +292,5 @@ const Inspector = (() => {
     });
     $("bindingPanel").addEventListener("focusin", () => { if (timer) stop(); });
   }
-  return { setup, load, follow, reset, select, open, setOpen, canSelect, children, label, paintTree };
+  return { setup, load, follow, reset, select, open, setOpen, canSelect, children, label, paintTree, declaration };
 })();

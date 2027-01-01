@@ -94,7 +94,8 @@ function inspect(node, discarded = false) {
     : node.bypass != null ? "Bypass " + production(trace.rules[node.bypass])
     : step.fold != null && node.children ? "Fold " + production(trace.rules[step.fold])
     : step.rule ? production(step.rule) : "Shift " + token(node.from))
-    + "  ·  Step " + (node.step + 1) + (!discarded && Inspector.canSelect(node) ? "  ·  Select to inspect" : "  ·  Select to jump");
+    + "  ·  Step " + (node.step + 1) + (!discarded && Inspector.canSelect(node) ? "  ·  Select to inspect" : "  ·  Select to jump")
+    + (Inspector.declaration(node) ? "  ·  D for diagram" : "");
 }
 
 // The Rust trace reuses the same node objects across steps. Match by identity
@@ -395,8 +396,15 @@ function drawTree(before, follow = false) {
         toggle.onclick = () => toggleSubtree(node);
         diagram.append(toggle);
       }
+      const declaration = Inspector.declaration(node);
+      if (declaration) btn.setAttribute("aria-keyshortcuts", "D");
       btn.onkeydown = event => {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (declaration && event.key.toLowerCase() === "d") {
+          event.preventDefault();
+          if (!event.repeat) Diagrams.open(declaration);
+          return;
+        }
         if (foldable && event.key.toLowerCase() === "c") return toggleSubtree(node);
         const moves = { ArrowUp: parent, ArrowDown: children[0]?.node,
           ArrowLeft: items[i - 1]?.node ?? (!parent && ghost ? active : undefined),
@@ -551,6 +559,7 @@ function drawDependencies(model, graph, selected, choose) {
   const view = Dependencies.view(graph, names.indexOf($("graphStart").value), selected, mode);
   const { members, route, cycle, leftCycle } = view;
   const info = $("ruleInfo");
+  const expanded = info.querySelector(".ruleDetails")?.open;
   const direct = calls.out[selected].has(selected), leftDirect = left.out[selected].has(selected);
   const tags = element("div", "ruleTags");
   if (direct) tags.append(element("span", "cycle", "Direct recursion"));
@@ -560,35 +569,55 @@ function drawDependencies(model, graph, selected, choose) {
   if (!leftDirect && !leftCycle.length)
     tags.append(element("span", "", direct || cycle.length ? "No left recursion" : "Nonrecursive"));
   if (nullable[selected]) tags.append(element("span", "", "Nullable (ε)"));
-  info.replaceChildren(element("h3", "", names[selected]), tags);
+  const heading = element("h3", "", names[selected]);
+  heading.tabIndex = -1;
+  info.replaceChildren(heading, tags);
 
   function rule(id, label = names[id]) {
     const button = element("button", "", label);
-    button.onclick = () => choose(id);
+    button.onclick = () => {
+      choose(id);
+      info.querySelector("h3").focus();
+    };
     return button;
   }
 
-  function list(title, ids, arrows = false) {
+  function list(title, ids, arrows = false, container = info) {
     const row = element("div", "ruleList");
     for (const id of ids) {
       if (arrows && row.childElementCount) row.append(" → ");
       row.append(rule(id));
     }
-    if (row.childElementCount) info.append(element("h4", "", title), row);
+    if (!row.childElementCount) return;
+    if (row.childElementCount <= 6) container.append(element("h4", "", title), row);
+    else {
+      const more = element("details");
+      more.append(element("summary", "", title + " (" + row.childElementCount + ")"), row);
+      container.append(more);
+    }
   }
 
   if (route.length) list("Shortest path from start", route, true);
   else info.append(element("p", "", "Unreachable from " + $("graphStart").value + "."));
-  if (cycle.length) list("Indirect cycle", cycle, true);
-  if (leftCycle.length && leftCycle.join() !== cycle.join())
-    list("Left-recursive cycle", leftCycle, true);
   if (mode === "fold" && members.length > 1) list("Inside this component", members);
+  list("References", calls.out[selected]);
+  list("Referenced by", calls.incoming[selected]);
+  const details = element("details", "ruleDetails");
+  const alternatives = model.sources.get(names[selected]);
+  const count = alternatives.length;
+  const hasCycle = cycle.length || leftCycle.length;
+  details.open = expanded ?? !matchMedia("(max-width: 1010px)").matches;
+  details.append(element("summary", "", (hasCycle ? "Cycles and alternatives" : "Alternatives") + " (" + count + ")"));
+  info.append(details);
+  if (cycle.length) list("Indirect cycle", cycle, true, details);
+  if (leftCycle.length && leftCycle.join() !== cycle.join())
+    list("Left-recursive cycle", leftCycle, true, details);
 
   // Link the exact occurrence, not a name also found in an alias, comment,
   // terminal, or precedence label. Use text nodes for all file contents.
-  info.append(element("h4", "", "Alternatives"));
+  if (hasCycle) details.append(element("h4", "", "Alternatives"));
   let skipped = false, corners = false;
-  for (const [i, label] of model.sources.get(names[selected]).entries()) {
+  for (const [i, label] of alternatives.entries()) {
     const line = element("div", "ruleLine");
     let offset = 0;
     for (const { target, start, end, left } of references[selected][i]) {
@@ -606,12 +635,10 @@ function drawDependencies(model, graph, selected, choose) {
       offset = end;
     }
     line.append(label.slice(offset) || (!label ? "ε" : ""));
-    info.append(line);
+    details.append(line);
   }
-  if (corners) info.append(element("p", "", "Underlined calls can come before the first token."));
-  if (skipped) info.append(element("p", "", "Crossed-out calls repeat zero times and add no edge."));
-  list("Referenced by", calls.incoming[selected]);
-  list("References", calls.out[selected]);
+  if (corners) details.append(element("p", "", "Underlined calls can come before the first token."));
+  if (skipped) details.append(element("p", "", "Crossed-out calls repeat zero times and add no edge."));
   const internal = new Set(roots[selected]);
   for (const id of internal) for (const child of helpers[id].children) internal.add(child);
   if (internal.size) {
@@ -625,6 +652,7 @@ function drawDependencies(model, graph, selected, choose) {
     }
     info.append(details);
   }
+  info.append(element("p", "compactStats", $("graphStats").textContent));
   info.scrollTop = 0;
 
   const hints = {
@@ -632,7 +660,7 @@ function drawDependencies(model, graph, selected, choose) {
       : "The start path and the rules referenced by the selected rule.",
     near: "Incoming arrows show callers. Outgoing arrows show the rules used here.",
     all: "Every source rule, including rules unreachable from this start.",
-    fold: "Each strongly connected component (SCC) is one node. Select a group to see its internal paths.",
+    fold: "Mutually recursive rules form one group (SCC). Select a +N group to expand it.",
     left: graph.edges.some(e => e.leftRecursive)
       ? "Only calls possible before the first token. Purple cycles show left recursion, which LR permits."
       : "Only calls possible before the first token. No left recursion in this grammar.",
@@ -655,7 +683,7 @@ function drawNetwork(graph, view, choose) {
   // Keep an oversized view from blocking the tab. Analysis and the rule
   // picker are still complete, and other views may be much smaller.
   if (view.nodes.size > 500 || view.edges.length > 1500) {
-    box.replaceChildren(element("p", "", "This view exceeds 500 nodes or 1,500 edges. Try Direct or Fold SCCs."));
+    box.replaceChildren(element("p", "", "This view exceeds 500 nodes or 1,500 edges. Try Direct or Group recursive rules."));
     for (const button of $("graphTools").querySelectorAll(".zoom button")) button.disabled = true;
     return;
   }
@@ -665,7 +693,10 @@ function drawNetwork(graph, view, choose) {
   const labels = new Map();
   const metrics = document.createElement("canvas").getContext("2d");
   if (metrics) metrics.font = "600 15px " + getComputedStyle(box).getPropertyValue("--mono");
-  let width = 110;
+  // A direct view only needs one caller and one callee column around
+  // the selection. Trim the padding before shrinking the labels.
+  const narrow = view.mode === "near" && box.clientWidth < 600;
+  let width = narrow ? 90 : 110;
   for (const id of view.nodes) {
     const extra = folded(id) ? " +" + (calls.group[id].length - 1) : "";
     const name = names[folded(id) && id === view.selected ? $("railRule").selectedIndex : id];
@@ -674,7 +705,7 @@ function drawNetwork(graph, view, choose) {
     labels.set(id, label);
     // A fallback font for a Unicode identifier can be wider than the
     // monospace font's ASCII advance. Measure once per node, not per edge.
-    width = Math.max(width, Math.ceil(metrics?.measureText(label).width ?? label.length * 15) + 34);
+    width = Math.max(width, Math.ceil(metrics?.measureText(label).width ?? label.length * 15) + (narrow ? 22 : 34));
   }
   const layout = Dependencies.layout(view, width);
   const canvas = svg("svg", { viewBox: "0 0 " + layout.width + " " + layout.height });
@@ -694,6 +725,7 @@ function drawNetwork(graph, view, choose) {
     arrow.append(title);
     canvas.append(arrow);
   }
+  const focusOrder = [];
   for (const [id, { x, y }] of layout.points) {
     const active = id === view.selected;
     const title = svg("title", {});
@@ -701,22 +733,20 @@ function drawNetwork(graph, view, choose) {
     if (id === view.start) title.textContent += " (start)";
     const tint = left.group[id].length > 1 || left.out[id].has(id) ? "left"
       : view.mode !== "left" && (calls.group[id].length > 1 || calls.out[id].has(id)) ? "cycle" : "";
-    const node = svg("g", { transform: "translate(" + x + " " + y + ")", tabindex: 0,
-      role: "button", "aria-label": title.textContent, "aria-pressed": active,
+    const label = labels.get(id);
+    const accessible = folded(id) ? label + " · Expand recursive group" + (id === view.start ? " (start)" : "")
+      : label === names[id] ? title.textContent : label + " · " + title.textContent;
+    const node = svg("g", { transform: "translate(" + x + " " + y + ")", tabindex: -1,
+      role: "button", "aria-label": accessible, "aria-pressed": active,
       class: folded(id) ? "component" : id === view.start ? "entry" : tint });
     const text = svg("text", { "text-anchor": "middle", y: 5 });
-    text.textContent = labels.get(id);
+    text.textContent = label;
     node.append(title, svg("rect", { x: -width/2, y: -22, width, height: 44, rx: 9 }), text);
     node.onclick = () => choose(active && folded(id) ? $("railRule").selectedIndex : id, folded(id));
-    node.onkeydown = event => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        node.onclick();
-        box.querySelector('[aria-pressed=true]')?.focus();
-      }
-    };
+    focusOrder.push({x, y, node});
     canvas.append(node);
   }
+  Diagrams.keyboard(focusOrder);
   box.replaceChildren(canvas);
 
   function resize(scale) {
@@ -732,14 +762,16 @@ function drawNetwork(graph, view, choose) {
   }
   fitNetwork = () => {
     if (!box.offsetWidth) return;
-    if (view.mode === "all" || view.mode === "fold") resize();
-    else resize(Math.max(.78, Math.min(1.25, box.offsetWidth / layout.width, box.offsetHeight / layout.height)));
+    // Keep names legible by default. Fit remains an explicit overview
+    // even for graphs thousands of pixels wide.
+    resize(Math.max(.78, Math.min(1.25, box.offsetWidth / layout.width, box.offsetHeight / layout.height)));
   };
   fitNetwork();
 }
 
 const railroad = $("railroad");
-function showDiagram(model, message = "", filename = "") {
+Diagrams.setup();
+function showDiagram(model, message = "", filename = "", requested) {
   stop();
   const picker = $("railRule");
   const from = $("graphStart");
@@ -749,6 +781,8 @@ function showDiagram(model, message = "", filename = "") {
   fitNetwork = null;
   picker.onchange = from.onchange = graphTab.onclick = railTab.onclick = null;
   $("graphModes").onclick = null;
+  $("ruleBack").onclick = null;
+  $("backToAnalysis").hidden = !analysis.open;
   $("graphStats").hidden = true;
   $("graphView").replaceChildren();
   $("ruleInfo").replaceChildren();
@@ -762,7 +796,10 @@ function showDiagram(model, message = "", filename = "") {
   // Share only once the editor contains the previewed grammar.
   railroad.querySelector(".shareView").hidden = !model || !!filename;
   $("ruleSource").hidden = !model || !!filename;
-  $("ruleSource").onclick = () => GrammarEditor.showRule(picker.value, railroad);
+  $("ruleSource").onclick = () => {
+    const rule = picker.value, request = selection;
+    GrammarEditor.showRule(rule, railroad, () => request === selection && picker.value === rule);
+  };
   $("useFile").hidden = !model || !filename;
   $("useFile").onclick = null;
   $("railFile").textContent = filename || active?.file || "or drop a file to preview it";
@@ -772,14 +809,16 @@ function showDiagram(model, message = "", filename = "") {
     const preferred = !filename && (startRule.value || selectedStart);
     for (const name of model.starts) from.add(new Option(name));
     from.value = model.starts.includes(preferred) ? preferred : model.start;
-    const saved = !filename && active?.diagramRule;
+    const saved = requested ?? (!filename && active?.diagramRule);
     const starts = new Set(model.starts);
     for (const name of model.definitions.keys()) {
       const start = starts.has(name) && (filename || model.starts.length > 1);
       picker.add(new Option(start ? name + "  ·  start" : name, name));
     }
     picker.value = model.definitions.has(saved) ? saved : from.value;
+    const remember = Diagrams.history(picker);
     const setMode = mode => {
+      $("graphMode").value = mode;
       for (const button of $("graphModes").children)
         button.setAttribute("aria-pressed", button.dataset.view === mode);
     };
@@ -790,6 +829,7 @@ function showDiagram(model, message = "", filename = "") {
       picker.onchange();
     }
     picker.onchange = () => {
+      remember();
       if (!filename && active) active.diagramRule = picker.value;
       if ($("graphPanel").hidden) return drawTracks(picker.value, model);
       if (!graph) {
@@ -816,7 +856,7 @@ function showDiagram(model, message = "", filename = "") {
       $("railPanel").hidden = network;
       from.parentElement.hidden = from.labels[0].hidden = !network || model.starts.length < 2;
       $("railIntro").textContent = network
-        ? "A → B means rule A references B. Select a node to follow it or switch to Railroad to read its alternatives."
+        ? "A → B means A references B. Select a node to follow it."
         : "Read the alternatives from left to right. The parse tree shows one branch for your input.";
       if (filename) $("railIntro").textContent += " Your file stays in this tab.";
       picker.onchange();
@@ -825,7 +865,9 @@ function showDiagram(model, message = "", filename = "") {
     railTab.onclick = () => switchDiagram(false);
     setMode("path");
   }
-  for (const other of [$("guide"), $("statePanel"), $("analysis")]) if (other.open) other.close();
+  // A diagnostic keeps its selected case and scroll offset behind the
+  // native dialog. Closing it returns focus to the exact action.
+  for (const other of [$("guide"), $("statePanel")]) if (other.open) other.close();
   if (!railroad.open) railroad.showModal();
   else (model ? picker : $("openAnother")).focus();
   // Reset scroll offsets once the viewport has a layout box.
@@ -842,12 +884,14 @@ function engine() {
   return RustyLR;
 }
 
-async function openDiagram(files, loaded) {
+async function openDiagram(files, loaded, requested) {
   const request = ++selection;
   // A close event can arrive *after* the next file selection. Check the
   // dialog directly only for requests made while it was already open.
   const replacing = railroad.open;
-  const current = () => request === selection && (!replacing || railroad.open);
+  const report = analysis.open ? analysisRequest : null;
+  const current = () => request === selection && (!replacing || railroad.open) &&
+    (report === null || analysis.open && analysisRequest === report);
   const file = files?.[0];
   stop();
   try {
@@ -855,7 +899,9 @@ async function openDiagram(files, loaded) {
     if (!current()) return;
     const model = await engine().diagram(source);
     if (!current()) return;
-    showDiagram(model, "", file?.name);
+    if (requested && !model.definitions.has(requested))
+      throw Error("This rule is unavailable in the current grammar.");
+    showDiagram(model, "", file?.name, requested);
     if (file) {
       $("useFile").onclick = () => {
         const rule = $("railRule").value;

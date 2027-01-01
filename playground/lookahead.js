@@ -61,7 +61,7 @@ function compareLookahead(report, initial, select, inspect, close) {
     if (pair.lalr_merge) note.append(" This group also includes conflicts caused by LALR state merging.");
     for (const a of actions) {
       const row = element("div");
-      row.append(element("strong", "", a.label), element("code", "", a.production));
+      Diagrams.action(row, a);
       rules.append(row);
     }
     content.replaceChildren(label, note, context, scroller, rules);

@@ -221,6 +221,10 @@ Below the paths, inspect LR items and transitions. **Next visit** jumps to the n
 
 Expand **Grammar** and choose **Diagram → Railroad** to see the current rules before parsing. Underlined names open the referenced rule. **Go to source** selects the current rule in the editor. To preview another file, use **Open .rustylr** inside the diagram or drop it there. Choose **Use in parser** to import it, or close the preview to keep your current position.
 
+To open a written rule from a tree, focus its node and press **D**. On touch screens, open **Bindings**, select the nonterminal and choose **Diagram**. This shortcut requires a source declaration. Generated helpers have no separate diagram. The back arrow beside **Rule** retraces your choices within the diagram. Closing it returns to the same tree step.
+
+In **Analyze** and **Compare lookahead**, choose **Diagram** beside a competing action. A shift may serve several rules. Expand **Diagrams** to choose one. Closing the diagram returns to that action, while **Go to source** takes you to the grammar editor.
+
 Follow a track from the left dot to the right. Each row is an alternative. Groups can contain nested choices. The return arrow shows repetition, including the separator for [lists](../SYNTAX.md#repetition-and-lists). The text below shows the patterns from the rule.
 
 ![The List rule has an empty path and a loop around a parenthesized recursive reference.](railroad.png)
@@ -242,10 +246,12 @@ Try **Examples → JSON** and select `Value`. An arrow from A to B means that a 
 | **Selected path** | One shortest path from the start and all rules mutually reachable with the selection. For the start or a component with just one rule, this also includes its direct dependencies. |
 | **Direct** | One step in both directions. Repeated references between a pair of rules share one arrow. |
 | **All rules** | The entire source graph, including rules unreachable from this start. |
-| **Fold SCCs** | Each strongly connected component becomes a single node. Internal edges disappear. Select a group marked `+N` to expand it. |
+| **Group recursive rules** | Each strongly connected component (SCC) becomes a single node. Internal edges disappear. Select a group marked `+N` to expand it. |
 | **Left recursion** | Calls possible before consuming a token, including calls after a prefix that can derive the empty string. Purple cycles indicate left recursion. LR grammars can use it. |
 
 For multiple starts, **From** changes the graph's entry point without rerunning the parser. The side panel shows when a rule is unreachable. Use the zoom buttons and scroll to explore a large drawing. **Fit graph** restores the overview. A single drawing is limited to 500 nodes and 1,500 edges. For larger views, choose another rule or narrow the view. The limit applies after computing reachability and recursion.
+
+Tab to the selected node. The arrow keys visit nodes in row order. **Home** and **End** move to the first and last nodes. **Enter** follows a reference or expands a group. On phones, change the view in the selector above the graph. The shortest path and direct references appear before the expandable alternatives and cycles.
 
 In **Alternatives**, underlined names mark the exact calls possible before the first token. In `Expr: Expr '+' Expr | 'n';` only the first `Expr` on the right is underlined. A crossed-out name inside [zero repetitions](../SYNTAX.md#counted-repetition) remains navigable but contributes no edge. **Generated helpers** lists the internal patterns used by the selected rule. A helper may refer to itself to implement repetition without making the source rule directly recursive.
 
@@ -284,6 +290,8 @@ The [Pages workflow](../.github/workflows/playground.yml) builds and tests the C
 The parity test compares bundled sources, paired replays and optimization reports for all three target levels. It also checks all three planning modes on every bundled input at `balanced`. It checks analysis, diagrams and empty-input traces for every tracked grammar, plus complete sessions and generator state listings at all four levels on selected inputs. Set `RUSTYLR_CLI` to the binary path if you use a custom target directory.
 
 ## Verification
+
+Run `node playground/check-diagrams.cjs` with Playwright to check graph navigation, source links, independent previews and focus restoration. Pass a screenshot directory to regenerate the diagram images.
 
 Run `node playground/check-replay.cjs` with Playwright for differences, inspection with recovery off and mobile playback.
 

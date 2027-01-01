@@ -200,7 +200,13 @@ const Bindings = (() => {
       rows.push(row(node, list && trace.level ? "List" : "@$", written ?? (list && trace.level ? {items: [null]} : {})));
       return { rows, written, generated, hidden };
     }
-    return { inspect };
+    function declaration(node) {
+      // A pretty label may instead name an alias or a generated pattern.
+      const lhs = origin(trace, node)?.written?.lhs;
+      const range = lhs && source(...lhs);
+      return range && grammar.slice(...range);
+    }
+    return { inspect, declaration };
   }
   return { model, origin, entries, inputRange, offsets };
 })();
