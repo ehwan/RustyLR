@@ -336,6 +336,8 @@ Repetitions
 
 **Checked lookahead merge** appears when [automatic state sharing](../SYNTAX.md#optimization-levels) saves rows. Both counts include shift chain compression. The first count uses the ordinary minimized table. The second includes every accepted partial merge. Both preserve the same conflict decisions. The last number counts distinct cells in the final table that require a check on a real input token. EOF already has its own planning step.
 
+**Counted repetition** appears when a [checked counter loop](../verification/Encoding.md#counted-repetitions) can replace part of the packed table. The line gives the ordinary and compact row counts and the compact action and goto bytes. The `tree` feature uses the ordinary rows.
+
 **Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser keeps a count and folds two reductions into terminal shifts. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
 
 The report goes to stdout and also works during generation or `--check`. It leaves the generated module and check result unchanged. Combining it with `--no-optimization` or omitting the grammar gives exit code `2`.

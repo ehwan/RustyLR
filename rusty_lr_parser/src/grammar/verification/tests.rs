@@ -2,6 +2,118 @@ use super::*;
 use crate::grammar::tests::build_full;
 use quote::quote;
 
+#[test]
+fn counted_certificate_checks_the_region_and_emitted_cells() {
+    let g = build_full(quote! {
+        %tokentype u8;
+        %start S;
+        S(Vec<u8,$allocator>): xs=[b'0'-b'9']{2,128} b';'! {xs};
+    });
+    // Re-emission replaces both records, even if the caller keeps the grammar.
+    let _ = g.emit_compiletime();
+    let _ = g.emit_compiletime();
+    let cert = g.verify_emission().unwrap().unwrap();
+    let records: Vec<Value> = serde_json::from_str(&cert).unwrap();
+    let i = records.len() - 2;
+    assert_eq!(records[i][0], "counted");
+    let checker = find_checker().unwrap();
+    let bare = serde_json::to_string(&records[i + 1..]).unwrap();
+    assert!(
+        run_checker(&checker, true, &bare)
+            .unwrap_err()
+            .contains("requires a complete certificate")
+    );
+    let mut missing = records.clone();
+    missing.remove(i);
+    let text = serde_json::to_string(&missing).unwrap();
+    assert!(
+        run_checker(&checker, false, &text)
+            .unwrap_err()
+            .contains("missing counted")
+    );
+    let mut wrong = records.clone();
+    wrong[i + 1][1]["packing"] = json!("shared");
+    let text = serde_json::to_string(&wrong).unwrap();
+    assert!(
+        run_checker(&checker, false, &text)
+            .unwrap_err()
+            .contains("unexpected counted")
+    );
+    let corrupt = |edit: fn(&mut Value)| {
+        let mut changed = records.clone();
+        edit(&mut changed[i][1]);
+        let text = serde_json::to_string(&changed).unwrap();
+        let error = run_checker(&checker, false, &text).unwrap_err();
+        assert!(error.contains("certificate rejected"), "{error}");
+    };
+    // These two altered bounds have the same number of projection rows.
+    // Only the reference execution distinguishes the allowed lengths.
+    corrupt(|p| p["fields"][0]["min"] = json!(3));
+    corrupt(|p| p["fields"][0]["max"] = json!(127));
+    corrupt(|p| p["fields"][0]["keep"] = json!(false));
+    corrupt(|p| p["fields"][0]["entry"] = json!(0));
+    corrupt(|p| p["fields"][0]["early"] = json!(0));
+    corrupt(|p| p["fields"][0]["exit"] = json!(0));
+    corrupt(|p| p["fields"][0]["failedReturns"] = json!([2]));
+    corrupt(|p| p["image"][0] = Value::Null);
+    corrupt(|p| p["actions"][0] = json!(42));
+    corrupt(|p| p["gotos"][0] = json!(42));
+    corrupt(|p| p["accepting"] = json!([]));
+    corrupt(|p| p["count"] = json!(1));
+}
+
+#[test]
+fn counted_certificate_replays_the_mandatory_shifts() {
+    let g = build_full(quote! {
+        %tokentype u8;
+        %start S;
+        S(Vec<u8,$allocator>): xs=[b'0'-b'9']{5,256} b';'! {xs};
+    });
+    let _ = g.emit_compiletime();
+    let text = g.verify_emission().unwrap().unwrap();
+    let mut records: Vec<Value> = serde_json::from_str(&text).unwrap();
+    let i = records.len() - 2;
+    let source = &records[i + 1][1]["source"]["states"];
+    assert!(
+        source
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| !s["chain"].is_null())
+    );
+    assert_eq!(records[i][0], "counted");
+    // The altered lower bound still uses the same two projection rows.
+    records[i][1]["fields"][0]["min"] = json!(4);
+    let changed = serde_json::to_string(&records).unwrap();
+    assert!(
+        run_checker(&find_checker().unwrap(), false, &changed)
+            .unwrap_err()
+            .contains("counted field does not simulate LR execution")
+    );
+}
+
+#[test]
+fn counted_evidence_cannot_drop_a_failed_return() {
+    let g = build_full(quote! {
+        %tokentype u8;
+        %start S;
+        S: [b'0'-b'9']{2,128}! b':'! [b'0'-b'9']{2,128}! b';'!;
+    });
+    let _ = g.emit_compiletime();
+    let cert = g.verify_emission().unwrap().unwrap();
+    let mut records: Vec<Value> = serde_json::from_str(&cert).unwrap();
+    let i = records.len() - 2;
+    let failed = &mut records[i][1]["fields"][0]["failedReturns"];
+    assert_eq!(failed.as_array().unwrap().len(), 1);
+    *failed = json!([]);
+    let text = serde_json::to_string(&records).unwrap();
+    assert!(
+        run_checker(&find_checker().unwrap(), false, &text)
+            .unwrap_err()
+            .contains("certificate rejected")
+    );
+}
+
 fn recursive(options: proc_macro2::TokenStream) -> Grammar {
     // The two recursive contexts expose equivalent cycles. Other introduces
     // competing reductions, shift priority and a fold on a terminal shift.

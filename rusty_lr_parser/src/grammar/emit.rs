@@ -1,6 +1,7 @@
 mod action_checks;
 pub(super) use action_checks::ActionCheck;
 mod batch;
+mod counted;
 mod docs;
 mod explain;
 pub(super) use docs::type_name;
@@ -36,7 +37,11 @@ impl Grammar {
     /// The packing strategy selected for the current table, as recorded in
     /// generator certificates. Distinct optimization levels can share a strategy.
     pub fn certificate_packing(&self) -> &'static str {
-        self.table_plan().packed.certificate_name()
+        if self.counted_plan().is_some() {
+            "counted"
+        } else {
+            self.table_plan().packed.certificate_name()
+        }
     }
 }
 
@@ -656,7 +661,7 @@ impl Grammar {
         }
     }
 
-    fn emit_parser(&self, stream: &mut TokenStream) {
+    fn emit_parser(&self, stream: &mut TokenStream, counted: Option<&counted::Plan>) {
         let module_prefix = &self.module_prefix;
         let nonterminals_enum_name = format_ident!("NonTerminals");
         let tables_typename = format_ident!("Tables");
@@ -974,10 +979,16 @@ impl Grammar {
             .into_iter()
             .map(proc_macro2::Literal::u32_unsuffixed);
         let has_chains = self.states.iter().any(|s| s.chain.is_some());
+        let has_chains = if has_chains && counted.is_some() {
+            quote!(!Parser::__COUNTED)
+        } else {
+            quote!(#has_chains)
+        };
         // A consistent state has a single default rule and no shifts.
         // Keep explicit error cells intact, including precedence exclusions.
         // Only eager feeds use this index. Bound the mask cost on wide alphabets.
-        let defaults = (self.optimize
+        let defaults = (counted.is_none()
+            && self.optimize
             && self.optimization != crate::Optimization::Size
             && !has_conflicts
             && !error_used
@@ -1037,21 +1048,28 @@ impl Grammar {
             if let Some(encoding) = &mut encoding {
                 encoding["hasContinuation"] = serde_json::json!(!continuation.is_empty());
             }
+            let ordinary = quote! {
+                // A named static keeps the same arrays across the batch and
+                // EOF paths even when they land in separate codegen units.
+                static ACTIONS: [u32; #actions] = #parser_struct_name::__ROWS.actions::<#actions>(#width);
+                static GOTOS: [u16; #gotos] = #parser_struct_name::__ROWS.gotos::<#gotos>(#nt_width);
+                Some(#module_prefix::parser::table::DirectTables {
+                    width: #width,
+                    goto_width: #nt_width,
+                    actions: &ACTIONS,
+                    gotos: &GOTOS,
+                    folds: Self::__ROWS.shift_term_folds,
+                })
+            };
+            let tables = if let Some(plan) = counted {
+                let active = plan.direct(module_prefix, width, nt_width);
+                quote! { if Parser::__COUNTED {#active} else {#ordinary} }
+            } else {
+                quote!({#ordinary})
+            };
             quote! {
                 #continuation
-                const DIRECT: Option<#module_prefix::parser::table::DirectTables> = {
-                    // A named static keeps the same arrays across the batch and
-                    // EOF paths even when they land in separate codegen units.
-                    static ACTIONS: [u32; #actions] = #parser_struct_name::__ROWS.actions::<#actions>(#width);
-                    static GOTOS: [u16; #gotos] = #parser_struct_name::__ROWS.gotos::<#gotos>(#nt_width);
-                    Some(#module_prefix::parser::table::DirectTables {
-                        width: #width,
-                        goto_width: #nt_width,
-                        actions: &ACTIONS,
-                        gotos: &GOTOS,
-                        folds: Self::__ROWS.shift_term_folds,
-                    })
-                };
+                const DIRECT: Option<#module_prefix::parser::table::DirectTables> = #tables;
             }
         });
         let (actions_type, actions) = if matches!(packed, tables::PackedTables::Shared) {
@@ -1096,6 +1114,12 @@ impl Grammar {
         #[cfg(feature = "verification")]
         if let Some(mut encoding) = encoding {
             encoding["hasDefaults"] = serde_json::json!(defaults.is_some());
+            if let Some(plan) = counted {
+                // Both the ordinary and the compact table are emitted.
+                // A missing counter witness must fail standalone replay.
+                encoding["packing"] = serde_json::json!("counted");
+                self.record_certificate("counted", plan.evidence());
+            }
             self.record_certificate("encoding", encoding);
         }
         let tables_type_expr = quote! {
@@ -1144,8 +1168,11 @@ impl Grammar {
             &state_index_typename,
             &chain_state_meta,
             &chain_steps,
+            counted,
         );
+        let choice = counted.map(|_| counted::Plan::active(module_prefix));
         stream.extend(quote! {
+            #choice
             #[allow(non_camel_case_types,dead_code)]
             pub type #tables_typename = #tables_type_expr;
 
@@ -1205,6 +1232,7 @@ impl Grammar {
         state_index_typename: &TokenStream,
         chain_state_meta: &[u16],
         chain_steps: &[u16],
+        counted: Option<&counted::Plan>,
     ) -> TokenStream {
         let module_prefix = &self.module_prefix;
         let num_rules = self.builder.rules.len();
@@ -1225,6 +1253,17 @@ impl Grammar {
             .iter()
             .copied()
             .map(proc_macro2::Literal::u16_unsuffixed);
+        let selected_steps = if counted.is_some() && num_steps != 0 {
+            quote!(if Parser::__COUNTED { &[] } else { &{ steps } })
+        } else {
+            quote!(&{ steps })
+        };
+        let selected = if let Some(plan) = counted {
+            let compact = plan.states();
+            quote!(if Parser::__COUNTED {#compact} else {&{states}})
+        } else {
+            quote!(&{ states })
+        };
         quote! {
             fn get_tables() -> &'static Tables {
                 use #module_prefix::parser::table::{ChainStep, RuleInfo, ShiftTarget, StaticState};
@@ -1275,9 +1314,9 @@ impl Grammar {
                     Tables {
                         actions: #actions,
                         // Move each completed array into a promoted static.
-                        states: &{states},
+                        states: #selected,
                         rules: &{rules},
-                        steps: &{steps},
+                        steps: #selected_steps,
                         terminal: TerminalClasses::from_usize,
                         nonterminal: NonTerminals::from_usize,
                     }
@@ -1603,11 +1642,11 @@ impl Grammar {
     // Compute the hint once for both stack layouts. Keep the scan out of
     // emit_compiletime, even when the generator is linked into a parser binary.
     #[inline(never)]
-    fn emit_data_stack(&self, stream: &mut TokenStream) {
+    fn emit_data_stack(&self, stream: &mut TokenStream, counted: Option<&counted::Plan>) {
         let has_shared_reductions = self.has_shared_reductions();
-        self.emit_stack_kind(stream, StackKind::Values, has_shared_reductions);
+        self.emit_stack_kind(stream, StackKind::Values, has_shared_reductions, counted);
         if self.use_payload_stack() && self.optimize {
-            self.emit_stack_kind(stream, StackKind::Columns, has_shared_reductions);
+            self.emit_stack_kind(stream, StackKind::Columns, has_shared_reductions, None);
         }
     }
     fn emit_stack_kind(
@@ -1615,6 +1654,7 @@ impl Grammar {
         stream: &mut TokenStream,
         kind: StackKind,
         has_shared_reductions: bool,
+        counted: Option<&counted::Plan>,
     ) {
         let split = matches!(kind, StackKind::Columns);
         let module_prefix = &self.module_prefix;
@@ -3011,6 +3051,7 @@ impl Grammar {
         let mut field_types = Vec::new();
         let mut stores = TokenStream::new();
         let mut takes = TokenStream::new();
+        let inline_prefix = counted.is_some_and(counted::Plan::inline_prefix);
         let data_enum_definition = {
             let mut variants = TokenStream::new();
             let mut debug_arms = TokenStream::new();
@@ -3025,6 +3066,12 @@ impl Grammar {
                 __Allocator(::core::convert::Infallible, ::core::marker::PhantomData<__RustyLRAllocator>),
             });
             debug_arms.extend(quote!(Self::__Allocator(never,_)=>match *never {},));
+            if inline_prefix {
+                // This value is private to the counter below the lower bound.
+                // Its storage fits in the space needed by the completed Vec.
+                variants.extend(quote!(__Prefix([#token_typename;3]),));
+                debug_arms.extend(quote!(Self::__Prefix(..)=>f.write_str("__Prefix"),));
+            }
             for (idx, (variant_name, typename, boxed)) in variant_names_in_order.iter().enumerate()
             {
                 let storage_type_param = format_ident!("__RustyLRData{}", idx);
@@ -3372,8 +3419,16 @@ impl Grammar {
         // Make the dispatcher available to the downstream parser loop.
         // Let the compiler decide whether a large match is worth duplicating.
         let byte_runs = self.emit_byte_runs(&run_appends);
-        let compiled_batch =
-            self.emit_compiled_batch(&direct_appends, &count_appends, !byte_runs.is_empty());
+        let compiled_batch = if let Some(plan) = counted {
+            plan.driver(
+                &self.terminal_lut(),
+                module_prefix,
+                &variant_names_for_nonterm,
+                &terminal_variant_name,
+            )
+        } else {
+            self.emit_compiled_batch(&direct_appends, &count_appends, !byte_runs.is_empty())
+        };
         let spare = (!compiled_batch.is_empty()).then(|| {
             quote! {
                 #module_prefix::__rusty_lr_spare_stack!(
@@ -3541,6 +3596,7 @@ impl Grammar {
             }
         });
         let allocation = quote!(#module_prefix::parser::allocation);
+        let copy_prefix = inline_prefix.then(|| quote!(Self::__Prefix(xs)=>Self::__Prefix(*xs),));
         let copies = variant_names_in_order.iter().map(|(variant, ty, boxed)| {
             let v = if *boxed {
                 quote!(__item)
@@ -3578,7 +3634,7 @@ impl Grammar {
             fn copy_branch(&self,_:fn(&Self)->Self)->#allocation::AllocResult<Self>{
                 #[allow(unused_imports)]
                 use #allocation::Ordinary as _;
-                Ok(match self {#(#copies)* Self::Empty=>Self::Empty, Self::__Allocator(never,_)=>match *never {}})
+                Ok(match self {#(#copies)* #copy_prefix Self::Empty=>Self::Empty, Self::__Allocator(never,_)=>match *never {}})
             }
             type Term = #token_typename;
             type NonTerm = #nonterminals_enum_name;
@@ -3661,10 +3717,11 @@ impl Grammar {
         self.emit_type_aliases(&mut stream);
         self.emit_termclass_enum(&mut stream);
         self.emit_nonterm_enum(&mut stream);
-        self.emit_data_stack(&mut stream);
+        let counted = self.counted_plan();
+        self.emit_data_stack(&mut stream, counted.as_ref());
         #[cfg(feature = "verification")]
         self.clear_encoding();
-        self.emit_parser(&mut stream);
+        self.emit_parser(&mut stream, counted.as_ref());
         stream
     }
 }
