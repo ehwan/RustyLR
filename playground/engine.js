@@ -32,32 +32,36 @@
 
   // Only the fixed adapter is worker source. User input is a structured
   // message, never inserted into JavaScript or compiled as Rust.
-  async function raw(request) {
+  async function raw(request, signal) {
     const module = await (compiled ??= compile());
+    signal?.throwIfAborted();
     if (typeof Worker === "undefined") return execute(module, request);
     const source = execute.toString() + '\nonmessage = async ({data}) => {\n' +
       '  try { postMessage({result: await execute(data.module, data.request)}); }\n' +
       '  catch (e) { postMessage({error: e.message}); }\n' +
       '};';
     const url = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
-    let worker, timer;
+    let worker, timer, cancel;
     try {
       worker = new Worker(url);
       return await new Promise((resolve, reject) => {
+        cancel = () => reject(signal.reason);
+        signal?.addEventListener("abort", cancel);
         timer = setTimeout(() => reject(Error("Analysis timed out. Try a smaller grammar.")), 15000);
         worker.onerror = () => reject(Error("Unable to run the Playground worker."));
         worker.onmessage = ({data}) => data.error ? reject(Error(data.error)) : resolve(data.result);
         worker.postMessage({module, request});
       });
     } finally {
+      if (cancel) signal?.removeEventListener("abort", cancel);
       clearTimeout(timer);
       worker?.terminate();
       URL.revokeObjectURL(url);
     }
   }
 
-  async function traceFor(source, input, start, level, recovery) {
-    const trace = await raw({op: "bindings", source, input, start, level, recovery});
+  async function traceFor(source, input, start, level, recovery, signal) {
+    const trace = await raw({op: "bindings", source, input, start, level, recovery}, signal);
     // Resolve arena indices once. Rewinding to a fork restores the same
     // forest and choice objects the UI used when it first saw the fork.
     const node = id => trace.nodes[id];
@@ -120,8 +124,8 @@
     return trace;
   }
 
-  async function diagram(source) {
-    const data = await raw({op: "diagram", source});
+  async function diagram(source, signal) {
+    const data = await raw({op: "diagram", source}, signal);
     data.definitions = new Map(data.definitions);
     data.sources = new Map(data.sources);
     return data;
@@ -137,7 +141,7 @@
     raw({op: "replay", source, input, level, start, mode});
   const certificate = (source, document, level) =>
     raw({op: "certificate", source, document, level});
-  const parse = (source, input, start, level = "none") => traceFor(source, input, start, level, false);
+  const parse = (source, input, start, level = "none", signal) => traceFor(source, input, start, level, false, signal);
   const recover = (source, input, start, level = "none") => traceFor(source, input, start, level, true);
   const outline = source => raw({op:"outline", source});
   globalThis.RustyLR = {recover, certificate, raw, parse, diagram, outline, state, stateView, analyze, optimization, samples, replay};

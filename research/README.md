@@ -13,6 +13,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
 | [Navigating large Playground trees](#navigating-large-playground-trees) | Center the current root. Compare branch choices on their shared path, since the last restore can belong to a later split. |
 | [Editing large Playground grammars](#editing-large-playground-grammars) | Render visible lines and handle a single very long line separately. A keyboard jump must consume Enter before focusing the source. |
+| [Comparing saved Playground inputs](#comparing-saved-playground-inputs) | Equal result counts can hide grouping changes. Preserve duplicates and compare order separately. |
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
@@ -79,6 +80,8 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 
 **2027-01-01 · Comparing nested splits.** With the arithmetic grammar in [`e6dde5c9`](https://github.com/ehwan/RustyLR/tree/e6dde5c9/playground) and input `1+2+3+4+5+6`, the search visits 42 leaves in 450 steps. The last restore starts branch 42 at step 441. Using that restore to locate the choice between branches 1 and 42 misses their first difference at step 7. Branches 1 and 2 share that choice and differ at step 22. [Regression tests](../playground/parser.test.js) compare the full paths in both orders.
 
+**2027-01-01 · Short screens.** Letting the desktop grid row grow with its contents gave Bindings more space at 1280 × 600, but also let all 42 branch cards expand the page to 3,765 pixels. At 1024 × 675, reserving 400 pixels for the tree and a bounded path list pushed playback 34 pixels beyond its panel. The stacked list can use the same minimum as a pair. Let the viewer grow independently when precedence choices are open. [Layout checks](../playground/check-inspection.cjs) cover both sides of the breakpoints and keyboard access to playback.
+
 ## Editing large Playground grammars
 
 **2027-01-01 · [Playground editor](../playground/README.md#open-a-project-grammar).** At `7ecd7aa0` the editor stopped numbering and coloring lines after 4,096 UTF-16 code units, including in [RustyLR's own grammar](../rusty_lr_parser/src/parser/parser.rustylr). Limiting rendering to the visible rows still duplicated an arbitrarily long line. Keep native textarea rendering for oversized windows and measure the prefix only when revealing a target. Counting characters gave incorrect horizontal positions for tabs.
@@ -86,6 +89,10 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 In Chromium, jumping to line 2 of `abc\n123\ndef` from a search field without cancelling Enter replaced `123` with a newline. A simulated click missed this. [Browser checks](../playground/check-editor.cjs) use key presses and verify the original text, including a declaration after 35,000 tabs.
 
 In Chromium 161 on WSL, one Playwright fill of the 37,809-character grammar sent 2,071 input events. The first already exposed the entire text. Adding relational CSS selectors for a separate dialog also made the multiline test time out. Use an explicit class on the dialog and ignore duplicate notifications only within the same revision, field and value. With the CSS fix on both sides, five warmups and 30 alternating pairs at 1366×768, median fill time including two animation frames fell from 2.88 s to 1.21 s after suppressing duplicate edits. This measures an automated browser interaction. Native paste, IME behavior in other browsers and parser execution time require separate measurements.
+
+## Comparing saved Playground inputs
+
+**2027-01-01 · [Checking explicit inputs](../playground/README.md#compare-inputs-after-editing).** Our [earlier study](#predicting-which-conflicts-an-edit-affects) tried to predict which conflicts an edit affects. Running both grammars on saved inputs directly tests specific outcomes. In the arithmetic example, changing `%left '+' '*';` to `%right '+' '*';` keeps one successful result for `2+3*4` but changes the grouping. With `S: A | B; A: 'p'; B: 'p';`, both results group `p` identically. Deduplication loses a success and hides a change in order. [Tests](../playground/cases.test.js) retain both results and compare written rule spans separately. Equal observations still leave other inputs and action results untested.
 
 ## Mixed dense and sparse tables
 

@@ -52,6 +52,16 @@ For grammars with multiple start symbols, select one in **Start**. When importin
 | `u8` | Text encoded as UTF-8 bytes |
 | Custom type | Whitespace-separated `%token` names, without Rust values or payloads. Use `<Others>` for the fallback class. |
 
+## Compare inputs after editing
+
+In **Ambiguous arithmetic**, open **Edit precedence** and choose `%left`. Choose **Cases → Add input** to save `2+3*4`. Add `2*2` and an empty input. Close the dialog, change precedence to `%right`, then choose **Cases → Check all**. Both grammars accept the first input once. Expand **Grouping changed** to compare `((2+3)*4)` with `(2+(3*4))`. The second input keeps its grouping and both grammars reject the empty input.
+
+The first save captures the grammar, start and actual table selected by **Auto** or an explicit level. Later additions use that same baseline. Expand **Baseline** to see its source or confirm **Replace baseline**. Changing the table in the editor, removing an input or using **Reset** leaves the baseline intact. **Open copy** opens one side in a separate file with recovery off and restores the previous table when you leave the copy. Each file or example has its own cases in memory. Reloading clears them. Links and replay files omit the case set.
+
+Each check runs the same text against both grammars under the pinned start and table. A missing start, invalid grammar or [trace limit](#scope) is **Inconclusive**. Tokenization changes are reported before comparing groups. The viewer preserves successful branches in depth-first order, including duplicates. Parentheses show how written rules group operands. Generated list and optional helpers flatten into their operands. A written empty rule contributes `ε`. Literal input parentheses and `ε` appear in quotes. Changes to written names or unary wrappers can keep the grouping intact. In that case the details show rule names with zero-based, half-open token ranges.
+
+These checks cover only the saved inputs. Recovery, Rust actions, external token matchers and merges stay off. Use parser tests for semantic results.
+
 ## Inspect bindings
 
 Open [Function call](https://ehwan.github.io/RustyLR/#call) or choose **Binding inspector → Function call**. With your own grammar, open **Bindings** beside **Context**. Select a nonterminal or move to a reduction. The panel follows the chosen branch, even when two parses cover the same input. Closing the panel restores the full tree and click-to-step navigation.
@@ -286,7 +296,7 @@ rustup target add wasm32-unknown-unknown
 python3 playground/build_wasm.py
 python3 playground/build_cli.py
 cargo build -p rustylr
-node --test playground/links.test.js playground/parser.test.js playground/parity.test.js playground/bindings.test.js playground/recovery.test.js
+node --test playground/links.test.js playground/parser.test.js playground/parity.test.js playground/bindings.test.js playground/recovery.test.js playground/cases.test.js
 ```
 
 The [CLI packager](build_cli.py) embeds the same UI and WASM into the executable package so `cargo install rustylr` works without Python, Node or the WebAssembly target. Regenerate the viewer and its name together after changing web assets or the shared engine. Use `python3 playground/build_cli.py --check` with the same WASM build to verify them. CI uses `--check-ui` to compare the frontend and bundle name across compiler versions. With Playwright and Chromium installed, run `node playground/check-links.cjs` to open the generated documents offline and round-trip a recovery position.
@@ -298,6 +308,8 @@ The [Pages workflow](../.github/workflows/playground.yml) builds and tests the C
 The parity test compares bundled sources, paired replays and optimization reports for all three target levels. It also checks all three planning modes on every bundled input at `balanced`. It checks analysis, diagrams and empty-input traces for every tracked grammar, plus complete sessions and generator state listings at all four levels on selected inputs. Set `RUSTYLR_CLI` to the binary path if you use a custom target directory.
 
 ## Verification
+
+Run `node --test playground/cases.test.js` for grouping, order and input modes. Use `node playground/check-cases.cjs` with Playwright to check saved baselines, copies, cancellation and small screens.
 
 Run `node playground/check-share.cjs` in Playwright for shared branch positions, local files and clipboard fallback. With Bash and the debug CLI available, run `node playground/check-commands.cjs` to exercise fixed command fixtures.
 

@@ -651,6 +651,16 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   .viewer .controls .picker { grid-column: 7; margin: 0; justify-self: end }
   .viewer #feed, #nextEvent { padding: 0 6px; font-size: 13px }
 }
+/* On a short laptop screen, use the space around the panels before
+   reducing the area available to read a tree or operate playback. */
+@media (min-width: 781px) and (max-height: 674px) {
+  header .wrap { height: 46px }
+  main.wrap { margin-block: 6px; grid-template-rows: max(540px, 100dvh - 60px) }
+  .editor { padding-block: 8px 5px; min-height: min-content }
+  .editor details[open] { min-height: 200px }
+  .trace { padding-block: 4px 6px }
+  .event { margin-bottom: 5px }
+}
 @media (max-width: 375px) {
   .viewer .controls button:not(#feed, #nextEvent, #step) { min-width: 29px; width: 29px; height: 32px }
   .viewer #feed, #nextEvent { padding: 0 4px; font-size: 12px }

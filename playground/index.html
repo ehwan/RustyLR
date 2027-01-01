@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="states.css">
   <link rel="stylesheet" href="replay-diff.css">
   <link rel="stylesheet" href="diagrams.css">
+  <link rel="stylesheet" href="cases.css">
   <link rel="stylesheet" href="share.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
@@ -37,6 +38,7 @@
   <script defer src="states.js"></script>
   <script defer src="replay-diff.js"></script>
   <script defer src="diagrams.js"></script>
+  <script defer src="cases.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -158,7 +160,11 @@
           autocorrect="off" placeholder="Empty input"></textarea>
       </div>
       <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
-      <div class="about"><span id="inputMode"></span><span>Rust actions off</span><button id="subset">Input guide</button></div>
+      <div class="about">
+        <span id="inputMode"></span><span>Rust actions off</span>
+        <button id="showCases" aria-haspopup="dialog" disabled>Cases</button>
+        <button id="subset">Input guide</button>
+      </div>
     </section>
     <div id="editorDivider" role="separator" aria-orientation="vertical" aria-label="Grammar pane width"
       aria-controls="settings" tabindex="0" title="Drag or use arrow keys to resize. Double-click to reset."></div>
@@ -287,6 +293,39 @@
       <div id="paths"></div>
     </section>
   </main>
+
+  <dialog id="cases" aria-labelledby="casesTitle" aria-describedby="casesScope">
+    <form method="dialog"><button aria-label="Close input cases"><i data-icon="close"></i></button></form>
+    <h2 id="casesTitle" tabindex="-1">Input cases</h2>
+    <p id="casesScope">Compare syntax before and after edits. Recovery, Rust actions and merges are off.</p>
+    <div id="caseSettings">
+      <p id="caseHint">The first input saves this grammar, start and table as the baseline.</p>
+      <details id="caseBaseline" hidden>
+        <summary><i data-icon="down"></i><span id="caseInfo"></span></summary>
+        <textarea id="caseSource" readonly rows="6" aria-label="Baseline grammar"></textarea>
+        <p>Both sides use this start and table, even after edits.</p>
+      </details>
+      <button id="caseReplace" hidden>Replace baseline</button>
+      <div id="caseConfirm" hidden>
+        <p>Use the current grammar, start and table for all saved inputs? This replaces the previous baseline.</p>
+        <button id="caseKeep">Keep baseline</button>
+        <button id="caseApply">Replace and check</button>
+      </div>
+    </div>
+    <div id="caseHeading">
+      <label for="caseInput">Test input</label>
+      <span>Saved in this tab until reload</span>
+    </div>
+    <textarea id="caseInput" rows="2" placeholder="Empty input" spellcheck="false" autocapitalize="off"
+      autocomplete="off" autocorrect="off"></textarea>
+    <div id="caseActions">
+      <button id="caseAdd">Add input</button>
+      <button id="caseCheck">Check all</button>
+      <button id="caseStop" hidden>Cancel</button>
+    </div>
+    <p id="caseStatus" role="status" tabindex="-1"></p>
+    <div id="caseList"></div>
+  </dialog>
 
   <dialog id="samples" aria-labelledby="samplesTitle">
     <form method="dialog"><button aria-label="Close examples"><i data-icon="close"></i></button></form>
@@ -512,6 +551,7 @@
       <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using the selected table with precedence applied. Select the <code>none</code> table to follow panic recovery across syntax paths. Rust actions, token matchers and merges never run. Optimize and ordinary terminal replay skip recovery.</p>
       <p>Use a <code>.rustylr</code> grammar. For multiple <code>%start</code> declarations, choose an entry point in <strong>Start</strong>. Enter text for <code>char</code> or UTF-8 bytes for <code>u8</code>. Spaces and line breaks count. For a custom token type, enter space-separated <code>%token</code> names such as <code>num plus num</code>. Use <code>&lt;Others&gt;</code> for the fallback class.</p>
       <p><strong>Go to</strong> finds rules, declarations and line numbers. For custom token types, choose <strong>Insert token</strong> to add a name at the cursor.</p>
+      <p>Choose <strong>Cases → Add input</strong> to save inputs for this grammar in this tab. Edit the grammar, then choose <strong>Cases → Check all</strong> to compare syntax with recovery off. Expand <strong>Baseline</strong> to inspect or replace the saved grammar. Reloading clears the cases.</p>
       <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
     </details>
     <details name="guideSection" id="walkGuide">
