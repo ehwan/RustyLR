@@ -164,6 +164,39 @@ a permitted reference execution with the same restored postorder. This
 is an individual check. It does not prove that every optimizer pass has a
 total inverse or that every path across builds has a unique counterpart.
 
+## Compare all derivations across builds
+
+Use two independently verified certificates for the same original grammar,
+policy, alphabet and input. The checker accepts two optimized builds as
+well as a reference and an optimized build. For example, generate a
+second layout of the first example and compare them.
+
+```sh
+target/debug/rustylr --optimize none --layout sparse --emit-certificate "$out/base.json" "$out/choice.rustylr" "$out/base.rs"
+"$RUSTYLR_CHECKER" --compare-paths "$out/base.json" "$out/choice.json" "$out/input.json" > "$out/pairs.json"
+"$RUSTYLR_CHECKER" --check-correspondence "$out/base.json" "$out/choice.json" "$out/input.json" "$out/pairs.json"
+```
+
+The version 1 report lists pairs in left-hand order. Each pair contains
+`left` and `right` path witnesses and their common original `tree`.
+The checker independently exhausts both searches, restores each original
+production tree, proposes a stable matching and verifies both projections.
+This keeps duplicate occurrences, even when the restored tree is identical.
+
+By default the two orders must coincide. Pass `--ties` immediately after
+either command to permit a restricted form of [reordering](../SYNTAX.md#how-ties-are-explored).
+Every crossed pair must diverge first at two distinct reductions in **both**
+decoded traces. The two executions on each side have the same prefix up to
+that point. A shift/reduce reversal fails even if the shift had only the
+default preference. Equality of counts alone never suffices.
+
+[`Correspondence.verify_sound`](RustyLR/Correspondence.lean) proves complete
+coverage, equal original trees and a permutation of the right-hand results.
+`Ordered.strict` gives exact order without ties. This is per input, separate
+from [static uniqueness](Uniqueness.md). Search and output can be exponential.
+Stable matching can take quadratic time in the number of answers. A cutoff
+or failed proposal leaves equivalence unproved.
+
 ## Check a value or a semantic prefix
 
 Use [the action checker](Actions.md) with a specification selected by the

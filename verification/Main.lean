@@ -1,6 +1,7 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
 import RustyLR.ActionResults
+import RustyLR.Correspondence
 
 open Lean RustyLR RustyLR.Generator
 
@@ -139,6 +140,33 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify semantic result: {e}"
     return 1
 
+private def compareUsage := "  --compare-paths [--ties] CERT_A CERT_B INPUT [--steps N]\n" ++
+  "  --check-correspondence [--ties] CERT_A CERT_B INPUT REPORT [--steps N]"
+
+private def compareCheck (verify : Bool) (files : List String) : IO UInt32 := do
+  let (ties,args) := match files with
+    | "--ties" :: rest => (true,rest)
+    | _ => (false,files)
+  let a :: b :: input :: rest := args | do IO.eprintln compareUsage; return 2
+  if verify && rest.isEmpty then
+    IO.eprintln compareUsage
+    return 2
+  let some fuel := stepLimit (if verify then rest.drop 1 else rest)
+    | do IO.eprintln compareUsage; return 2
+  try
+    let i ← document input
+    let s ← IO.ofExcept (Path.load (← document a) i)
+    let r ← IO.ofExcept (Path.load (← document b) i)
+    if verify then
+      IO.ofExcept (Correspondence.check s r i fuel ties (← document (rest.headD "")))
+      IO.println "Certified per-input derivation correspondence"
+    else
+      IO.println (toJson (← IO.ofExcept (Correspondence.verify s r i fuel ties))).compress
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify correspondence: {e}"
+    return 1
+
 private inductive Mode
   | prove
   | replay (path : String)
@@ -197,6 +225,8 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--compare-paths" :: files => return ← compareCheck false files
+  | "--check-correspondence" :: files => return ← compareCheck true files
   | "--check-value" :: files => return ← valueCheck .one files
   | "--check-rejection" :: files => return ← valueCheck .reject files
   | "--emit-values" :: files => return ← valueCheck .emit files
@@ -230,6 +260,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println orderUsage
     IO.println treeUsage
     IO.println valueUsage
+    IO.println compareUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."
