@@ -748,6 +748,271 @@ fn trailing_separator_conflicts_only_when_the_boundary_overlaps() {
 }
 
 #[test]
+fn inferred_results_follow_only_the_values_used_by_the_tail() {
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start Raw; %location core::ops::Range<usize>;
+        Raw(_): x='a' { let r#x = true; x } | x='b' { let x = false; r#x };
+        Shadow(_): x='a' { let x=x; let y={ let x=true; x }; (y, x) };
+        Recursive(_): e=Recursive '+' { let _old=e; 1u8 } | 'a' { 2u8 };
+        Annotated(_): 'a' { let n: usize = f(); n };
+        Pair(_): x='a' { let p=(x, @1); (p.0, @x) };
+        Split(_): x='a' { let (x,y,_) = (true, x, opaque()); (x, y) };
+        Unpack(_): pair=Pair { let (x,loc) = pair; (loc, x) };
+        Loc(_): q=Empty { @q };
+        Empty: ;
+        Query(_): xs='a'+? ys='a'* { (xs.len(), ys.is_empty()) };
+        Fields(_): x='a' { (x as u16, [true, false], "word", b"abcd", b'x', -2i8, 1.2f32, 'a') };
+        Branch(_): x='a' { if x == 'a' { x != 'b' } else { false } };
+        Cases(_): x='a' { match x { 'a' => 1u32, _ => 2u32 } };
+        Mixed(_): x='a' { x as u8 } | 'b' { 0u8 };
+        Reversed(_): 'a' { 0u8 } | x='b' { x as u8 };
+        Maybe(_): x='a' { let y = x; let z = ::core::option::Option::Some(y); z }
+                | { let absent = ::core::option::Option::None; absent };
+    });
+    for (name, ty) in [
+        ("Raw", quote!(::core::primitive::bool)),
+        ("Shadow", quote!((::core::primitive::bool, char,))),
+        ("Recursive", quote!(::core::primitive::u8)),
+        ("Annotated", quote!(usize)),
+        ("Pair", quote!((char, core::ops::Range<usize>,))),
+        ("Split", quote!((::core::primitive::bool, char,))),
+        ("Unpack", quote!((core::ops::Range<usize>, char,))),
+        ("Loc", quote!(core::ops::Range<usize>)),
+        (
+            "Query",
+            quote!((::core::primitive::usize, ::core::primitive::bool,)),
+        ),
+        (
+            "Fields",
+            quote!((
+                u16,
+                [::core::primitive::bool; 2],
+                &'static ::core::primitive::str,
+                &'static [::core::primitive::u8; 4],
+                ::core::primitive::u8,
+                ::core::primitive::i8,
+                ::core::primitive::f32,
+                ::core::primitive::char,
+            )),
+        ),
+        ("Branch", quote!(::core::primitive::bool)),
+        ("Cases", quote!(::core::primitive::u32)),
+        ("Mixed", quote!(::core::primitive::u8)),
+        ("Reversed", quote!(::core::primitive::u8)),
+        ("Maybe", quote!(::core::option::Option<char>)),
+    ] {
+        let actual = g.nonterminal_type(name).unwrap().0.unwrap();
+        assert_eq!(
+            syn::parse2::<syn::Type>(actual.clone()).unwrap(),
+            syn::parse2::<syn::Type>(ty).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn numeric_evidence_and_diverging_branches_do_not_require_pure_actions() {
+    let g = build_grammar_only(quote! {
+        %tokentype u8; %start Product;
+        Product(_): x=b'a' y=b'b' { (x + y) * 3 };
+        Method(_): n=Byte { n.wrapping_mul(2).saturating_add(other()?) };
+        Byte(u16): b'a' { 1u16 };
+        Seed(_): xs=b'a'+ { xs.into_iter().fold(1i64, |a,b| { log(b); a - b as i64 }) };
+        Opt(_): v=b'a'? { (v.is_none(), v.map_or(3u32, extend)) };
+        Early(_): x=b'a' { if valid(x) { x } else { return Err(bad()); } };
+        Exit(_): b'a' { return Err(bad()); } | b'b' { 7u16 };
+        Qualified(_): x=b'a' { if good(x) { -3i8 } else { -2i8 } };
+        Total(_): n=Total b'+' d=Byte { n.wrapping_add(d) } | b'a' { 0u16 };
+        Count(_): b'a' { 1u32 } | n=Count b'b' { n + 1 };
+        Defaults(_): b'a' {{ 1 }} | b'b' { 2u16 };
+        Floats(_): b'a' { if test() { 0.0 } else { 3.5f32 } };
+        Fields(_): x=b'a' { let Token::Id(id)=read(x) else { return Err(bad()) }; id as u64 };
+        Match(_): x=b'a' { match f(x) { Some(x) => x as u16, _ => 0 } };
+        Names(_): x=b'a' { let (a, Some(b))=f() else { return Err(bad()) }; x + 1 };
+    });
+    for (name, expected) in [
+        ("Product", quote!(u8)),
+        ("Method", quote!(u16)),
+        ("Seed", quote!(::core::primitive::i64)),
+        (
+            "Opt",
+            quote!((::core::primitive::bool, ::core::primitive::u32,)),
+        ),
+        ("Early", quote!(u8)),
+        ("Exit", quote!(::core::primitive::u16)),
+        ("Qualified", quote!(::core::primitive::i8)),
+        ("Total", quote!(::core::primitive::u16)),
+        ("Count", quote!(::core::primitive::u32)),
+        ("Defaults", quote!(::core::primitive::u16)),
+        ("Floats", quote!(::core::primitive::f32)),
+        ("Fields", quote!(u64)),
+        ("Match", quote!(u16)),
+        ("Names", quote!(u8)),
+    ] {
+        let actual = g.nonterminal_type(name).unwrap().0.unwrap();
+        assert_eq!(actual.to_string(), expected.to_string(), "{name}");
+    }
+}
+
+#[test]
+fn recursive_results_must_preserve_the_seed_type() {
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start Flags;
+        Flags(_): x=Flags '+' { (x.0 << 1u8, !x.1) } | 'f' { (1u32, false) };
+        Array(_): x=Array '+' { [x[0] + x[1usize]; 12] } | 'a' { [1u64; 12] };
+        First(_): 'b' { let i=0usize; b"abc"[i] };
+        Signed(_): 'a' { if cond() { -(1 + 2) } else { 3 } } | 'b' { 0i16 };
+        Float(_): 'a' { -1.0 } | 'b' { 0.5f32 };
+        Or(_): x='a'? { x.unwrap_or_else(|| compute()) };
+        Val(_): x=Array? { x.unwrap_or_default() };
+        Bit(_): 'a' { !false & true };
+    });
+    for (name, expected) in [
+        (
+            "Flags",
+            quote!((::core::primitive::u32, ::core::primitive::bool,)),
+        ),
+        ("Array", quote!([::core::primitive::u64; 12])),
+        ("First", quote!(::core::primitive::u8)),
+        ("Signed", quote!(::core::primitive::i16)),
+        ("Float", quote!(::core::primitive::f32)),
+        ("Or", quote!(char)),
+        ("Val", quote!([::core::primitive::u64; 12])),
+        ("Bit", quote!(::core::primitive::bool)),
+    ] {
+        let actual = g.nonterminal_type(name).unwrap().0.unwrap();
+        assert_eq!(actual.to_string(), expected.to_string(), "{name}");
+    }
+    for rules in [
+        "S(_): 'a' { [1u8; 3] } | x=S '+' { [x[0]; 4] };",
+        "S(_): 'a' { [1u8; SIZE] };",
+        "S(_): 'a' { [1u8; 2][..] };",
+        "S(_): 'a' { [1u8; 2][opaque()] };",
+        "S(_): 'a' { [1u8; 2][1u32] };",
+        "S(_): 'a' { !0.1f32 };",
+        "S(_): 'a' { 1u8 << bad() };",
+        "S(_): 'a' { -1 } | 'b' { 0u8 };",
+        "S(_): 'a' { -1.0 } | 'b' { 0i32 };",
+        "S(_): 'a' { let x = opaque(); x.unwrap_or(1u8) };",
+        "S(_): x='a'? { let x = opaque(); x.unwrap() };",
+    ] {
+        assert!(
+            inference_report(rules).title.starts_with("Cannot infer"),
+            "{rules}"
+        );
+    }
+}
+
+#[test]
+fn opaque_or_ambiguous_results_still_require_a_type() {
+    for rhs in [
+        "{ let r#x = unknown(); x }",
+        "{ let x = unknown(); r#x }",
+        "{ let x: _ = 1; x }",
+        "{ #[cfg(any())] let x = true; x }",
+        "{ let (x,) = f(); x }",
+        "{ let ref x = x; x }",
+        "{ let Token::Ident(x)=f() else { return Err(bad()) }; x }",
+        "{ let (y, Some(x))=f() else { return Err(bad()) }; y }",
+        "{ let pattern!()=f(); x }",
+        "{ match f() { pattern!() => x } }",
+        "{ match f() { Some(x) => x, _ => 0u8 } }",
+        "{ if test() { 1 } else { 2 } }",
+        "{ if test() { 1.0 } else { 2u8 } }",
+        "{ if test() { 1 } else { 2.0f32 } }",
+        "{ @$ }",
+        "{{ 42 }}",
+        "{ -1 }",
+        "{ [] }",
+        "{ [1u8, 2u16] }",
+        "{ x as _ }",
+        "{ if pred() { 1u32 } else { 1u8 } }",
+        "{ if let Some(x)=f() { x } else { x } }",
+        "{ match f() { Some(x) => x, _ => x } }",
+        "{ match x { _ if let Some(x)=f() => ::core::option::Option::Some(x), _ => ::core::option::Option::None } }",
+        "{ let x = custom(); x.len() }",
+        "{ x.len() }",
+        "{ x.other() }",
+        "{ x + x }",
+        "{ 2 + 3 }",
+        "{ 1u32 + 2u8 }",
+        "{ 1f32 + 2 }",
+        "{ 1u32 + 2.0 }",
+        "{ x.wrapping_add(1) }",
+        "{ return Err(bad()); }",
+        "{ let y = x; Some(y) }",
+    ] {
+        let rules = format!("S(_): x='a' {rhs};");
+        assert!(
+            inference_report(&rules).title.starts_with("Cannot infer"),
+            "{rules}"
+        );
+    }
+    for rules in [
+        "S(_): xs=Custom { xs.len() }; Custom(Vec<char>): 'a' { make() };",
+        "S(_): xs='a'+ { let xs=make(); xs.is_empty() };",
+        "S(_): xs='a'+ { xs.capacity() };",
+        "S(_): xs='a'+ { xs.into_iter().fold(0, step) };",
+        "S(_): x=Custom { x + 1 }; Custom(MyNumber): 'a' { make() };",
+        "S(_): x=Custom { x.into_iter().fold(0u32, step) }; Custom(Vec<char>): 'a' { make() };",
+        "S(_): n=S 'x' { n + 1 } | 'a' {{ 1 }};",
+        "S(_): 'a' {{ 1 }} | 'b' {{ 2 }};",
+        "S(_): 'a' {{ 1 }} | 'b' { false };",
+        "S(_): n=S 'x' { n + 1u8 } | 'a' { 0u16 };",
+        "S(_): n=S 'x' { arbitrary(n) } | 'a' { 0u16 };",
+    ] {
+        assert!(
+            inference_report(rules).title.starts_with("Cannot infer"),
+            "{rules}"
+        );
+    }
+    let mismatch = inference_report("S(_): n=S 'x' { (n,n) } | 'a' { 0u16 };");
+    assert!(
+        mismatch.title.contains("alternatives disagree"),
+        "{}",
+        mismatch.title
+    );
+}
+
+#[test]
+fn inferred_types_have_bounded_expansion_and_recursion() {
+    let methods = ".wrapping_add(1)".repeat(140);
+    let chain = format!("S(_): 'a' {{ 1u32{methods} }};");
+    assert!(inference_report(&chain).title.contains("inference limit"));
+
+    let mut chain = String::from("S(_): x='a' {");
+    for _ in 0..40 {
+        chain.push_str("let x = (x,x);");
+    }
+    chain.push_str("x };");
+    assert!(inference_report(&chain).title.contains("inference limit"));
+    let double = "let x=(x,x);".repeat(7);
+    let chain = format!(
+        "S(_): x=A {{ {double} x }}; A(_): x=B {{ {double} x }}; B(_): x='a' {{ {double} x }};"
+    );
+    assert!(inference_report(&chain).title.contains("inference limit"));
+
+    // Even simple identity productions can double a type via a generated
+    // tuple helper on each link in the chain.
+    let mut helpers = String::from("S(_): V0;");
+    for i in 1..=16 {
+        helpers.push_str(&format!("V{}(_): (V{i} V{i})+;", i - 1));
+    }
+    helpers.push_str("V16(_): 'a';");
+    assert!(inference_report(&helpers).title.contains("inference limit"));
+
+    let mut options = String::from("S(_): V0;");
+    for i in 1..=110 {
+        options.push_str(&format!(
+            "V{}(_): x=V{i} {{ ::core::option::Option::Some(x) }};",
+            i - 1
+        ));
+    }
+    options.push_str("V110(_): 'a';");
+    assert!(inference_report(&options).title.contains("inference limit"));
+}
+
+#[test]
 fn structural_inference_requires_known_values_and_consistent_alternatives() {
     for rules in [
         quote!(S(_): 'a' 'b' | 'c';),
@@ -881,6 +1146,26 @@ fn inference_reports_known_results_in_source_order() {
             "{rules}"
         );
     }
+}
+
+#[test]
+fn inference_distinguishes_constrained_and_diverging_alternatives_from_unknowns() {
+    let report = inference_report(
+        "S(_): 'a' {{ 1 }} | 'b' { 2u16 } | 'c' { return Err(e()); } | 'd' { opaque() };",
+    );
+    assert!(report.title.contains("Rust expression"));
+    assert!(report.labels[1].message.contains("unsuffixed integer"));
+    assert!(report.labels[2].message.contains("u16"));
+    assert!(report.labels[3].message.contains("exits the action"));
+    assert!(report.labels[4].message.contains("cannot determine"));
+    let mismatch = inference_report("S(_): 'a' {{ 1 }} | 'b' { false };");
+    assert!(mismatch.title.contains("alternatives disagree"));
+    let floats = inference_report("S(_): 'a' { 1.0 } | 'b' { 2.0 };");
+    assert!(floats.format_plain(false).contains("numeric suffix"));
+    let first = inference_report("S(_): a=A b=B { a + b }; A: 'a'; B(_): B;");
+    assert!(first.title.contains("carries no value"));
+    let unknown = inference_report("S(_): b=B { opaque() + b }; B(_): B;");
+    assert!(unknown.title.contains("Rust expression"));
 }
 
 #[test]

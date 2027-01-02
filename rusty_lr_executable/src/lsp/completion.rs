@@ -289,8 +289,14 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
         },
         CompletionMode::Symbol => match line_variables.location_type {
             LocationType::ReduceAction => {
-                // Inside a ReduceAction: suggest named bindings and ReduceAction-specific keywords.
+                let local = parsed
+                    .and_then(|args| args.action_local(offset))
+                    .and_then(|r| content.get(r))
+                    .map(|s| s.strip_prefix("r#").unwrap_or(s));
                 for (name, ty) in &line_variables.value_types {
+                    if local == Some(name.strip_prefix("r#").unwrap_or(name)) {
+                        continue;
+                    }
                     if let Some(reference) = line_variables.value_references.get(name) {
                         if reference.valueless {
                             continue;
@@ -311,7 +317,8 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
                     }
                 }
                 for keyword in REDUCE_ACTION_KEYWORDS {
-                    if line_variables.value_types.contains_key(*keyword) {
+                    if local == Some(*keyword) || line_variables.value_types.contains_key(*keyword)
+                    {
                         continue;
                     }
                     let (detail, documentation) = keyword_completion_info(parsed, keyword);

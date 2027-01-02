@@ -79,6 +79,40 @@ the actual children to choose a member of a terminal family. The verifier
 proves the choice is unique when it matches. The catalog checks alone do
 not establish a total, order-preserving bijection of all parses.
 
+## Reads in reduce actions
+
+[ActionReads.lean](RustyLR/ActionReads.lean) checks both the original and
+emitted grammars, including generation with `%optimize none;`.
+`Generator.validate_action_reads` establishes this for a successful
+validation. [Values.lean](RustyLR/Values.lean) also checks the summaries
+used by each value elimination pass.
+
+* A generated action names the slots it consumes. For example, a tuple
+  takes at least two values in increasing order. A push takes distinct
+  slots for the vector and the item.
+* For a Rust action, `input_iff` relates the reported value slots to the
+  actual binding names and positional references in the read set. A
+  location can be read without requiring the child's value. The required
+  flag must agree with the permission to skip the action in the record.
+* For simple expressions, `observed_inputs` and `observed_reads` relate the
+  slots and the reads to names recovered from the serialized tokens. For
+  example, removing `y` from both summaries of `{ (x, y) }` fails even
+  if the output drops the payload for `y`. The scan distinguishes a
+  binding from a field, a method or a qualified path. It accepts simple
+  `let` initializers with names disjoint from grammar bindings.
+  `required_of_observed` prevents skipping a call or index operation
+  recognized by this scan.
+* `required_of_mustRun` rules out skipping a recognized operation such
+  as `?`, `return` or a macro invocation, even in some bodies where the
+  names are opaque. This check examines the prefix before a quoted string.
+
+These are necessary conditions on a v4 record. The scan can decline
+quoted strings, complex patterns, shadowing and long expressions. In those
+cases the name analysis still depends on the generator. Passing the checks
+does not establish the meaning, purity or type of arbitrary Rust. Use
+[an action contract](Actions.md) to check a result against a separate
+specification for the selected path.
+
 ## Action timing and priority
 
 Earlier liveness checks assumed the order and signatures of inlined
@@ -351,7 +385,8 @@ programs independently of these local conditions. Error recovery and
 the timing of effects on unsuccessful branches require separate tests.
 
 The emitter, snapshot boundaries, original grammar typing, Rust token
-spelling and free-identifier analysis are trusted. For identity actions,
+spelling and free-identifier analysis outside the [checked
+fragment](#reads-in-reduce-actions) are trusted. For identity actions,
 Lean checks that a required value exists. Rust aliases and coercions require
 rustc. Source positions, diagnostic wording, allocator behavior, macro
 expansion and range coalescing are outside this trace. The LR reconstruction

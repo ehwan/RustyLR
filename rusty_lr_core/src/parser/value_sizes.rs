@@ -11,7 +11,8 @@ use core::fmt;
 pub struct Variant {
     /// Grammar symbols or patterns sharing this variant.
     pub symbols: &'static [&'static str],
-    /// Payload type before the grammar's `box` modifier.
+    /// Payload type before the grammar's `box` modifier. A repetition
+    /// reports `Count` when the target uses a counter in place of a vector.
     pub ty: &'static str,
     /// Whether the grammar applies `box` to this group.
     pub is_boxed: bool,
@@ -126,7 +127,7 @@ impl fmt::Display for Report {
 macro_rules! __rusty_lr_value_sizes {
     (
         $parser:ident, $data:ident<$a:ident>,
-        $(($ty:ty, $name:literal, $boxed:literal, $symbols:expr)),* $(,)?
+        $(($ty:ty, $name:expr, $boxed:literal, $symbols:expr)),* $(,)?
     ) => {
         #[allow(unused_braces, unused_parens)]
         impl<$a: $crate::__prelude::Allocator + Copy>

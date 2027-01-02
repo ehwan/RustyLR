@@ -325,24 +325,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut right = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut left = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<i32, String> { Ok({ left + right }) })()
@@ -361,24 +361,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut m2 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut M_optim = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<i32, String> { Ok({ M_optim * m2 }) })()
@@ -397,7 +397,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -420,7 +420,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -451,23 +451,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut E = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = E;
@@ -571,7 +571,7 @@ impl<
                     2usize => {
                         match class {
                             1usize | 2usize | 4usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 9usize {
                                     32778usize
@@ -659,7 +659,7 @@ impl<
                                 break;
                             }
                             4usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 3usize {
                                     32780usize
@@ -720,7 +720,7 @@ impl<
                     6usize => {
                         match class {
                             1usize | 4usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 5usize {
                                     32774usize
@@ -754,7 +754,7 @@ impl<
                     7usize => {
                         match class {
                             1usize | 4usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 5usize {
                                     32774usize
@@ -780,7 +780,7 @@ impl<
                                 dest
                             }
                             2usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 9usize {
                                     32779usize
@@ -858,7 +858,7 @@ impl<
                     10usize => {
                         match class {
                             1usize | 2usize | 4usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 9usize {
                                     32779usize
@@ -892,7 +892,7 @@ impl<
                     11usize => {
                         match class {
                             1usize | 2usize | 4usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 9usize {
                                     32778usize
@@ -943,7 +943,7 @@ impl<
                     13usize => {
                         match class {
                             1usize | 2usize | 4usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 9usize {
                                     32778usize

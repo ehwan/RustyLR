@@ -26,7 +26,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Certifying a parser result](#certifying-a-parser-result) | The grammar file is one concrete input at build time. Projected choices and expression sorts admit all-input proofs. A particular application result still needs its input and evidence for earlier rejections. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
-| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
+| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. A [reduce action study](reduce-actions/README.md) found a false move and a missed list optimization. |
 
 ## Shipping the Lean verifier
 
@@ -317,6 +317,8 @@ start that also reaches an unsafe occurrence of the same optional. Across
 1,920 parses, adding these rules preserved the expression order. Every
 two-chunk split preserved each parser's own result order.
 A proof relating the supplied LR contexts to the source grammar remains open.
+
+**2027-01-02 · `5bee5d0b` · [Reduce action experiments](reduce-actions/README.md).** Tracking closure parameters fixed a false move in `x=Word { let id = |x: String| x; id($1) }`. Recognizing two length queries cut context allocation requests from 4,117 to 18 for all lazy splits of 512 characters. A by-value trait method or a block-local import can change what `len()` does. A probe that copied the entire action caused a compilation cycle when a parser called itself. Structural inference recovered 359 of 600 hidden result types, up from 138. Lean now rejects a missing read in both snapshots for simple actions. How far can the independent check extend without Rust macro expansion and name resolution?
 
 ## Maintaining this log
 

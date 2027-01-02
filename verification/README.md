@@ -577,6 +577,8 @@ execution and implementation of the query loops remain outside this proof.
 [Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled verifier and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
 The [grammar input check](Frontend.md) covers the recorded syntax run.
+The [action read checks](Grammar.md#reads-in-reduce-actions) validate
+value slots and recover names independently for a subset of Rust actions.
 Tokenization, the construction of typed arguments by Rust actions,
 declaration extraction, Rust emission, compilation and runtime behavior
 remain trusted. The verifier

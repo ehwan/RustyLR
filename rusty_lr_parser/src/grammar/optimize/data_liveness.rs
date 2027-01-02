@@ -10,98 +10,101 @@ use super::Grammar;
 use crate::error::Warning;
 use crate::nonterminal_info::ReduceAction;
 
+// A dependency is conditional only while every computation between the
+// producer and its consumer is optional. A required helper can restart
+// demand even when the enclosing production ignores the occurrence.
+#[derive(Clone, Copy)]
+enum Demand {
+    Never,
+    IfResult,
+    Always,
+}
+
 impl Grammar {
-    /// Remove `ruletype` and pure/auto-generated `reduce_action`s from non-start non-terminals
-    /// whose semantic value is never observed in any production rule.
-    pub(super) fn eliminate_unused_nonterm_data(&mut self) {
-        let mut add_to_diags = BTreeSet::new();
-        loop {
-            let start_rule_indices: std::collections::HashSet<usize> = self
-                .start_rule_names
-                .iter()
-                .map(|name| *self.nonterminals_index.get(name.value()).unwrap())
-                .collect();
-            let mut changed = self.trim_unused_chain_actions();
-            let mut can_removes = Vec::new();
-
-            for (i, nonterm) in self.nonterminals.iter().enumerate() {
-                if start_rule_indices.contains(&i) {
-                    // do not remove ruletype from start rules
-                    continue;
-                }
-
-                if nonterm.ruletype.is_none() {
-                    continue;
-                }
-
-                let mut can_remove = true;
-
-                // check for every production rules,
-                // if it is still compilable without this nonterminal's ruletype
-                // if it is possible, we can remove this nonterminal's ruletype (and reduce action)
-                for (j, nonterm_j) in self.nonterminals.iter().enumerate() {
-                    if i == j {
-                        if nonterm_j.is_auto_generated() {
-                            // if nonterm_i is auto-generated, do not check self rules
-                            continue;
+    fn demanded_values(&self) -> Vec<bool> {
+        let mut live = vec![false; self.nonterminals.len()];
+        let mut dependencies = vec![Vec::new(); live.len()];
+        let mut work = Vec::new();
+        for name in &self.start_rule_names {
+            work.push(self.nonterminals_index[name.value()]);
+        }
+        for (owner, nt) in self.nonterminals.iter().enumerate() {
+            // A merge consumes its alternatives locally. Only actual reads
+            // (including recursive ones) require the result after that fold.
+            // Actions on already untyped rules also continue to run.
+            let retained = nt.ruletype.is_none() || self.merges.contains_key(nt.name.value());
+            for rule in &nt.rules {
+                let required = retained
+                    || matches!(&rule.reduce_action,
+                    Some(ReduceAction::Custom(a)) if !a.can_skip_if_unused());
+                for (i, token) in rule.tokens.iter().enumerate() {
+                    let Symbol::NonTerminal(child) = token.symbol else {
+                        continue;
+                    };
+                    let mut demand = if !rule.reads_token_data(i) {
+                        Demand::Never
+                    } else if required {
+                        Demand::Always
+                    } else {
+                        Demand::IfResult
+                    };
+                    for &id in token.reduce_action_chains.iter().rev() {
+                        let h = &self.custom_reduce_actions[id];
+                        if h.input_type.is_none() {
+                            demand = Demand::Never;
+                        } else if !h.body.can_skip_if_unused() {
+                            demand = Demand::Always;
                         }
                     }
-                    for rule in nonterm_j.rules.iter() {
-                        for (token_idx, token) in rule.tokens.iter().enumerate() {
-                            if token.symbol != Symbol::NonTerminal(i) {
-                                continue;
-                            }
-
-                            // nonterm_i's data was used in this rule
-                            if self.rule_token_data_observed(rule, token_idx) {
-                                // nonterm_i's data cannot be removed
-                                can_remove = false;
-                                break;
-                            }
-                        }
-                        if !can_remove {
-                            break;
-                        }
-                    }
-                    if !can_remove {
-                        break;
+                    match demand {
+                        Demand::Never => {}
+                        Demand::Always => work.push(child),
+                        Demand::IfResult => dependencies[owner].push(child),
                     }
                 }
-
-                if let Some(merge) = self.merges.get_mut(nonterm.name.value()) {
-                    // A merge remains an observer of its own inputs. This
-                    // flag only governs the lifetime after the fold, so it
-                    // does not change the fixed point of parent reads.
-                    merge.local_only = can_remove;
-                } else if can_remove {
-                    can_removes.push(i);
-                }
-            }
-
-            for i in can_removes {
-                let nonterm = &mut self.nonterminals[i];
-                let discarded_type = nonterm.ruletype.take();
-                changed |= discarded_type.is_some();
-                for rule in &mut nonterm.rules {
-                    if let Some(ReduceAction::Custom(action)) = &mut rule.reduce_action {
-                        add_to_diags.insert(i);
-                        if !action.can_skip_if_unused() {
-                            // A typed helper may still run for its effects or
-                            // reject this branch when no stack slot is needed.
-                            action.discarded_type = discarded_type.clone();
-                            continue;
-                        }
-                    }
-                    // Removing a value-only action can make its inputs dead
-                    // on the next iteration. Check input chains separately.
-                    rule.reduce_action = None;
-                }
-            }
-
-            if !changed {
-                break;
             }
         }
+        // Compute the least closed set. A cycle that only builds its own
+        // discarded results has no observer and need not keep itself alive.
+        while let Some(n) = work.pop() {
+            if !std::mem::replace(&mut live[n], true) {
+                work.extend_from_slice(&dependencies[n]);
+            }
+        }
+        live
+    }
+
+    /// Drop unused semantic results while preserving every required action.
+    pub(super) fn eliminate_unused_nonterm_data(&mut self) {
+        let mut add_to_diags = BTreeSet::new();
+        let live = self.demanded_values();
+        for (i, nt) in self.nonterminals.iter_mut().enumerate() {
+            if nt.ruletype.is_none() {
+                continue;
+            }
+            if let Some(merge) = self.merges.get_mut(nt.name.value()) {
+                merge.local_only = !live[i];
+                continue;
+            }
+            if live[i] {
+                continue;
+            }
+            let discarded_type = nt.ruletype.take();
+            for rule in &mut nt.rules {
+                if let Some(ReduceAction::Custom(action)) = &mut rule.reduce_action {
+                    add_to_diags.insert(i);
+                    if !action.can_skip_if_unused() {
+                        // Preserve the original result type across repeated
+                        // liveness passes, even when no stack slot remains.
+                        action.discarded_type = discarded_type.clone();
+                        continue;
+                    }
+                }
+                rule.reduce_action = None;
+            }
+        }
+        // Trim after erasure so no helper retains a now missing input.
+        self.trim_unused_chain_actions();
         let already_warned: BTreeSet<String> = self
             .warnings
             .iter()
@@ -123,8 +126,7 @@ impl Grammar {
     /// Different occurrences of the same inlined production can have
     /// different consumers. Walk backward from each parent, retaining every
     /// effectful step and anything it reads, even if the parent ignores it.
-    fn trim_unused_chain_actions(&mut self) -> bool {
-        let mut changed = false;
+    fn trim_unused_chain_actions(&mut self) {
         for nt in &mut self.nonterminals {
             for rule in &mut nt.rules {
                 for idx in 0..rule.tokens.len() {
@@ -137,7 +139,6 @@ impl Grammar {
                     chain.retain(|&id| {
                         let action = &self.custom_reduce_actions[id];
                         if !needed && action.body.can_skip_if_unused() {
-                            changed = true;
                             return false;
                         }
                         needed = action.input_type.is_some();
@@ -147,7 +148,6 @@ impl Grammar {
                 }
             }
         }
-        changed
     }
 
     /// Compute `TerminalClassDefinition::data_used` across all rules.

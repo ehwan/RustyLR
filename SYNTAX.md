@@ -130,7 +130,7 @@ In `Pair(char): Digit '!' { $1 };`, the action reads the value of `Digit`. If yo
 
 A production that forwards one value, including an identity action like `{ $1 }`, can supply the type for `_` even when other alternatives compute a result. Rust checks those actions against the inferred type. RustyLR tries forwarding first. A type learned later from a tuple or a qualified `Some` does not restart that step.
 
-When there is no such starting type, RustyLR can also infer the result from pattern bindings, positional values, parentheses and tuples. All alternatives must agree on the same type spelling. With `_` and no action, two or more values form a tuple in input order, just as in a [pattern group](#pattern-groups). Use [`!`](#discarding-values) to exclude punctuation.
+When forwarding leaves a result unknown, RustyLR looks at the expressions that supply it. With `_` and no action, two or more values form a tuple in input order, just as in a [pattern group](#pattern-groups). Use [`!`](#discarding-values) to exclude punctuation.
 
 ```rust
 Pair(_): 'a' ','! 'b' | x='c' y='d' { (y, (x)) };
@@ -138,7 +138,35 @@ MaybePair(_): Pair { ::core::option::Option::Some(Pair) }
             |      { ::core::option::Option::None };
 ```
 
-Here `Pair` returns `(char, char)`. The fully qualified `Some` supplies the element type for `None`. For an optional pattern, [`Pair?`](#repetition-and-lists) produces the same result type. Use an explicit type for unqualified constructors such as `Some(x)` and `None` when no forwarding alternative supplies it. RustyLR cannot resolve imports or expand Rust macros. It also needs an explicit type for a cycle without a known starting type.
+Here `Pair` returns `(char, char)`. The fully qualified `Some` supplies the element type for `None`. For an optional pattern, [`Pair?`](#repetition-and-lists) produces the same result type. Use an explicit type for unqualified constructors such as `Some(x)` and `None` when no forwarding alternative supplies it.
+
+```rust
+Span(_): digits=['0'-'9']+ { let n = digits.len(); (n, @digits) };
+Level(_): prev=Level '+' { prev.wrapping_add(1) }
+        | 'x' { 0u32 };
+Flag(_): c=['a' 'b'] { if c == 'a' { 1u8 } else { 0 } };
+```
+
+`Span` returns a `usize` and the owned [child location](#location-tracking). The literal `0u32` supplies a starting type for `Level`. RustyLR checks the recursive step with that type. In `Flag`, the two branches agree on `u8`. A bare `0` alone supplies no starting type.
+
+This second step requires agreement across alternatives and returning branches. A branch that exits the action with `return` supplies no evidence. Rust still checks its return value. RustyLR recognizes the following cases.
+
+* Named and positional values, child locations, parentheses, blocks, local bindings, tuple construction, tuple fields and tuple unpacking. RustyLR can also see expressions and types already substituted by an enclosing `macro_rules!` macro.
+* Nonempty array literals of one element type, repeated elements with a literal length such as `[1u64; 12]`, and array or slice elements selected by an integer literal or a known `usize`.
+* Boolean, character, byte and string literals, suffixed numeric literals and casts or local annotations naming primitive types. For example, `b"ok"` gives `&'static [u8; 2]`. Declare `&'static [u8]` explicitly if the public result should be a slice.
+* Comparisons, logical operators, primitive arithmetic, integer shifts and selected integer methods such as `wrapping_add`. An unsuffixed number needs a compatible numeric type from another operand, branch or alternative. A negated integer needs a signed type.
+* Simple `if` and `match` results. A pattern can hide an outer binding even when RustyLR cannot determine the type of the new local.
+* On generated repetitions, `len()`, `is_empty()` and the seed of `into_iter().fold(seed, step)`. On generated optionals, `is_some()`, `is_none()`, the default of `map_or(default, f)` and the element type of `expect`, `unwrap`, `unwrap_or`, `unwrap_or_else` and `unwrap_or_default`. Inferring the result does not allow moving or skipping the computation.
+
+For direct recursion, an independent alternative must supply the type. RustyLR checks that the recursive alternatives preserve it. This also works for tuples and arrays.
+
+```rust
+Cells(_): prev=Cells '+' { [prev[0] + prev[1]; 12] }
+        | 'c' { [1u64; 12] };
+Entry(_): xs=Cells? ';' { xs.unwrap_or_default() };
+```
+
+Except for bare primitive names and their `::core::primitive` equivalents, use the same type spelling in each alternative. RustyLR cannot resolve imports, expand macros or perform general trait lookup. For custom method signatures, implicit coercions, unseeded cycles or expressions that exceed the inference depth or expansion limit, write the intended result type explicitly.
 
 If inference fails, RustyLR points to the result declaration and shows the type of each alternative it can resolve. For example, with `%tokentype char;`, the first alternative below returns `(char, char)` and the second returns `char`.
 
@@ -340,9 +368,11 @@ Atom(i32) : '('! Expr ')'!;
 
 When no action or result needs a value, RustyLR can skip the work that builds it. For example, in `Root: Pair! '!';`, an action such as `Pair((char, char)): a='a' b='b' { (a, b) };` can disappear. Discarding a value cannot suppress a [branch rejection](#reduce-action-errors). A `return Err(...)` or `?` inside `Pair` can reject the input even with `Pair!`.
 
-The generator analyzes Rust syntax. It recognizes simple value construction such as tuples, arrays and struct literals. Calls, macros, overloaded operators and unfamiliar syntax keep the action. Pass the names of required bindings to macros explicitly. RustyLR recognizes captures such as `format!("{value}")`, but cannot see names synthesized during macro expansion.
+The generator follows value dependencies backwards from the start results, merge inputs and actions that must run. A cycle of rules forwarding only to each other can lose its payload when nobody needs it. This leaves the grammar rules and their [locations](#location-tracking) available for parsing.
 
-Rust still checks the types of discarded value expressions. For example, `Item(i32): 'x' { "wrong" };` fails Rust type checking even if the only occurrence is `Item!`. The generator can put the expression in an uncalled function with the original binding types. Run `cargo check` on the generated parser for these diagnostics. Grammar analysis alone does not invoke rustc.
+RustyLR recognizes simple value construction such as tuples, arrays and struct literals. Calls, macros, overloaded operators and unfamiliar syntax keep the action. Pass the names of required bindings to macros explicitly. RustyLR recognizes captures such as `format!("{value}")`, but cannot see names synthesized during macro expansion.
+
+Rust still checks the types of discarded value expressions. For example, `Item(i32): 'x' { "wrong" };` fails Rust type checking even if the only occurrence is `Item!`. The generator can put the expression in an uncalled function with the original binding and result types. It also does this when a [repetition](#memory-use-for-repetitions) uses a count or a fold internally, so Rust checks the original vector operations. Run `cargo check` on the generated parser for these diagnostics. Grammar analysis alone does not invoke rustc.
 
 Keep parsing decisions independent of logging, side effects of implicit conversions and the lifetime of intermediate values. Optimization can change when or whether a value is built, cloned or dropped. Return required information through a semantic value.
 
@@ -393,6 +423,8 @@ Pair((char, char)) : x='a' x='b' { (x, $2) };
 Use distinct names or write `($1, $2)` to keep both characters. Repeated implicit symbol names, `_` and bindings in separate alternatives do not trigger this warning. RustyLR treats `r#x` and `x` as the same name. Both spellings select the last binding for the value and its location.
 
 Use `%allow binding_shadow(Pair);` to silence it for all alternatives of `Pair`, or `%allow binding_shadow;` for the whole grammar.
+
+Rust locals can shadow a grammar name. In `x=Word { let id = |x: String| x; id($1) }`, both occurrences of `x` inside the closure belong to the closure. Only `$1` reads the matched word. RustyLR follows scopes for local patterns, closure parameters, match arms, loops and `if let` chains. In `let x = x;`, the initializer still reads the outer value. The language server uses the same scopes to distinguish these names in hovers and completions. Macro input and conditional bindings can keep a possible read live.
 
 If at least one binding is implicit, `ambiguous_binding` checks whether the action actually refers to the shared name. In `Pair((char, char)): T T { (T, $2) };`, both reads select the last `T`. The same rule applies to `@T`. Write `($1, $2)` or bind `left=T right=T` and use `(left, right)`. The check skips Rust macro inputs and names that may refer to local bindings.
 
@@ -995,8 +1027,19 @@ When a list reduction immediately follows an item reduction, RustyLR can combine
 
 Both optimizations are disabled with [`%optimize none;`](#optimization-levels). Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
+A private left-recursive repetition can also avoid allocating a vector when all consumers of the shared pattern agree. For example, the following action only needs counts. It can read each list several times, test a condition, return an error or use a [location](#location-tracking). These expressions stay at the consuming reduction.
 
-A repetition can also avoid allocating a vector when every use of the same pattern needs only a count or the same simple integer fold. For example, with `%tokentype u8;` and a `Digit(u8)` production, RustyLR can keep a running value for either of these actions in separate grammars.
+```rustylr
+Parts(_): left='a'* ',' right='b'+ {
+    (left.len(), right.len(), left.is_empty())
+};
+```
+
+The generator recognizes direct `len()` and `is_empty()` calls on eligible lists of primitive values or tokens. It keeps a vector if any consumer needs its elements, mutates it, inspects its capacity, captures it in a closure or uses it through a macro. An optional list can use `map_or` with a literal fallback, as in `xs.map_or(true, |v| v.is_empty())`.
+
+The generated code asks Rust whether the item implements `Copy` and whether the method calls borrow the vector. When either check fails, the parser retains the vector. This preserves non-`Copy` tokens and user-defined methods that consume `self`. A generic trait method can require more type information than the check sees, for example when another function determines its result type. Use an explicit trait call or `%optimize none;` for that method. Write `Vec::len(&xs)` to request the standard vector method explicitly.
+
+With `%tokentype u8;` and a `Digit(u8)` production, RustyLR can keep a running value for either of these actions in separate grammars.
 
 ```rustylr
 Width(usize): ds=Digit+ { ds.len() };
@@ -1008,7 +1051,7 @@ Number(u64): ds=Digit+ {
 };
 ```
 
-A count or fold can be the entire action or the initializer of a local binding. The list must have no other uses. A final cast is allowed. For example, the following action sums digits as they are parsed and adds a constant when the production reduces.
+A fold can be the entire action or the initializer of a local binding. The list must have no other uses. A final cast is allowed. For example, the following action sums digits as they are parsed and adds a constant when the production reduces.
 
 ```rustylr
 Score(u8): ds=Digit* {
@@ -1034,9 +1077,7 @@ Score(u8): ds=(b'('! $sep(Digit, b',', *) b')'!)? b';' {
 };
 ```
 
-For token lists used only for their length, RustyLR can store a count when the token implements `Copy`. Tokens without `Copy` stay in the vector so that cloning and dropping a context preserve their lifetimes. The length can also be the sole argument of the final method call in the action, as in `base.wrapping_add(xs.len() as u64)`.
-
-Empty lists produce the seed. The fold preserves item order, [observable action effects](#discarding-values) and [source spans](#location-tracking). RustyLR keeps the vector for other uses, including actions that return it or capture other values in the closure. This optimization is disabled by `%optimize none;` and `%merge`.
+Empty lists produce the seed. The fold preserves item order, [observable action effects](#discarding-values) and [source spans](#location-tracking). RustyLR keeps the vector for other uses, including actions that return it or capture other values in the fold closure. Both count and fold storage are disabled by `%optimize none;` and `%merge`.
 
 ### Memory optimization with `box`
 

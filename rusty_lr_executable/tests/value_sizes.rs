@@ -72,6 +72,17 @@ Other([u8; 256]): 'b' 'b' { [2; 256] };
 ";
     generate("inline", grammar);
     generate("boxed", &grammar.replace("([u8;", "(box [u8;"));
+    // The call in this copy consumes the vector. The layout and the name
+    // in the report must follow the same decision as the parser.
+    let consuming = "trait Score { fn len(self) -> usize; }
+impl<A: core::alloc::Allocator> Score for alloc::vec::Vec<char, A> {
+    fn len(self) -> usize { 100 + alloc::vec::Vec::len(&self) }
+}
+";
+    let optional = "%start Maybe;
+Maybe(usize): xs=('('! 'c'+ ')'!)? ';' { xs.map_or(0usize, |v| v.len()) };
+";
+    generate("consuming", &format!("{consuming}{grammar}{optional}"));
     generate("empty", "%%\n%tokentype char; %start S; S: 'a';");
     generate(
         "columns",
@@ -81,10 +92,12 @@ Other([u8; 256]): 'b' 'b' { [2; 256] };
 %start Expr;
 %start Digit;
 %start Width;
+%start Optional;
 %left b'+';
 Expr([u64; 12]): b'x' { [1; 12] } | l=Expr b'+' r=Expr { [l[0]+r[0]; 12] };
 Digit(box u8): ch=[b'0'-b'9'] { ch };
 Width(usize): ds=Digit+ { ds.len() };
+Optional(usize): ds=(b'('! Digit+ b')'!)? b';' { ds.map_or(0usize, |v| v.len()) };
 ",
     );
     fs::write(
@@ -98,6 +111,7 @@ use core::alloc::Layout;
 use std::alloc::System;
 mod inline;
 mod boxed;
+mod consuming;
 mod columns;
 mod empty;
 
@@ -110,7 +124,18 @@ fn layouts() {
     assert!(split.typed_stack);
     assert!(split.to_string().contains("separate typed columns"));
     assert!(split.variants.iter().any(|v| v.is_boxed && v.symbols == ["%tokentype", "Digit"]));
-    assert!(split.variants.iter().any(|v| v.ty == "usize" && v.symbols == ["Digit+", "Width"]));
+    // A counter and the returned integer occupy separate typed columns
+    // even when they have the same layout.
+    let digits = split.variants.iter().find(|v| v.symbols.contains(&"Digit+")).unwrap();
+    assert_eq!(digits.ty, "Count");
+    assert_eq!(digits.stored(), Layout::new::<usize>());
+    let width = split.variants.iter().find(|v| v.symbols == ["Optional", "Width"]).unwrap();
+    assert_eq!(width.ty, "usize");
+    assert_eq!(width.stored(), digits.stored());
+    let optional = split.variants.iter().find(|v| v.ty == "Option<Count>").unwrap();
+    assert_eq!(optional.stored(), Layout::new::<Option<usize>>());
+    assert_eq!(columns::WidthContext::new().parse(&b"123"[..]).unwrap(), 3);
+    assert_eq!(columns::OptionalContext::new().parse(&b"(12);"[..]).unwrap(), 2);
 
     let before = inline::Parser::value_sizes();
     assert_eq!(BYTES, size_of::<inline::Data>());
@@ -121,7 +146,18 @@ fn layouts() {
     assert_eq!(big.stored(), Layout::new::<[u8; 256]>());
     assert_eq!(big.with_box, Layout::new::<Box<[u8; 256]>>());
     assert!(before.to_string().lines().nth(2).unwrap().contains("Big, Other"));
-    assert!(before.variants.iter().any(|v| v.symbols == ["'c'+"]));
+    let count = before.variants.iter().find(|v| v.symbols == ["'c'+"]).unwrap();
+    assert_eq!(count.ty, "Count");
+    assert_eq!(count.stored(), Layout::new::<usize>());
+
+    let fallback = consuming::Parser::value_sizes_in::<&System>();
+    let vector = fallback.variants.iter().find(|v| v.symbols.contains(&"'c'+")).unwrap();
+    assert_eq!(vector.ty, "Vec<char, $allocator>");
+    assert_eq!(vector.stored(), Layout::new::<alloc::vec::Vec<char, &System>>());
+    let maybe = fallback.variants.iter().find(|v| v.ty == "Option<Vec<char, $allocator>>").unwrap();
+    assert_eq!(maybe.stored(), Layout::new::<Option<alloc::vec::Vec<char, &System>>>());
+    assert_eq!(consuming::SContext::new_in(&System).parse("aabbcc").unwrap(), 105);
+    assert_eq!(consuming::MaybeContext::new_in(&System).parse("(ccc);").unwrap(), 103);
 
     let after = boxed::Parser::value_sizes();
     assert_eq!(after.slot, Layout::new::<boxed::Data>());

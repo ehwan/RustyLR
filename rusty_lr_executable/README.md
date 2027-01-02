@@ -350,7 +350,7 @@ Generated actions         shared packed direct tables (lossless, no conflicts or
 Packed lookup bytes       168 (actions and gotos)
 Final automaton           6 states, 0 shift chains, 2 folded shifts
 Repetitions
-  'a'+ (production 1)    left recursion, count only
+  'a'+ (production 1)    left recursion, count only when queries borrow, Vec otherwise
     Folded terminal shifts    2
 ```
 
@@ -364,7 +364,7 @@ Repetitions
 
 **Counted repetition** appears when a [checked counter loop](../verification/Encoding.md#counted-repetitions) can replace part of the packed table. The line gives the ordinary and compact row counts and the compact action and goto bytes. The `tree` feature uses the ordinary rows.
 
-**Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser keeps a count and folds two reductions into terminal shifts. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
+**Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser can keep a count and fold two reductions into terminal shifts. The Rust compiler resolves the item and method checks that select a count or a vector. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
 
 The report goes to stdout and also works during generation or `--check`. It leaves the generated module and check result unchanged. Combining it with `--no-optimization` or omitting the grammar gives exit code `2`.
 

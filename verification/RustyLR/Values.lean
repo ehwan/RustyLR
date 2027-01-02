@@ -1,5 +1,6 @@
 import RustyLR.Semantics
 import RustyLR.Grammar
+import RustyLR.ActionReads
 
 /-! Track which inputs each action needs by walking its helpers backwards.
     Prove that evaluating the retained steps preserves demanded values,
@@ -207,8 +208,13 @@ def check (a b : Snapshot) : Except String Unit := do
       let q := y.rules[r]!
       let needed := y.merge.isSome || y.ty.isSome || a.starts.contains n
       let live := liveAction p q needed
+      -- A matching pair of incomplete summaries can otherwise justify
+      -- dropping a child used by both actions. A live action keeps the
+      -- same body, names and inputs by acceptsAction below.
+      unless ActionReads.check p && (live || ActionReads.check q) do
+        throw s!"inconsistent action inputs or execution requirement at {n}.{r}"
       unless p.rhs.size == q.rhs.size && p.prec == q.prec && p.dprec == q.dprec &&
-          p.order == q.order && p.inputs.all (· < p.rhs.size) do throw "changed production"
+          p.order == q.order do throw "changed production"
       unless acceptsAction p q needed do throw s!"changed action {n}.{r}"
       if live && p.action.startsWith "custom:" then
         unless (x.ty.orElse fun _ => p.discarded) == (y.ty.orElse fun _ => q.discarded) do

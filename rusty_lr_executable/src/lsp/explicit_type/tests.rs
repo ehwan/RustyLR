@@ -66,6 +66,18 @@ fn keeps_qualified_names_and_distinguishes_the_allocator_from_user_types() {
         ),
         ("S(_): 'a' { ($1,) };", "(char,)"),
         (
+            "S(_): 'a' { [true,false] };",
+            "[::core::primitive::bool; 2]",
+        ),
+        (
+            "S(_): 'a' { b\"ok\" };",
+            "&'static [::core::primitive::u8; 2]",
+        ),
+        (
+            "S(_): xs='a'+ { let n = xs.len(); n };",
+            "::core::primitive::usize",
+        ),
+        (
             "S(_): A+; A(box crate::A): 'a' { f() };",
             "Vec<crate::A, $allocator>",
         ),
@@ -94,6 +106,7 @@ fn skips_unverified_or_semantically_different_rewrites() {
         "S(_): 'a'; Bad:",
         "S(_): A; A($unknown): 'a' { f() };",
         "S(_): A; A(type_of!(A)): 'a' { f() };",
+        "S(_): A; A([char; N + 1]): 'a' { f() };",
         "S(_): A; A(Option<_>): 'a' { f() };",
         "S(_): A; A(impl Clone): 'a' { f() };",
         "S(_): A; A(i32 u32): 'a' { f() };",
