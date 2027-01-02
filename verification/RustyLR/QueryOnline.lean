@@ -105,10 +105,7 @@ private theorem visit_iff (t : Machine) (stack : Stack) (a : Nat) (tail more : L
     (h : Trace) (s : Stack) :
     From t more s (.visit ⟨stack, a :: tail, h⟩) ↔
     From t more s (.choose ⟨stack, a :: tail, h⟩ (enter (moves t ⟨stack, a :: tail, h⟩))) := by
-  have same : order (moves t ⟨stack, a :: tail, h⟩) = choices t stack a := by
-    cases stack
-    all_goals rfl
-  simp only [From, List.cons_append, enter_order, same, all_choices]
+  simp only [From, List.cons_append, enter_order, Engine.enabled, all_choices]
   constructor
   · intro p
     cases p with
@@ -159,12 +156,8 @@ private theorem next_job (ok : e.safe) (ready : Ready e buf more (j :: js))
     let todo := (tick e.control w j).2 ++ js
     Ready e buf more todo ∧
       (Possible e.control more todo s ↔ Possible e.control more (j :: js) s) := by
-  have valid := ready.1 j (by simp)
-  have tail : ∀ k ∈ js, Good e buf more k := by
-    intro k h
-    exact ready.1 k (List.mem_cons_of_mem j h)
-  have all : ∀ k ∈ js, saved e.control k := by
-    exact ready.2
+  obtain ⟨valid, tail⟩ := List.forall_mem_cons.mp ready.1
+  have all : ∀ k ∈ js, saved e.control k := ready.2
   have push {k} (h : Good e buf more k) : Ready e buf more (k :: js) :=
     ⟨List.forall_mem_cons.mpr ⟨h, tail⟩, all⟩
   rw [possible_cons]
@@ -178,9 +171,6 @@ private theorem next_job (ok : e.safe) (ready : Ready e buf more (j :: js))
     exact ⟨push fresh, or_congr (visit_iff ..).symm Iff.rfl⟩
   · contradiction
   · let c : Config := ⟨stack, a :: as, h⟩
-    have row : order (moves e.control c) = choices e.control stack a := by
-      cases stack
-      all_goals rfl
     rcases p with _ | ⟨m, todo⟩
     · have restOK : Ready e buf more js :=
         ⟨tail, fun k h => all k (List.mem_of_mem_tail h)⟩
@@ -190,7 +180,7 @@ private theorem next_job (ok : e.safe) (ready : Ready e buf more (j :: js))
       rw [resume_order]
       exact suffix
     have hit : m ∈ choices e.control stack a := by
-      rw [← row, prior]
+      rw [← Engine.enabled e.control stack a as h, prior]
       simp
     have sibling : Good e buf more (.choose c (resume todo)) := by
       refine ⟨valid.1, valid.2.1, by simp [c], tried ++ [m], ?_⟩
@@ -315,23 +305,32 @@ private theorem checkpoint_iff {err : Nat} (ok : Good e buf [] j)
   · rintro ⟨u, next, run⟩
     exact ⟨pre, a, as, u, input.trans eq, idx, next, run⟩
 
+-- The saved checkpoints account for exactly the jobs behind the active one.
+private theorem saved_iff {c : Config} {err : Nat} (ready : Ready e buf [] (.visit c :: js)) :
+    let x := snapshot buf (.visit c :: js)
+    (∃ cp ∈ x.saved, Resumed e.control err x cp s) ↔ Possible e.control [] js s := by
+  have tail := (List.forall_mem_cons.mp ready.1).2
+  have saved_all : ∀ k ∈ js, saved e.control k := ready.2
+  simp only [snapshot, List.mem_reverse, List.mem_map, Possible]
+  constructor
+  · rintro ⟨_, ⟨k, h, rfl⟩, live⟩
+    exact ⟨k, h, (checkpoint_iff (tail k h) (saved_all k h) _ rfl rfl).mp live⟩
+  · rintro ⟨k, h, live⟩
+    refine ⟨checkpoint buf k, ⟨k, h, rfl⟩, ?_⟩
+    exact (checkpoint_iff (tail k h) (saved_all k h) _ rfl rfl).mpr live
+
 private theorem projection (ready : Ready e buf [] js) (blocked : Blocked js) (err : Nat) :
     e.Ready (snapshot buf js) ∧
       ∀ s, Current e.control err (snapshot buf js) s ↔ Possible e.control [] js s := by
   rcases js with _ | ⟨j, js⟩
   · simp [snapshot, Engine.Ready, Current, Possible]
-  have head := ready.1 j (by simp)
-  have tail := fun k (h : k ∈ js) => ready.1 k (List.mem_cons_of_mem j h)
-  have savedAll : ∀ k ∈ js, saved e.control k := by
-    exact ready.2
+  obtain ⟨head, tail⟩ := List.forall_mem_cons.mp ready.1
   cases j with
   | choose c p =>
-    have blank : c.input = [] := by
-      exact List.isEmpty_iff.mp blocked
+    have blank : c.input = [] := List.isEmpty_iff.mp blocked
     exact absurd blank head.2.2.1
   | visit c =>
-    have blank : c.input = [] := by
-      exact List.isEmpty_iff.mp blocked
+    have blank : c.input = [] := List.isEmpty_iff.mp blocked
     refine ⟨⟨?_, ?_⟩, ?_⟩
     · simpa [snapshot] using (show e.valid c.stack from head.1)
     · intro cp mem
@@ -343,20 +342,15 @@ private theorem projection (ready : Ready e buf [] js) (blocked : Blocked js) (e
     intro s
     have active : From e.control [] s (.visit c) ↔ s = c.stack := by
       simp only [From, blank, List.append_nil]
-      exact ⟨by
-          intro h
-          cases h
-          rfl, by
-          rintro rfl
-          exact .nil c.stack⟩
+      constructor
+      · intro h
+        cases h
+        rfl
+      · rintro rfl
+        exact .nil c.stack
     rw [possible_cons, active]
-    simp only [Current, snapshot, Option.some.injEq, exists_eq_left', List.mem_reverse, List.mem_map]
-    apply or_congr_right
-    constructor
-    · rintro ⟨_, ⟨k, h, rfl⟩, live⟩
-      exact ⟨k, h, (checkpoint_iff (tail k h) (savedAll k h) _ rfl rfl).mp live⟩
-    · rintro ⟨k, h, live⟩
-      exact ⟨(checkpoint buf k), ⟨k, h, rfl⟩, (checkpoint_iff (tail k h) (savedAll k h) _ rfl rfl).mpr live⟩
+    simp only [Current, snapshot, Option.some.injEq, exists_eq_left']
+    exact or_congr_right (saved_iff ready)
 
 private theorem split {t : Machine} {stack : Stack} {pre tail : List Nat} {u : Stack}
     (run : Reads t stack (pre ++ tail) u) :
@@ -518,23 +512,14 @@ theorem Paused.discard {c : Config} (h : Paused e buf (.visit c :: js)) (ok : e.
     (err : Nat) (w : Window) :
     let x := snapshot buf (.visit c :: js)
     Suspends e err buf js w [] (fun s => ∃ cp ∈ x.saved, Resumed e.control err x cp s) := by
-  have tail : ∀ k ∈ js, Good e buf [] k :=
-    fun k hk => h.1.1 k (List.mem_cons_of_mem (Job.visit c) hk)
-  have all : ∀ k ∈ js, saved e.control k := by
-    exact h.1.2
-  have rest : Ready e buf [] js := by
-    exact ⟨tail, fun k hk => all k (List.mem_of_mem_tail hk)⟩
+  have tail := (List.forall_mem_cons.mp h.1.1).2
+  have all : ∀ k ∈ js, saved e.control k := h.1.2
+  have rest : Ready e buf [] js := ⟨tail, fun k hk => all k (List.mem_of_mem_tail hk)⟩
   obtain ⟨term, after⟩ := restart ok rest err w []
   refine ⟨term, ?_⟩
   intro n spent out stop
   obtain ⟨pause, same⟩ := after n spent out stop
-  refine ⟨pause, fun s => (same s).trans ?_⟩
-  simp only [Possible, List.flatten_nil, snapshot, List.mem_reverse, List.mem_map]
-  constructor
-  · rintro ⟨k, hk, path⟩
-    exact ⟨(checkpoint buf k), ⟨k, hk, rfl⟩, (checkpoint_iff (tail k hk) (all k hk) _ rfl rfl).mpr path⟩
-  · rintro ⟨_, ⟨k, hk, rfl⟩, path⟩
-    exact ⟨k, hk, (checkpoint_iff (tail k hk) (all k hk) _ rfl rfl).mp path⟩
+  exact ⟨pause, fun s => (same s).trans (saved_iff h.1).symm⟩
 
 theorem initial (e : Engine) : Paused e [] [.visit ⟨[(0, 0)], [], []⟩] :=
   ⟨⟨List.forall_mem_singleton.mpr ⟨.root, ⟨[], rfl⟩, trivial⟩, by simp⟩, rfl⟩
@@ -616,8 +601,7 @@ theorem Paused.stored (h : Paused e buf js) : Stored e.control (snapshot buf js)
     simp only [snapshot, List.mem_reverse, List.mem_map] at mem
     obtain ⟨j, hj, rfl⟩ := mem
     have good := h.1.1 j (List.mem_cons_of_mem (Job.visit c) hj)
-    have sib : saved e.control j := by
-      exact h.1.2 j hj
+    have sib : saved e.control j := h.1.2 j hj
     rcases j with _ | ⟨⟨stack, _ | ⟨a, tail⟩, hist⟩, cursor⟩
     · contradiction
     · exact absurd rfl good.2.2.1
@@ -627,8 +611,7 @@ theorem Paused.stored (h : Paused e buf js) : Stored e.control (snapshot buf js)
     obtain ⟨before, m, prior⟩ := sib
     refine ⟨pre, a, tail, pending cursor, before, m, input, by simp [snapshot, checkpoint, input], rfl, ?_⟩
     rw [pending_order prior, ← prior]
-    cases stack
-    all_goals rfl
+    exact (Engine.enabled e.control stack a tail hist).symm
 
 /-- Removing a prefix preserves the exact input position and pending
     suffix of every retained checkpoint, in the new coordinates. -/

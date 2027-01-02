@@ -167,7 +167,17 @@ theorem preserved {a g : Values.Snapshot} {p : Encoding.Payload} {b : LR.Builder
     rwa [← starts]
   have domain : ValidTokens g xs := by
     simpa only [ValidTokens, tokens] using valid
-  exact (accept.trans (succeeds_iff.trans (exists_congr run)).symm).trans (same i xs entry domain)
+
+  -- The reference comparison applies to the raw machine.
+  let c := Handles.framed g p.source i xs
+  let parser := machine p.source rows
+  let raw := control p.source b.raw.states
+  let veto := Completeness.Blocked raw (.ofList vs) c
+  calc
+    Succeeds parser c ↔ ∃ log, Recognition.TreeAt g i xs log ∧ ¬veto log := accept
+    _ ↔ ∃ log, Exec raw c log := (exists_congr run).symm
+    _ ↔ Succeeds raw c := succeeds_iff.symm
+    _ ↔ ref.accept i xs := same i xs entry domain
 
 /-- No common numbering is needed across generated programs. Each one
     classifies the original input and uses its own decoded rows. -/

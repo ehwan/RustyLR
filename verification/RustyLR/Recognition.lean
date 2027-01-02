@@ -66,39 +66,57 @@ theorem sound {a g : Values.Snapshot} {p : Encoding.Payload} {b : LR.Builder} {r
   obtain ⟨_, ⟨vs, sites, covered⟩, full⟩ := complete
   refine ⟨m, rows, vs, logical, decoded, sites, ?_⟩
   intro i xs start valid
+
+  -- The decoded parser and the raw table start from the same framed input.
   rw [starts] at start
   unfold ValidTokens at valid
   rw [tokens] at valid
-  obtain ⟨first, accept⟩ := handles i xs start valid
-  obtain ⟨_, _, raw, parser, _⟩ := all i (ordinary g xs) (Handles.framed g p.source i xs) first
-  have toRaw := parser.trans raw.symm
   let c := Handles.framed g p.source i xs
+  let parser := machine p.source rows
   let t := control p.source b.raw.states
+  obtain ⟨first, accept⟩ := handles i xs start valid
+  obtain ⟨_, _, raw_ok, parser_ok, _⟩ := all i (ordinary g xs) c first
+  have to_raw : Succeeds parser c ↔ Succeeds t c := parser_ok.trans raw_ok.symm
+
+  -- Each derivation either runs to completion or encounters a veto.
   let veto := Blocked t (.ofList vs) c
-  have arb : ∀ log, TreeAt g i xs log → Explained t (.ofList vs) c log := by
+  have explain : ∀ log, TreeAt g i xs log → Explained t (.ofList vs) c log := by
     rintro _ ⟨s, tr, slot, tree, rfl⟩
     exact covered.2 i s xs tr slot tree
-  have run : ∀ log, Exec t c log ↔ TreeAt g i xs log ∧ ¬veto log := by
+  have run_iff : ∀ log, Exec t c log ↔ TreeAt g i xs log ∧ ¬veto log := by
     intro log
-    exact ⟨fun h => ⟨accept log h, fun bad => bad.excludes h⟩, fun ⟨tree, no⟩ =>
-      (arb log tree).resolve_right no⟩
-  have yes : Succeeds (machine p.source rows) c ↔ ∃ log, TreeAt g i xs log ∧ ¬veto log :=
-    toRaw.trans (succeeds_iff.trans (exists_congr run))
-  have no : ¬Succeeds (machine p.source rows) c ↔ ∀ log, TreeAt g i xs log → veto log := by
+    constructor
+    · intro exec
+      exact ⟨accept log exec, fun blocked => blocked.excludes exec⟩
+    · rintro ⟨tree, permitted⟩
+      exact (explain log tree).resolve_right permitted
+
+  -- Acceptance needs one permitted derivation. Rejection must explain them all.
+  have accepts_iff : Succeeds parser c ↔ ∃ log, TreeAt g i xs log ∧ ¬veto log := by
+    calc
+      Succeeds parser c ↔ Succeeds t c := to_raw
+      _ ↔ ∃ log, Exec t c log := succeeds_iff
+      _ ↔ ∃ log, TreeAt g i xs log ∧ ¬veto log := exists_congr run_iff
+  have rejects_iff : ¬Succeeds parser c ↔ ∀ log, TreeAt g i xs log → veto log := by
     constructor
     · intro dead log tree
-      exact (arb log tree).resolve_left fun exec => dead (toRaw.mpr exec.succeeds)
+      exact (explain log tree).resolve_left fun exec => dead (to_raw.mpr exec.succeeds)
     · rintro blocked live
-      obtain ⟨log, tree, pass⟩ := yes.mp live
+      obtain ⟨log, tree, pass⟩ := accepts_iff.mp live
       exact pass (blocked log tree)
+
   have shape := trees words covered.1 i xs
-  have back : Succeeds (machine p.source rows) c → WordAt a i xs := by
+  have word_of_success : Succeeds parser c → WordAt a i xs := by
     intro live
-    obtain ⟨log, tree, _⟩ := yes.mp live
+    obtain ⟨log, tree, _⟩ := accepts_iff.mp live
     exact shape.mpr ⟨log, tree⟩
-  refine ⟨first, shape, run, yes, no, back, fun none => ⟨back, ?_⟩⟩
+  refine ⟨first, shape, run_iff, accepts_iff, rejects_iff, word_of_success, ?_⟩
+
+  -- Without conflict resolution, every original word still has a run.
+  intro none
+  refine ⟨word_of_success, ?_⟩
   intro word
   obtain ⟨s, chosen, deriv⟩ := (transport words i xs).mp word
-  exact toRaw.mpr (full none i s xs chosen deriv)
+  exact to_raw.mpr (full none i s xs chosen deriv)
 
 end RustyLR.Recognition

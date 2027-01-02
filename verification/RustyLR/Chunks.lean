@@ -318,20 +318,23 @@ theorem ordered (t : Machine) (w : Window) (c : Config) (depth : Nat)
     (finite : covered t depth c = true) (chunks : List (List Nat))
     (same : chunks.flatten = c.input) :
     Agrees (paths t depth c) (observe t w c chunks) := by
-  obtain ⟨b, full⟩ := ordered_prefix t plain c depth finite
-  have complete : ∀ f ≥ b + chunks.length, ∀ k, observe t w c chunks f k =
+  obtain ⟨bound, full⟩ := ordered_prefix t plain c depth finite
+  -- Budget one step to read each chunk, including empty chunks.
+  let budget := bound + chunks.length
+  have complete : ∀ f ≥ budget, ∀ k, observe t w c chunks f k =
       some (requested k (paths t depth c)) := by
     intro f ge k
-    obtain ⟨ys, h, result⟩ := Option.map_eq_some_iff.mp (full b (by omega) k)
+    obtain ⟨ys, h, result⟩ := Option.map_eq_some_iff.mp (full bound (Nat.le_refl bound) k)
     apply Option.map_eq_some_iff.mpr
-    refine ⟨ys, transfer (n := b) w ?_ ge, result⟩
+    refine ⟨ys, transfer (n := bound) w ?_ ge, result⟩
     simpa [same, extend, feed] using h
-  refine ⟨?_, b + chunks.length, complete⟩
+
+  -- An earlier result persists when we add the full budget.
+  refine ⟨?_, budget, complete⟩
   intro fuel k r found
   obtain ⟨xs, got, rfl⟩ := Option.map_eq_some_iff.mp found
-  have eqn := complete (fuel + (b + chunks.length)) (by omega) k
-  rw [observe, more got (b + chunks.length), Option.map_some] at eqn
-  exact Option.some.inj eqn
+  have result := complete (fuel + budget) (Nat.le_add_left budget fuel) k
+  simpa [observe, more got budget] using result
 
 /-- With an open stream there is no EOF implied by an empty buffer.
     Return the cost and current jobs when the next chunk is needed.

@@ -490,22 +490,14 @@ theorem ordered_prefix (t : Machine) (w : Window) (c : Config) (n : Nat)
     (finite : covered t n c = true) :
     ∃ bound, ∀ fuel ≥ bound, ∀ k,
       observe t w c fuel k = some (requested k (paths t n c)) := by
-  -- Even a zero-length request must distinguish failure from an empty prefix.
   obtain ⟨bound, prefix_ok⟩ := (enumerate t w c n finite []).prefix rfl
   exists bound
   intro fuel ge k
-  have pos : max 1 k ≠ 0 := by
-    omega
-  simp only [observe, prefix_ok fuel ge, Option.map_some, requested, List.take_take,
-    Nat.min_eq_left (Nat.le_max_right 1 k)]
-  cases paths t n c with
-  | nil =>
-    simp
-  | cons a as =>
-    have ne : ((a :: as).take (max 1 k)).isEmpty = false := by
-      cases hx : max 1 k
-      all_goals simp_all
-    simp [ne]
+
+  -- Taking at least one path preserves the distinction between failure
+  -- and a successful request for an empty prefix.
+  simp [observe, prefix_ok fuel ge, requested, List.take_eq_nil_iff, Nat.max_eq_zero_iff,
+    List.take_take, Nat.min_eq_left (Nat.le_max_right 1 k)]
 
 /-- Even if a pull finishes before the bound for the entire search,
     every conclusive answer agrees with the exhaustive reference. -/
@@ -515,12 +507,10 @@ theorem early_prefix (t : Machine) (w : Window) (c : Config) (n : Nat)
     result = requested k (paths t n c) := by
   obtain ⟨bound, full⟩ := ordered_prefix t w c n finite
   obtain ⟨xs, found, rfl⟩ := Option.map_eq_some_iff.mp answer
+
   -- Add enough fuel to reach the exhaustive bound without changing the answer.
-  have enough : fuel + bound ≥ bound := by
-    omega
-  have eqn := full (fuel + bound) enough k
-  rw [observe, pull_more found bound, Option.map_some] at eqn
-  exact Option.some.inj eqn
+  have same := full (fuel + bound) (Nat.le_add_left bound fuel) k
+  simpa [observe, pull_more found bound] using same
 
 theorem window_order (t : Machine) (a b : Window) (c : Config) (n : Nat)
     (finite : covered t n c = true) :
@@ -533,7 +523,9 @@ theorem window_order (t : Machine) (a b : Window) (c : Config) (n : Nat)
   exists max bound_a bound_b
   intro fuel fuel_ge k
   obtain ⟨enough_a, enough_b⟩ := Nat.max_le.mp fuel_ge
-  rw [prefix_a fuel enough_a k, prefix_b fuel enough_b k]
+  calc
+    observe t a c fuel k = some (requested k (paths t n c)) := prefix_a fuel enough_a k
+    _ = observe t b c fuel k := (prefix_b fuel enough_b k).symm
 
 def Agrees (results : List Trace) (query : Nat → Nat → Option (Option (List Trace))) : Prop :=
   (∀ fuel k r, query fuel k = some r → r = requested k results) ∧

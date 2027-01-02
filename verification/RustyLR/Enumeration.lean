@@ -378,13 +378,9 @@ theorem Request.matches_want {α : Type} [DecidableEq α] (req : Request) (xs ys
     req.matches (want req.limit xs) ys ↔ req.matches xs ys := by
   cases req with
   | first k =>
-    cases xs with
-    | nil =>
-      simp [Request.matches, Request.limit, want]
-    | cons x xs =>
-      have pos : max 1 k ≠ 0 := by
-        omega
-      simp [Request.matches, Request.limit, want, List.take_take, Nat.min_eq_left (show k ≤ max 1 k by omega), pos]
+    -- The probe preserves nonemptiness even when k is zero.
+    simp [Request.matches, Request.limit, want, List.take_eq_nil_iff, Nat.max_eq_zero_iff,
+      List.take_take, Nat.min_eq_left (Nat.le_max_right 1 k)]
   | _ =>
     rfl
 
