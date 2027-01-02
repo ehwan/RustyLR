@@ -115,6 +115,15 @@ fn repeated_names_need_a_named_read_and_implicit_binding() {
         (quote! { T T { let _ = @T; ($1,$2) } }, 1, 0),
         (quote! { T T { ($1,$2) } }, 0, 0),
         (quote! { T T { let T=$1; (T,$2) } }, 0, 0),
+        (quote! { T T { let id=|T| T; (id(T), $1) } }, 1, 0),
+        (quote! { T T { let id=|T| T; (id($2), $1) } }, 0, 0),
+        (quote! { T T { let T=T; (T,$1) } }, 1, 0),
+        (
+            quote! { T T { #[allow(unused_mut)] let mut T=$1; (T,$2) } },
+            0,
+            0,
+        ),
+        (quote! { T T { #[cfg(any())] let T=$1; (T,$2) } }, 0, 0),
         (quote! { T T { fn T() -> char { 'x' } (T(),$2) } }, 0, 0),
         (quote! { T T { use other::T; (T,$2) } }, 0, 0),
         (quote! { T T { let _=stringify!(T); ($1,$2) } }, 0, 0),
@@ -139,6 +148,11 @@ fn alias_uses_include_locations_captures_positions_and_precedence() {
         (quote! { S(char): l=T r=T { let _=@2; l }; }, 0),
         (quote! { S(String): l=T r=T { format!("{l}{r}") }; }, 0),
         (quote! { S(char): l=T _r=T { l }; }, 0),
+        (quote! { S(char): l=T r=T { (|r| r)(l) }; }, 1),
+        (
+            quote! { S(char): l=T r=T { if let Some(r)=Some(l) {r} else {r} }; },
+            0,
+        ),
         (quote! { S(char): a=T; }, 0),
         (quote! { %left '+'; S(char): l=T op='+' %prec op { l }; }, 0),
     ] {

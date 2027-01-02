@@ -379,6 +379,30 @@ fn sep_options_explain_which_list_accepts_a_separator() {
 }
 
 #[test]
+fn rust_locals_hide_value_help_but_not_production_locations_or_positions() {
+    use super::super::completion::completions;
+    use lsp_types::CompletionResponse;
+    let src = "%%\n%tokentype char; %start S; S(char): x='a' { /* 한글😀 */ let f = |r#x: char| { let _=(@x, $1); x }; f(x) };";
+    let at = |i| offset_to_position(src, i);
+    let offers_x = |i| {
+        let CompletionResponse::Array(items) = completions(src, at(i)) else {
+            panic!()
+        };
+        items.iter().any(|item| item.label == "x")
+    };
+    let local = src.find("; x }").unwrap() + 2;
+    let outer = src.rfind("(x)").unwrap() + 1;
+    assert!(hover(src, at(src.find("r#x").unwrap() + 2)).is_none());
+    assert!(hover(src, at(local)).is_none());
+    assert!(!offers_x(local + 1));
+    assert!(offers_x(outer + 1));
+    assert!(hover_markup(src, outer).contains("x: char"));
+    for name in ["@x", "$1"] {
+        assert!(hover(src, at(src.find(name).unwrap() + 1)).is_some());
+    }
+}
+
+#[test]
 fn inferred_tuple_type_reaches_hover_and_inlay_hints() {
     let src = "%%\n%tokentype char; %start S;\nPair(_): 'a' ','! 'b';\nS(_): p=Pair { ($1) };";
     let hover = hover_markup(src, src.find("Pair(").unwrap());

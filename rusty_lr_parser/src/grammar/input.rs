@@ -1782,7 +1782,7 @@ fn rename_tokenstream_recursive(
                 }
             }
             proc_macro2::TokenTree::Group(group) => {
-                let new_group = proc_macro2::Group::new(
+                let mut new_group = proc_macro2::Group::new(
                     group.delimiter(),
                     // Preserve macro substitutions without assuming that the
                     // expanded tokens are evaluated as Rust expressions.
@@ -1797,6 +1797,9 @@ fn rename_tokenstream_recursive(
                         },
                     )?,
                 );
+                // Preserve the action boundary. An identifier interpolated by
+                // a macro can come from outside the block that surrounds it.
+                new_group.set_span(group.span());
                 let new_group = proc_macro2::TokenTree::Group(new_group);
                 new_ts.extend([new_group]);
             }
