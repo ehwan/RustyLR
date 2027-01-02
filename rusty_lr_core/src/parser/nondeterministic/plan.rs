@@ -106,11 +106,10 @@ pub(super) struct GlrFeedPlan<StateIndex> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct PlannedGlrReduction<NonTerm, StateIndex> {
+pub(super) struct PlannedGlrReduction<StateIndex> {
+    /// The production identifies both the action and the original pop count.
+    /// Only the goto depends on the stack used during planning.
     pub(super) rule_index: usize,
-    pub(super) tokens_len: usize,
-    #[allow(dead_code)]
-    pub(super) lhs: NonTerm,
     pub(super) next_nonterm_shift: ShiftTarget<StateIndex>,
     /// Continuation plan after applying this reduction.
     ///
@@ -156,7 +155,6 @@ impl NodeSubRange {
 }
 
 pub(super) struct FeedPlanContainer<
-    NonTerm,
     StateIndex,
     A: alloc::alloc::Allocator + Copy = alloc::alloc::Global,
 > {
@@ -169,22 +167,20 @@ pub(super) struct FeedPlanContainer<
     /// Flat sibling-linked reduction records used by `plans`.
     ///
     /// Keeping reductions in one reusable buffer avoids allocating a nested `Vec` per plan node.
-    pub(super) reductions: Vec<PlannedGlrReduction<NonTerm, StateIndex>, A>,
+    pub(super) reductions: Vec<PlannedGlrReduction<StateIndex>, A>,
 
     /// Reusable simulated state stacks for GLR feed planning alternatives.
     extra_state_stacks: Vec<Vec<StateIndex, A>, A>,
 }
 
-impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy + Default> Default
-    for FeedPlanContainer<NonTerm, StateIndex, A>
+impl<StateIndex, A: alloc::alloc::Allocator + Copy + Default> Default
+    for FeedPlanContainer<StateIndex, A>
 {
     fn default() -> Self {
         Self::new_in(Default::default())
     }
 }
-impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
-    FeedPlanContainer<NonTerm, StateIndex, A>
-{
+impl<StateIndex, A: alloc::alloc::Allocator + Copy> FeedPlanContainer<StateIndex, A> {
     pub(super) fn new_in(alloc: A) -> Self {
         Self {
             plans: Vec::new_in(alloc),
@@ -316,17 +312,11 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
         extra_state_stack: &mut Vec<StateIndex, A>,
         mut node_range: Option<NodeSubRange>,
         rule_index: usize,
-    ) -> AllocResult<(
-        Option<NodeSubRange>,
-        NonTerm,
-        usize,
-        ShiftTarget<StateIndex>,
-    )>
+    ) -> AllocResult<(Option<NodeSubRange>, ShiftTarget<StateIndex>)>
     where
-        Data: SemanticValue<NonTerm = NonTerm>,
-        NonTerm: NonTerminal,
+        Data: SemanticValue,
         StateIndex: Index,
-        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+        Tables: ParserTables<NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     {
         let rule_info = *tables.rule(rule_index);
         let tokens_len = rule_info.len;
@@ -343,7 +333,7 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
         };
         extra_state_stack.push_checked(next_nonterm_shift.state)?;
 
-        Ok((node_range, rule_info.lhs, tokens_len, next_nonterm_shift))
+        Ok((node_range, next_nonterm_shift))
     }
 
     pub(super) fn plan_feed<Data, Tables>(
@@ -356,10 +346,9 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
         class: Tables::TermClass,
     ) -> AllocResult<Option<usize>>
     where
-        Data: SemanticValue<NonTerm = NonTerm>,
-        NonTerm: NonTerminal,
+        Data: SemanticValue,
         StateIndex: Index,
-        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+        Tables: ParserTables<NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     {
         self.plan_feed_with::<true, Data, Tables>(
             pool,
@@ -382,10 +371,9 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
         class: Tables::TermClass,
     ) -> AllocResult<Option<usize>>
     where
-        Data: SemanticValue<NonTerm = NonTerm>,
-        NonTerm: NonTerminal,
+        Data: SemanticValue,
         StateIndex: Index,
-        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+        Tables: ParserTables<NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     {
         self.clear_plans();
         self.plan_feed_impl::<HAS_CHAINS, Data, Tables>(
@@ -408,10 +396,9 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
         class: Tables::TermClass,
     ) -> AllocResult<Option<usize>>
     where
-        Data: SemanticValue<NonTerm = NonTerm>,
-        NonTerm: NonTerminal,
+        Data: SemanticValue,
         StateIndex: Index,
-        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+        Tables: ParserTables<NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     {
         let entry_plan_id = self.plans.len();
         let entry_reduction_id = self.reductions.len();
@@ -458,14 +445,13 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
                     let plan_id = self.plans.len();
                     let reduction_id = self.reductions.len();
 
-                    let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
-                        Self::simulate_planned_reduction(
-                            pool,
-                            tables,
-                            extra_state_stack,
-                            node_range,
-                            rule_index,
-                        )?;
+                    let (next_node_range, next_nonterm_shift) = Self::simulate_planned_reduction(
+                        pool,
+                        tables,
+                        extra_state_stack,
+                        node_range,
+                        rule_index,
+                    )?;
 
                     if shift.is_some() {
                         fallback = Some((plan_id, reduction_id));
@@ -478,8 +464,6 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
                     })?;
                     self.reductions.push_checked(PlannedGlrReduction {
                         rule_index,
-                        tokens_len,
-                        lhs,
                         next_nonterm_shift,
                         next_plan: plan_id + 1,
                         next_sibling: None,
@@ -529,7 +513,7 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
                         let next_plan = if is_last {
                             // No remaining siblings need the pre-reduction stack, so reuse
                             // `extra_state_stack` in-place instead of cloning it.
-                            let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
+                            let (next_node_range, next_nonterm_shift) =
                                 Self::simulate_planned_reduction(
                                     pool,
                                     tables,
@@ -539,8 +523,6 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
                                 )?;
                             self.reductions.push_checked(PlannedGlrReduction {
                                 rule_index,
-                                tokens_len,
-                                lhs,
                                 next_nonterm_shift,
                                 next_plan: usize::MAX,
                                 next_sibling: None,
@@ -557,7 +539,7 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
                             let mut branch_extra_state_stack = self.take_extra_state_stack();
                             branch_extra_state_stack.try_reserve(extra_state_stack.len())?;
                             branch_extra_state_stack.extend_from_slice(extra_state_stack);
-                            let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
+                            let (next_node_range, next_nonterm_shift) =
                                 Self::simulate_planned_reduction(
                                     pool,
                                     tables,
@@ -567,8 +549,6 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
                                 )?;
                             self.reductions.push_checked(PlannedGlrReduction {
                                 rule_index,
-                                tokens_len,
-                                lhs,
                                 next_nonterm_shift,
                                 next_plan: usize::MAX,
                                 next_sibling: None,
@@ -649,10 +629,9 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
         rules: &Tables::ReduceRules,
     ) -> AllocResult<bool>
     where
-        Data: SemanticValue<NonTerm = NonTerm>,
-        NonTerm: NonTerminal,
+        Data: SemanticValue,
         StateIndex: Index,
-        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+        Tables: ParserTables<NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     {
         let mut rest = rules.to_iter();
         let first = tables.rule(rest.next().unwrap().into_usize());
@@ -701,8 +680,6 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
             let rule_index = id.into_usize();
             self.reductions.push(PlannedGlrReduction {
                 rule_index,
-                tokens_len: first.len,
-                lhs: tables.rule(rule_index).lhs,
                 next_nonterm_shift: target,
                 next_plan: self.plans.len(),
                 next_sibling: (iter.len() != 0).then_some(self.reductions.len() + 1),
@@ -965,7 +942,7 @@ mod tests {
         // DEPTH+1 -> DEPTH -> ... -> 2 -> 0 + goto(0, N0)=3.
         let mut extra_state_stack = vec![1u16; DEPTH + 1];
         let pool = NodePool::<PlanData, u16>::default();
-        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut container = FeedPlanContainer::<u16>::default();
 
         let root = container
             .plan_feed(
@@ -993,8 +970,8 @@ mod tests {
 
             let red = container.reductions[i];
             assert_eq!(red.rule_index, 0);
-            assert_eq!(red.tokens_len, 2);
-            assert_eq!(red.lhs, PlanNonTerm::N0);
+            let state = if i + 1 == DEPTH { 3 } else { 2 };
+            assert_eq!(red.next_nonterm_shift, ShiftTarget::new(state, false));
             assert_eq!(red.next_plan, i + 1);
             assert_eq!(red.next_sibling, None);
         }
@@ -1034,7 +1011,7 @@ mod tests {
             .insert((3, PlanTerm::Eof), TermAction::Shift(shift));
 
         let pool = NodePool::<PlanData, u16>::default();
-        let mut plans = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut plans = FeedPlanContainer::<u16>::default();
         let mut stack = vec![1; DEPTH + 1];
         let root = plans
             .plan_feed(&pool, &tables, &mut stack, None, 0, PlanTerm::Eof)
@@ -1074,7 +1051,7 @@ mod tests {
         let shift = ShiftTarget::new(4, true);
         let rules = two_rules(0, 1);
         let pool = NodePool::<PlanData, u16>::default();
-        let mut plans = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut plans = FeedPlanContainer::<u16>::default();
         for (action, order) in [
             (TermAction::Reduce(rules.clone()), None),
             (
@@ -1113,7 +1090,7 @@ mod tests {
         }
         let rules = two_rules(0, 1);
         let pool = NodePool::<PlanData, u16>::default();
-        let mut plans = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut plans = FeedPlanContainer::<u16>::default();
         tables
             .gotos
             .insert((0, PlanNonTerm::N1), ShiftTarget::new(2, false));
@@ -1129,8 +1106,8 @@ mod tests {
             assert!(plans.reductions.is_empty());
         }
 
-        // Identical transitions permit sharing, but the edges still carry
-        // the original symbols for tree construction and semantic actions.
+        // Even with identical transitions, the two actions must remain
+        // separately selectable by their original production IDs.
         tables
             .gotos
             .insert((0, PlanNonTerm::N2), ShiftTarget::new(2, false));
@@ -1141,8 +1118,11 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(stack, [0, 2]);
-        assert_eq!(plans.reductions[0].lhs, PlanNonTerm::N1);
-        assert_eq!(plans.reductions[1].lhs, PlanNonTerm::N2);
+        assert_eq!(plans.reductions.len(), 2);
+        assert_eq!(plans.reductions[0].rule_index, 0);
+        assert_eq!(plans.reductions[0].next_sibling, Some(1));
+        assert_eq!(plans.reductions[1].rule_index, 1);
+        assert_eq!(plans.reductions[1].next_sibling, None);
     }
 
     #[test]
@@ -1176,7 +1156,7 @@ mod tests {
         );
 
         let pool = NodePool::<PlanData, u16>::default();
-        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut container = FeedPlanContainer::<u16>::default();
 
         // Linear reduction ending in NoAction rolls back completely.
         let mut extra = vec![3u16, 1u16];
@@ -1292,7 +1272,7 @@ mod tests {
             .insert((0, PlanNonTerm::N0), ShiftTarget::new(6, false));
 
         let pool = NodePool::<PlanData, u16>::default();
-        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut container = FeedPlanContainer::<u16>::default();
 
         // Failing branch point rolls back the linear prefix too.
         let mut extra = vec![0u16, 5u16, 1u16];
@@ -1336,7 +1316,7 @@ mod tests {
         let r3_id = p2.first_reduction().unwrap();
         let r3 = container.reductions[r3_id];
         assert_eq!(r3.rule_index, 3);
-        assert_eq!(r3.tokens_len, 2);
+        assert_eq!(r3.next_nonterm_shift, ShiftTarget::new(6, false));
         assert_eq!(r3.next_sibling, None);
 
         let p3 = container.plans[r3.next_plan];
@@ -1439,7 +1419,7 @@ mod tests {
             .insert((0, PlanNonTerm::N2), ShiftTarget::new(9, false));
 
         let pool = NodePool::<PlanData, u16>::default();
-        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+        let mut container = FeedPlanContainer::<u16>::default();
 
         // 1. Empty reduction followed by failing final sibling truncates dead arena entries cleanly.
         let mut extra = vec![0u16, 1u16];
@@ -1452,7 +1432,7 @@ mod tests {
         assert_eq!(container.reductions.len(), 2);
         let r0 = container.reductions[container.plans[0].first_reduction().unwrap()];
         assert_eq!(r0.rule_index, 0);
-        assert_eq!(r0.tokens_len, 0);
+        assert_eq!(r0.next_nonterm_shift, ShiftTarget::new(2, false));
         let r1 = container.reductions[container.plans[r0.next_plan].first_reduction().unwrap()];
         assert_eq!(r1.rule_index, 1);
         assert_eq!(r1.next_sibling, None);

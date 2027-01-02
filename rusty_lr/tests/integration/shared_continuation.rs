@@ -144,12 +144,6 @@ mod merged {
         ctx.feed_location('x', 10..12).unwrap();
         ctx.feed_location(';', 12..13).unwrap();
         ctx.debug_check();
-        #[cfg(feature = "tree")]
-        assert!(
-            ctx.to_tree_list()
-                .iter()
-                .any(|tree| matches!(tree, rusty_lr::tree::Tree::Packed(xs) if xs.len() == 3))
-        );
         let values: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
         assert_eq!(values, [123]);
     }

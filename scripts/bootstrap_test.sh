@@ -175,10 +175,10 @@ echo "Testing rusty_lr with derive"
 run_tests -p rusty_lr --features derive
 echo "Testing the opt-in DFS profiler"
 run_tests -p rusty_lr --features derive,profile --test integration profile
-echo "Testing syntax witnesses without std and with tree snapshots"
+echo "Testing syntax witnesses with and without std"
 run_tests -p rusty_lr_core -p rusty_lr --no-default-features --features rusty_lr/derive,rusty_lr/witness \
     --lib --test witness --test lookahead_merge --test allocator
-run_tests -p rusty_lr --features derive,witness,tree --test witness
+run_tests -p rusty_lr --features derive,witness --test witness
 echo "Testing source reports without std"
 run_tests -p rusty_lr --no-default-features --features derive,source --test source_report --test allocator
 echo "Testing the macro example"

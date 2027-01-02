@@ -581,15 +581,16 @@ fn repeated_eof_reports_original_rejection_and_resets() {
     assert_eq!(ctx.parse(input.as_str()).unwrap(), 1000);
 }
 
-#[cfg(feature = "tree")]
 #[test]
-fn deeply_nested_trees_need_no_drop_allocation() {
+fn deep_right_recursion_releases_the_context_allocations() {
     let input = "x".repeat(10_000);
     let mut ctx = right::SContext::new_in(Budget(47));
     ctx.feed_many(input.as_str()).unwrap();
     let value = ctx.accept().unwrap();
     assert_eq!(value, 10_000);
+    let requests = COUNT.get();
     drop(ctx);
+    assert_eq!(COUNT.get(), requests);
     assert_eq!(LIVE.get(), 0);
 }
 
@@ -605,6 +606,7 @@ fn failed_query_and_snapshot_preserve_the_search() {
     REFUSE.set(0);
     assert_eq!(ctx.checkpoint_count(), checkpoints);
     ctx.debug_check();
+    assert_eq!(ctx.try_clone().unwrap().parse("c").unwrap(), 2);
     assert!(ctx.can_feed(&'c'));
     assert_eq!(ctx.parse("c").unwrap(), 2);
 }
@@ -939,9 +941,7 @@ mod literal {
 
 #[test]
 fn matched_literal_grows_both_stacks_fallibly() {
-    #[cfg(not(feature = "tree"))]
     use rusty_lr::parser::semantic_value::SemanticValue;
-    #[cfg(not(feature = "tree"))]
     assert!(literal::Data::COMPILED_BATCH);
     inject(|| {
         let mut ctx = literal::SContext::try_with_stack_capacity_in(1, Budget(47))?;
@@ -1196,9 +1196,7 @@ mod discarded {
 #[test]
 fn discarded_token_loop_preserves_cursor_and_split_points() {
     use discarded::Tok::{Done, Item};
-    #[cfg(not(feature = "tree"))]
     use rusty_lr::parser::semantic_value::SemanticValue;
-    #[cfg(not(feature = "tree"))]
     assert!(discarded::Data::COMPILED_BATCH);
     let items = [Item; 17];
     let mut ctx = discarded::SContext::new_in(Budget(47));
@@ -1337,19 +1335,6 @@ fn query_variants_agree_and_fail_before_returning_iterators() {
     assert_eq!(ctx.parse("c").unwrap(), 2);
 }
 
-#[cfg(feature = "tree")]
-#[test]
-fn tree_copy_failure_preserves_the_active_branch() {
-    let mut ctx = recovery::SContext::new_in(Budget(47));
-    ctx.feed('a').unwrap();
-    REFUSE.set(COUNT.get() + 1);
-    let result = ctx.try_to_tree_list();
-    REFUSE.set(0);
-    assert!(matches!(result, Err(AllocationError)));
-    drop(ctx.to_tree_list());
-    assert_eq!(ctx.parse("bc").unwrap(), 2);
-}
-
 #[test]
 fn writing_a_syntax_error_needs_no_temporary_global_vector() {
     use std::fmt::Write;
@@ -1486,8 +1471,7 @@ mod reset_storage {
         S: b'(' S b')' | b'x';
     }
 
-    // Grow a 16-byte location stack past one MiB. Reset the unfinished
-    // prefix directly, so even tree builds have no deep tree to drop.
+    // Grow a 16-byte location stack past one MiB before resetting the prefix.
     fn grow(ctx: &mut SContext) {
         for _ in 0..65536 {
             ctx.feed(b'(').unwrap();
@@ -1554,7 +1538,6 @@ mod reset_storage {
 }
 
 #[test]
-#[cfg(not(feature = "tree"))]
 fn release_large_replay_buffer_after_short_inputs() {
     rusty_lr::lr1! {
         %tokentype u8;

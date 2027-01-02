@@ -899,12 +899,8 @@ impl Grammar {
         let shift_term_folds = shift_term_folds
             .into_iter()
             .map(proc_macro2::Literal::u32_unsuffixed);
-        let has_chains = self.states.iter().any(|s| s.chain.is_some());
-        let has_chains = if has_chains && counted.is_some() {
-            quote!(!Parser::__COUNTED)
-        } else {
-            quote!(#has_chains)
-        };
+        // A counted plan absorbs every chain into the counter.
+        let has_chains = counted.is_none() && !chain_steps.is_empty();
         // A consistent state has a single default rule and no shifts.
         // Keep explicit error cells intact, including precedence exclusions.
         // Only eager feeds use this index. Bound the mask cost on wide alphabets.
@@ -958,6 +954,12 @@ impl Grammar {
                 }
             });
         let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
+            if let Some(plan) = counted {
+                let tables = plan.direct(module_prefix, width, nt_width);
+                return quote! {
+                    const DIRECT: Option<#module_prefix::parser::table::DirectTables> = #tables;
+                };
+            }
             let actions = num_states * width;
             let gotos = self.class_continuations.as_ref().map_or(num_states, |p| p.goto_rows) * nt_width;
             let continuation = self.emit_continuations(
@@ -982,15 +984,9 @@ impl Grammar {
                     folds: Self::__ROWS.shift_term_folds,
                 })
             };
-            let tables = if let Some(plan) = counted {
-                let active = plan.direct(module_prefix, width, nt_width);
-                quote! { if Parser::__COUNTED {#active} else {#ordinary} }
-            } else {
-                quote!({#ordinary})
-            };
             quote! {
                 #continuation
-                const DIRECT: Option<#module_prefix::parser::table::DirectTables> = #tables;
+                const DIRECT: Option<#module_prefix::parser::table::DirectTables> = { #ordinary };
             }
         });
         let (actions_type, actions) = if matches!(packed, tables::PackedTables::Shared) {
@@ -1036,8 +1032,8 @@ impl Grammar {
         if let Some(mut encoding) = encoding {
             encoding["hasDefaults"] = serde_json::json!(defaults.is_some());
             if let Some(plan) = counted {
-                // Both the ordinary and the compact table are emitted.
-                // A missing counter witness must fail standalone replay.
+                // Lean replays the ordinary rows to check the compact table.
+                // Only the compact table is needed by the generated parser.
                 encoding["packing"] = serde_json::json!("counted");
                 self.record_certificate("counted", plan.evidence());
             }
@@ -1046,10 +1042,9 @@ impl Grammar {
         let tables_type_expr = quote! {
             #module_prefix::parser::table::StaticTables<#termclass_typename, #nonterminals_enum_name, #state_index_typename, #actions_type>
         };
-        // Only the deterministic interpreter needs the serialized rows.
-        // Other parsers already have the full actions and only need the
-        // production metadata for reductions.
-        let (serialized, rule_data) = if direct.is_some() {
+        // Only ordinary direct tables unpack serialized rows at compile time.
+        // All layouts retain the original production IDs for reductions.
+        let (serialized, rule_data) = if direct.is_some() && counted.is_none() {
             let offsets = self
                 .class_continuations
                 .as_ref()
@@ -1096,9 +1091,7 @@ impl Grammar {
             &chain_steps,
             counted,
         );
-        let choice = counted.map(|_| counted::Plan::active(module_prefix));
         stream.extend(quote! {
-            #choice
             #[allow(non_camel_case_types,dead_code)]
             pub type #tables_typename = #tables_type_expr;
 
@@ -1161,37 +1154,68 @@ impl Grammar {
     ) -> TokenStream {
         let module_prefix = &self.module_prefix;
         let num_rules = self.builder.rules.len();
-        let num_states = self.states.len();
-        let num_steps = chain_steps.len();
-        let accepting = self.states.iter().enumerate().filter_map(|(i, state)| {
-            (state.chain.is_none()
-                && state.shift_goto_map_term.is_empty()
-                && state.shift_goto_map_nonterm.is_empty()
-                && state.reduce_map.is_empty())
-            .then_some(i)
-        });
-        let chain_state_meta = chain_state_meta
-            .iter()
-            .copied()
-            .map(proc_macro2::Literal::u16_unsuffixed);
-        let chain_steps = chain_steps
-            .iter()
-            .copied()
-            .map(proc_macro2::Literal::u16_unsuffixed);
-        let selected_steps = if counted.is_some() && num_steps != 0 {
-            quote!(if Parser::__COUNTED { &[] } else { &{ steps } })
+        let (imports, control) = if let Some(plan) = counted {
+            (quote!(RuleInfo, StaticState), plan.control(self))
         } else {
-            quote!(&{ steps })
-        };
-        let selected = if let Some(plan) = counted {
-            let compact = plan.states();
-            quote!(if Parser::__COUNTED {#compact} else {&{states}})
-        } else {
-            quote!(&{ states })
+            let num_states = self.states.len();
+            let num_steps = chain_steps.len();
+            let accepting = self.states.iter().enumerate().filter_map(|(i, state)| {
+                (state.chain.is_none()
+                    && state.shift_goto_map_term.is_empty()
+                    && state.shift_goto_map_nonterm.is_empty()
+                    && state.reduce_map.is_empty())
+                .then_some(i)
+            });
+            let chain_state_meta = chain_state_meta
+                .iter()
+                .copied()
+                .map(proc_macro2::Literal::u16_unsuffixed);
+            let chain_steps = chain_steps
+                .iter()
+                .copied()
+                .map(proc_macro2::Literal::u16_unsuffixed);
+            let control = quote! {
+                let mut states = [StaticState::Ordinary; #num_states];
+                #(states[#accepting] = StaticState::Accept;)*
+                const CHAINS: &[u16] = &[#(#chain_state_meta),*];
+                const STEPS: &[u16] = &[#(#chain_steps),*];
+                let mut steps = [ChainStep {
+                    expected: TerminalClasses::from_usize(0),
+                    target: ShiftTarget::new(0, false),
+                    next_offset: 0,
+                }; #num_steps];
+                let mut cursor = 0usize;
+                i = 0;
+                while i < CHAINS.len() {
+                    let state = CHAINS[i] as usize;
+                    let exit = CHAINS[i + 1] as usize;
+                    let len = CHAINS[i + 2] as usize;
+                    states[state] = StaticState::Chain(cursor as u32);
+                    let mut offset = 0;
+                    while offset < len {
+                        let raw = STEPS[cursor];
+                        offset += 1;
+                        steps[cursor] = ChainStep {
+                            expected: TerminalClasses::from_usize((raw & 0x7fff) as usize),
+                            target: ShiftTarget::new(
+                                (if offset == len { exit } else { state }) as #state_index_typename,
+                                raw >> 15 != 0,
+                            ),
+                            next_offset: if offset == len { 0 } else { offset as u16 },
+                        };
+                        cursor += 1;
+                    }
+                    i += 3;
+                }
+            };
+            (
+                quote!(ChainStep, RuleInfo, ShiftTarget, StaticState),
+                control,
+            )
         };
         quote! {
             fn get_tables() -> &'static Tables {
-                use #module_prefix::parser::table::{ChainStep, RuleInfo, ShiftTarget, StaticState};
+                use #module_prefix::parser::table::{#imports};
                 #[allow(long_running_const_eval)]
                 static TABLES: Tables = {
                     #rule_data
@@ -1204,44 +1228,13 @@ impl Grammar {
                         };
                         i += 1;
                     }
-                    let mut states = [StaticState::Ordinary; #num_states];
-                    #(states[#accepting] = StaticState::Accept;)*
-                    const CHAINS: &[u16] = &[#(#chain_state_meta),*];
-                    const STEPS: &[u16] = &[#(#chain_steps),*];
-                    let mut steps = [ChainStep {
-                        expected: TerminalClasses::from_usize(0),
-                        target: ShiftTarget::new(0, false),
-                        next_offset: 0,
-                    }; #num_steps];
-                    let mut cursor = 0usize;
-                    i = 0;
-                    while i < CHAINS.len() {
-                        let state = CHAINS[i] as usize;
-                        let exit = CHAINS[i + 1] as usize;
-                        let len = CHAINS[i + 2] as usize;
-                        states[state] = StaticState::Chain(cursor as u32);
-                        let mut offset = 0;
-                        while offset < len {
-                            let raw = STEPS[cursor];
-                            offset += 1;
-                            steps[cursor] = ChainStep {
-                                expected: TerminalClasses::from_usize((raw & 0x7fff) as usize),
-                                target: ShiftTarget::new(
-                                    (if offset == len { exit } else { state }) as #state_index_typename,
-                                    raw >> 15 != 0,
-                                ),
-                                next_offset: if offset == len { 0 } else { offset as u16 },
-                            };
-                            cursor += 1;
-                        }
-                        i += 3;
-                    }
+                    #control
                     Tables {
                         actions: #actions,
                         // Move each completed array into a promoted static.
-                        states: #selected,
+                        states: &{states},
                         rules: &{rules},
-                        steps: #selected_steps,
+                        steps: &{steps},
                         terminal: TerminalClasses::from_usize,
                         nonterminal: NonTerminals::from_usize,
                     }

@@ -297,8 +297,8 @@ fn table_meta<P: ParserTrait>() -> (usize, usize) {
 
 // ============================================================================
 // Hot-path parse kernels (zero instrumentation overhead)
-// Verification runs two parses. Cloning a deep context can overflow the stack
-// when workspace tests enable recursive syntax trees.
+// Verification compares independent first-result and enumeration runs outside
+// the timed loop.
 // ============================================================================
 
 #[inline(never)]

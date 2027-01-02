@@ -203,7 +203,6 @@ pub trait BatchInput: Iterator {
 impl<T> BatchInput for core::iter::Once<T> {}
 impl<I, F> BatchInput for core::iter::Map<I, F> where Self: Iterator {}
 
-#[cfg(not(feature = "tree"))]
 pub(super) struct Classified<I, F, S, P> {
     pub iter: I,
     pub classify: F,
@@ -211,7 +210,6 @@ pub(super) struct Classified<I, F, S, P> {
     pub probe: P,
 }
 
-#[cfg(not(feature = "tree"))]
 impl<I: Iterator, F: FnMut(I::Item) -> T, S, P, T> Iterator for Classified<I, F, S, P> {
     type Item = T;
     #[inline]
@@ -223,7 +221,6 @@ impl<I: Iterator, F: FnMut(I::Item) -> T, S, P, T> Iterator for Classified<I, F,
     }
 }
 
-#[cfg(not(feature = "tree"))]
 impl<
     I,
     F,

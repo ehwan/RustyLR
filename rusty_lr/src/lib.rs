@@ -199,10 +199,9 @@
 //! The generated context exposes the methods of [`Context`](parser::nondeterministic::Context).
 //! Its `can_feed`, `can_accept`, `can_panic` and `expected_token` queries consider
 //! saved alternatives without running Rust actions. An action can still reject
-//! a path that these queries consider possible. With the `tree` feature, call
-//! `context.to_tree_list()` to inspect the active syntax tree. Use the
-//! corresponding `try_` methods to handle allocation failures. A failed
-//! query leaves the active search usable.
+//! a path that these queries consider possible. Use the corresponding
+//! `try_` methods to handle allocation failures. A failed query leaves
+//! the active search usable.
 //!
 //! To abandon the current branch, call
 //! [`discard_branch()`](parser::nondeterministic::Context::discard_branch).

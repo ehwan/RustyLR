@@ -27,16 +27,6 @@ mod interleaved {
         assert!(ctx.can_feed(&';'));
         ctx.feed_location(';', 11..12).unwrap();
         ctx.debug_check();
-        #[cfg(feature = "tree")]
-        {
-            let trees = ctx.to_tree_list();
-            assert!(trees.to_string().contains("Packed"));
-            assert!(
-                trees
-                    .iter()
-                    .any(|t| matches!(t,rusty_lr::tree::Tree::Packed(xs) if xs.len()==3))
-            );
-        }
         let all = ctx
             .clone()
             .accept_all()

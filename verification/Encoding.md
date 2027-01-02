@@ -111,10 +111,14 @@ Selection currently targets small deterministic tables with automatic
 layout, a single `u8` or `char` class per field, default locations and
 short gaps between fields. A field can be inside a nested or separated
 list. Its outer productions still run normally. Competing actions, recovery,
-semantic merges, surviving shift chains, custom locations, explicit layouts
-and insufficient savings keep the ordinary parser. The target runtime selects
-the ordinary table when building trees or when it predates counter support.
-The generated driver and table selection are absent from unselected grammars.
+semantic merges, surviving shift chains, explicit layouts and insufficient
+savings keep the ordinary parser. Specifying `%location` or `%moduleprefix`
+also keeps the ordinary parser. A custom runtime module can supply a
+`DefaultLocation` that needs a location stack. The generated compact table
+checks at compile time that the resolved type is a no-op. For a selected field,
+the generator emits the compact rows and their counter driver together.
+The compact table retains the original production indices. All shift chains
+in the ordinary table have been absorbed into the counter.
 
 In a complete certificate, `packing = "counted"` requires one
 `counted` record immediately before `encoding`. The latter still describes

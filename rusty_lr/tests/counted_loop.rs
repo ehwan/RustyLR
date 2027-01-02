@@ -1,6 +1,6 @@
 #![cfg(feature = "derive")]
 
-use rusty_lr::parser::{Parser, table::ParserTables};
+use rusty_lr::parser::{Parser, semantic_value::SemanticValue, table::ParserTables};
 
 mod field {
     rusty_lr::lr1! {
@@ -37,7 +37,7 @@ fn boundaries_survive_clones_chunks_and_eof() {
         if n == 1 {
             height = ctx.state_stack().count();
         }
-        if n > 0 && !cfg!(feature = "tree") {
+        if n > 0 {
             assert_eq!(ctx.state_stack().count(), height);
         }
         if n < 128 {
@@ -53,12 +53,7 @@ fn boundaries_survive_clones_chunks_and_eof() {
     assert!(ctx.is_invalid());
     ctx.try_reset().unwrap();
     assert_eq!(ctx.parse(b"34;".as_slice()).unwrap(), b"34");
-    let rows = field::Parser::get_tables().state_count();
-    if cfg!(feature = "tree") {
-        assert!(rows > 20);
-    } else {
-        assert!(rows < 16);
-    }
+    assert!(field::Parser::get_tables().state_count() < 16);
 }
 
 mod prefix {
@@ -89,10 +84,31 @@ fn a_compressed_prefix_resumes_and_preserves_different_digits() {
         }
     }
     assert_eq!(ctx.feed(b'7').unwrap_err().input_index(), Some(256));
-    assert_eq!(
-        prefix::Parser::get_tables().state_count() < 12,
-        !cfg!(feature = "tree")
-    );
+    assert!(prefix::Data::COMPILED_BATCH);
+    assert!(!prefix::Parser::HAS_CHAINS);
+    assert!(prefix::Parser::get_tables().state_count() < 12);
+}
+
+mod runtime {
+    pub use rusty_lr::*;
+    pub type DefaultLocation = core::ops::Range<usize>;
+}
+
+mod prefixed {
+    rusty_lr::lr1! {
+        %moduleprefix crate::runtime;
+        %tokentype u8;
+        %start S;
+        S((Vec<u8, $allocator>, $location)): xs=[b'0'-b'9']{2,64} b';'! { (xs, @xs) };
+    }
+}
+
+#[test]
+fn a_runtime_prefix_can_supply_a_nontrivial_default_location() {
+    let mut ctx = prefixed::SContext::new();
+    ctx.feed_many_with_locations([(b'1', 3..4), (b'2', 7..8), (b';', 9..10)])
+        .unwrap();
+    assert_eq!(ctx.accept().unwrap(), (b"12".to_vec(), 3..8));
 }
 
 mod ignored {
@@ -315,11 +331,7 @@ fn a_wrong_delimiter_can_fail_after_the_field_has_returned() {
                 .expected_token_str()
                 .unwrap()
                 .collect::<Vec<_>>();
-            if cfg!(feature = "tree") {
-                assert!(terms.contains(&expected));
-            } else {
-                assert_eq!(terms, [expected]);
-            }
+            assert_eq!(terms, [expected]);
         }
     }
 }

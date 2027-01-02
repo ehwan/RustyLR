@@ -265,6 +265,8 @@ pub struct Grammar {
     // Compression discards the states that explain why a repetition could
     // not be regrouped or folded. Keep one witness category per affected core.
     repetition_barriers: std::collections::BTreeMap<usize, &'static str>,
+    /// Only the built-in runtime and location guarantee a no-op location stack.
+    pub(super) builtin_location: bool,
     pub(super) custom_location: bool,
     /// type for location
     pub location_typename: TokenStream,

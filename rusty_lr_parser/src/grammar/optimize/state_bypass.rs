@@ -44,9 +44,8 @@ impl Grammar {
         match &rule.reduce_action {
             // A rule with `reduce_action: None` still pushes `Data::__variantN(())` when the
             // non-terminal has a ruletype, so it can only bypass into `Data::Empty` when valueless.
-            // A left-recursive list needs its base node even for one item.
-            // Bypassing it also makes tree flattening treat the first item's
-            // children as list elements. Terminal folds create this node themselves.
+            // Preserve the base case of a left-recursive list for the verified
+            // fold pass. Only the fold can replace it with InitEmpty.
             None => {
                 if self.nonterminals[nonterm_idx].nonterm_type
                     == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)

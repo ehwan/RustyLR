@@ -568,6 +568,8 @@ impl Grammar {
         }
 
         let explicit_location = !grammar_args.location_typename.is_empty();
+        // A runtime facade can re-export a different DefaultLocation.
+        let builtin_location = !explicit_location && grammar_args.module_prefix.is_empty();
         let location_loc = grammar_args
             .location_typename
             .first()
@@ -797,6 +799,7 @@ impl Grammar {
             other_terminal_class_id: 0,
             other_used: false,
             error_used: false,
+            builtin_location,
             custom_location: explicit_location && !is_integer_range(&location_typename),
             glr_foldable: Default::default(),
             repetition_barriers: Default::default(),

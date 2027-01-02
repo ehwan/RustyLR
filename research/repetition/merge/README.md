@@ -42,8 +42,8 @@ including backtracking, recovery and tables with lookahead savings.
   including result order, errors, expected tokens, continuation probes and
   EOF on cloned contexts. The largest observed state stack fell from 126
   entries to 16. Across the selected grammars the active tables went from
-  10,805 rows to 2,641. The generated source also carries a fallback for tree
-  builds and older runtimes. Row savings do not predict binary size.
+  10,805 rows to 2,641. At this revision the generated source
+  also included the ordinary rows as a fallback. Row savings do not predict binary size.
 
 ## Timings
 

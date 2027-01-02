@@ -2,7 +2,7 @@ pub mod dfs;
 mod error;
 mod node;
 mod plan;
-pub(crate) mod storage;
+mod storage;
 
 /// Alias of [`DfsContext`].
 pub use dfs::Context;

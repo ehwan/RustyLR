@@ -169,11 +169,13 @@ The `v5.2.0` release pairs `rustylr` 2.2.0 with `rusty_lr` 5.2.0. A development 
 
 **Unreleased.** New generated modules use a runtime macro for semantic value layouts. Update the runtime and regenerate checked-in modules together before running [`--check`](#check-a-generated-parser-in-ci). The published 5.2.0 runtime lacks this macro. If you tried the earlier development version, remove `--value-sizes` and `Builder::value_sizes(true)`. Direct generator users can call `Grammar::emit_compiletime()` again. The shared report type is now `rusty_lr::parser::value_sizes::Report`.
 
+**Unreleased runtime change.** Remove the `tree` feature from your dependencies and regenerate checked-in parsers. The runtime no longer keeps a syntax tree stack or exposes tree snapshots. Build application trees in [reduce actions](../SYNTAX.md#reduceaction-optional). To inspect grammar decisions without running Rust actions, use the [interactive debugger](#debug-a-grammar-interactively) or the [Playground](../playground/README.md).
+
 **Unreleased action API.** Regenerate existing parsers with the matching checkout. The `reduce_action`, `merge` and payload `reduce` signatures have changed. Move code that reads an implicit `lookahead` into a production that [binds the following token](../SYNTAX.md#advanced-glr-reduce-controls). Replace assignments to `*@$` or `*@0` with a [span carried in the semantic value](../SYNTAX.md#location-tracking).
 
 **Upgrading to `rusty_lr` 5.2.** Regenerate parsers with `rustylr` 2.2. A parser generated with 2.1 can fail to compile when using its `ParseError` alias or panic at context construction. See the [compatibility tests](../scripts/compatibility/README.md).
 
-Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../RUNTIME.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new()?`, `try_reset()?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
+Context constructors, `reset`, queries, `debug_check` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../RUNTIME.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new()?`, `try_reset()?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
 
 **Upgrading to `rusty_lr` 5.1.** Use Rust 1.101 or later and regenerate your parser with `rustylr` 2.1. Use `?` on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
 
@@ -362,7 +364,7 @@ Repetitions
 
 **Repeated scanner shifts** reports the states and terminal classes that share a computed shift destination. **Class continuations** gives the number of packed goto and next-action pairs including unused slots, and the number of stored goto rows. See [table encoding](../verification/Encoding.md) for the generation checks.
 
-**Counted repetition** appears when a [checked counter loop](../verification/Encoding.md#counted-repetitions) can replace part of the packed table. The line gives the ordinary and compact row counts and the compact action and goto bytes. The `tree` feature uses the ordinary rows.
+**Counted repetition** appears when a [checked counter loop](../verification/Encoding.md#counted-repetitions) can replace part of the packed table. The line gives the ordinary and compact row counts. **Packed lookup bytes** reports the action and goto arrays of the compact table.
 
 **Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser can keep a count and fold two reductions into terminal shifts. The Rust compiler resolves the item and method checks that select a count or a vector. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
 

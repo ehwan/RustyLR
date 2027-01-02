@@ -77,6 +77,7 @@ fn count_chain_states<P: ParserTrait>() -> usize {
             count += 1;
         }
     }
+    assert_eq!(P::HAS_CHAINS, count != 0);
     count
 }
 
@@ -295,7 +296,7 @@ mod linear_shift_chains {
             for seq in sequences {
                 let mut o = opt::StmtContext::new();
                 let mut n = noopt::StmtContext::new();
-                for tok in &seq {
+                for (i, tok) in seq.iter().enumerate() {
                     assert_eq!(o.can_accept(), n.can_accept());
                     assert_eq!(o.can_panic(), n.can_panic());
                     for p in &probes {
@@ -315,15 +316,14 @@ mod linear_shift_chains {
                     o_clone.feed(tok.clone()).unwrap();
                     n_clone.feed(tok.clone()).unwrap();
                     assert_eq!(o_clone.can_accept(), n_clone.can_accept());
+                    let rest = &seq[i + 1..];
+                    assert_eq!(
+                        o_clone.parse(rest.iter().cloned()).unwrap(),
+                        n_clone.parse(rest.iter().cloned()).unwrap()
+                    );
 
                     o.feed(tok.clone()).unwrap();
                     n.feed(tok.clone()).unwrap();
-
-                    #[cfg(feature = "tree")]
-                    assert_eq!(
-                        format!("{:?}", o.to_tree_list()),
-                        format!("{:?}", n.to_tree_list())
-                    );
                 }
                 assert_eq!(o.accept().unwrap(), n.accept().unwrap());
             }
@@ -776,12 +776,6 @@ mod pattern_reduce_folding {
         Other(char),
     }
 
-    impl std::fmt::Display for Tok {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "{self:?}")
-        }
-    }
-
     fn lex(s: &str) -> Vec<Tok> {
         s.chars()
             .map(|c| match c {
@@ -873,33 +867,6 @@ mod pattern_reduce_folding {
     }
     def_pattern_grammar!(pat_opt,);
     def_pattern_grammar!(pat_noopt, %optimize none;);
-
-    // A terminal shift can fold a list or optional pattern before the
-    // reference parser sees its next token. Expose only those pending
-    // wrappers. Keep whole user subtrees and their left-to-right order.
-    #[cfg(feature = "tree")]
-    fn frontier<N: rusty_lr::parser::nonterminal::NonTerminal>(
-        trees: &[rusty_lr::tree::Tree<Tok, N>],
-    ) -> Vec<String> {
-        use rusty_lr::parser::nonterminal::NonTerminalType::{Optional, PlusLeft, PlusRight};
-        use rusty_lr::tree::Tree;
-
-        let mut visible = Vec::new();
-        for tree in trees {
-            match tree {
-                Tree::NonTerminal(node)
-                    if matches!(
-                        node.nonterm.nonterm_type(),
-                        Some(PlusLeft | PlusRight | Optional)
-                    ) =>
-                {
-                    visible.extend(frontier(&node.tokens));
-                }
-                _ => visible.push(tree.to_string()),
-            }
-        }
-        visible
-    }
 
     fn assert_pat_match(o: &pat_opt::RootContext, n: &pat_noopt::RootContext) {
         assert_eq!(o.can_accept(), n.can_accept());
@@ -1010,33 +977,42 @@ mod pattern_reduce_folding {
             let mut n = pat_noopt::RootContext::new();
             assert_pat_match(&o, &n);
             let mut failed = false;
-            for (i, tok) in lex(input).into_iter().enumerate() {
+            let tokens = lex(input);
+            for (i, tok) in tokens.iter().cloned().enumerate() {
                 let loc = TraceLoc::token(i + 1);
                 let ro = o.feed_location(tok.clone(), loc.clone());
                 let rn = n.feed_location(tok, loc);
                 assert_eq!(ro.is_ok(), rn.is_ok(), "input={input:?} idx={i}");
                 assert_pat_match(&o, &n);
                 if ro.is_err() {
+                    assert_eq!(ro.unwrap_err().input_index(), rn.unwrap_err().input_index());
                     failed = true;
                     break;
                 }
-                #[cfg(feature = "tree")]
-                {
-                    let (opt, reference) = (o.to_tree_list(), n.to_tree_list());
-                    if o.can_accept() {
-                        assert_eq!(opt.to_string(), reference.to_string(), "{input} at {i}");
-                    } else {
-                        assert_eq!(frontier(&opt), frontier(&reference), "{input} at {i}");
-                    }
-                }
+                // A shift may fold a pattern before the reference reduces it.
+                // Finish each prefix from a clone to observe item order and spans.
+                let rest = tokens
+                    .iter()
+                    .cloned()
+                    .enumerate()
+                    .skip(i + 1)
+                    .map(|(j, t)| (t, TraceLoc::token(j + 1)));
+                assert_eq!(
+                    o.clone()
+                        .parse_with_locations(rest.clone())
+                        .map_err(|e| e.input_index()),
+                    n.clone()
+                        .parse_with_locations(rest)
+                        .map_err(|e| e.input_index()),
+                    "{input} at {i}"
+                );
             }
             if !failed {
-                let ao = o.accept();
-                let an = n.accept();
-                assert_eq!(ao.is_ok(), an.is_ok(), "accept {input:?}");
-                if let (Ok((vo, _)), Ok((vn, _))) = (ao, an) {
-                    assert_eq!(vo, vn);
-                }
+                assert_eq!(
+                    o.accept().map_err(|e| e.input_index()),
+                    n.accept().map_err(|e| e.input_index()),
+                    "accept {input:?}"
+                );
             }
         }
 
@@ -1432,12 +1408,9 @@ mod valueless_left_recursion {
                     o.feed_location(ch, i..(i + 1)).unwrap();
                     n.feed_location(ch, i..(i + 1)).unwrap();
                 }
-                #[cfg(feature = "tree")]
-                assert_eq!(
-                    format!("{}", o.to_tree_list()),
-                    format!("{}", n.to_tree_list())
-                );
-                assert_eq!(o.accept().unwrap(), n.accept().unwrap(), "input={input:?}");
+                let result = o.accept().unwrap();
+                assert_eq!(result, n.accept().unwrap(), "input={input:?}");
+                assert_eq!(result.1, 0..input.len(), "input={input:?}");
             }
         }
     }
@@ -1622,14 +1595,10 @@ mod valueless_left_recursion {
                 }
             }
             if !failed {
-                #[cfg(feature = "tree")]
-                if input.ends_with(';') {
-                    assert_eq!(
-                        format!("{}", o.to_tree_list()),
-                        format!("{}", n.to_tree_list())
-                    );
-                }
-                assert_eq!(o.accept().ok(), n.accept().ok());
+                let result = o.accept().unwrap();
+                assert_eq!(result, n.accept().unwrap(), "{input}");
+                assert_eq!(result.1, 1..input.len() - 1, "{input}");
+                assert_eq!(result.2, 0..input.len(), "{input}");
             }
         }
 
@@ -1877,18 +1846,14 @@ mod glr_terminal_repetitions {
     }
 
     #[test]
-    #[cfg(feature = "tree")]
-    fn tree_retains_all_folded_terminals() {
-        let mut dfs = RootContext::new();
-        for t in "paaa".chars() {
-            dfs.feed(t).unwrap();
+    fn folded_terminals_advance_the_logical_input_index() {
+        let mut ctx = RootContext::new();
+        for (i, token) in "paaa".chars().enumerate() {
+            ctx.feed(token).unwrap();
+            let err = ctx.clone().feed('!').unwrap_err();
+            assert_eq!(err.input_index(), Some(i + 1));
         }
-        let tree = dfs.to_tree_list().to_string();
-        assert_eq!(
-            tree.lines().filter(|line| line.ends_with(" a")).count(),
-            3,
-            "{tree}"
-        );
+        assert_eq!(ctx.parse(";").unwrap(), 42);
     }
 
     #[test]
@@ -1942,23 +1907,15 @@ mod glr_valueless_overlap {
     #[test]
     fn folded_loop_survives_checkpoints_and_shared_prefixes() {
         let mut dfs = RootContext::new();
-        for t in "pqbbbbbbbbbbbbbbbb".chars() {
+        let prefix = "pqbbbbbbbbbbbbbbbb";
+        for t in prefix.chars() {
             dfs.feed(t).unwrap();
         }
         assert_eq!(dfs.checkpoint_count(), 1);
         assert!(dfs.state_stack().count() <= 4);
-        #[cfg(feature = "tree")]
-        {
-            let trees = dfs.to_tree_list();
-            assert_eq!(
-                trees
-                    .to_string()
-                    .lines()
-                    .filter(|line| line.ends_with(" b"))
-                    .count(),
-                16
-            );
-        }
+        let err = dfs.clone().feed('!').unwrap_err();
+        assert_eq!(err.input_index(), Some(prefix.len()));
+        dfs.debug_check();
         for (suffix, value) in [('x', 1), ('y', 2)] {
             let mut d = dfs.clone();
             assert!(d.can_feed(&suffix));
@@ -2042,14 +1999,14 @@ mod glr_list_folds {
     grammar!(reference, %optimize none;);
     #[test]
     fn replay_lists_after_rejected_separator_and_keep_values_and_ranges() {
-        for input in [
-            "pqa,b,cx",
-            "pqa,b,cy",
-            "pqa,b,,cy",
-            "s;",
-            "sa,a,a,a,a,a;",
-            "vabc;",
-            "vcba!;",
+        for (input, items) in [
+            ("pqa,b,cx", "abc"),
+            ("pqa,b,cy", "abc"),
+            ("pqa,b,,cy", "abc"),
+            ("s;", ""),
+            ("sa,a,a,a,a,a;", ""),
+            ("vabc;", "abc"),
+            ("vcba!;", "cba"),
         ] {
             let mut d = optimized::RootContext::new();
             let mut rd = reference::RootContext::new();
@@ -2068,13 +2025,9 @@ mod glr_list_folds {
                     assert!(d.state_stack().count() <= 4);
                 }
             }
-            #[cfg(feature = "tree")]
-            assert_eq!(
-                d.to_tree_list().to_string(),
-                rd.to_tree_list().to_string(),
-                "{input}"
-            );
-            assert_eq!(d.accept().unwrap(), rd.accept().unwrap(), "{input}");
+            let expected = rd.accept().unwrap();
+            assert!(expected.1.iter().copied().eq(items.chars()), "{input}");
+            assert_eq!(d.accept().unwrap(), expected, "{input}");
         }
     }
 }
@@ -2112,10 +2065,10 @@ mod glr_nonterminal_append {
                 d.feed_location(c, span.clone()).unwrap();
                 rd.feed_location(c, span.clone()).unwrap();
             }
-            #[cfg(feature = "tree")]
-            assert_eq!(d.to_tree_list().to_string(), rd.to_tree_list().to_string());
             let expected = rd.accept().unwrap();
             assert_eq!(expected.1, ["a", "b", "c"]);
+            let start = 2 * input.find('(').unwrap();
+            assert_eq!(expected.2, start..2 * input.len() - 3);
             assert_eq!(d.accept().unwrap(), expected);
         }
     }

@@ -27,7 +27,9 @@ def main(cli, tmp):
 mod retained;
 use rusty_lr::parser::{Parser, table::ParserTables};
 fn main() {
-    assert!(retained::Parser::get_tables().state_count() < 16);
+    let rows = retained::Parser::get_tables().state_count();
+    let direct = retained::Parser::DIRECT.unwrap();
+    println!("[{rows},{:?},{:?}]", direct.actions, direct.gotos);
     for n in [2, 3, 127, 128] {
         let mut input: Vec<u8> = (0..n).map(|j| b'0' + (j%10) as u8).collect();
         input.push(b';');
@@ -46,6 +48,22 @@ fn main() {
     }
 }
 """, "counter-client")
+
+    # The same generated file must fail at compile time if the crate name
+    # resolves to a facade whose DefaultLocation disables the counter driver.
+    (tmp / "main.rs").write_text("""
+extern crate rusty_lr as runtime;
+extern crate self as rusty_lr;
+pub use runtime::*;
+pub type DefaultLocation = core::ops::Range<usize>;
+mod retained;
+fn main() {}
+""")
+    rejected = subprocess.run(["cargo", "check", "--offline", "--manifest-path", tmp / "Cargo.toml"],
+                              capture_output=True)
+    assert rejected.returncode and b"E0080" in rejected.stderr, rejected.stderr
+    assert b"Specify %location explicitly" in rejected.stderr, rejected.stderr
+
     path = save(tmp / "path.json", dict(version=1, start=0, slots=[]))
 
     def args(cert, word, kind="u8"):
@@ -78,6 +96,9 @@ fn main() {
         result = run(VERIFIER, "counted", *request, save(tmp / "bad.json", bad), reject=True)
         assert not result.stdout and b"different compact" in result.stderr, result
 
+    plan = dict(json.loads(retained.read_bytes()))["counted"]
+    assert rust.pop(0) == [plan["count"], plan["actions"], plan["gotos"]]
+    assert plan["count"] < 16
     assert [len(v) for _, v in rust] == [2, 3, 127, 128]
     for witness, values in rust:
         assert witness == dict(version=1, start=0, slots=[])

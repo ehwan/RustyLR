@@ -20,10 +20,6 @@ pub mod __prelude {
 /// FxHash for fast and non-cryptographic hashing
 pub mod hash;
 
-/// module for tree representation of parse results (feature `tree`).
-#[cfg(feature = "tree")]
-pub mod tree;
-
 pub(crate) mod location;
 pub use location::DefaultLocation;
 pub use location::Location;
