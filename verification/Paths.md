@@ -72,7 +72,9 @@ by policy. These are per-input claims, separate from
 The checker charges one step per visited configuration across the search,
 including dead ends and accepting configurations. For two-path ambiguity
 the step limit applies to each independent replay. Exhaustive enumeration
-can require exponential time and output. A cutoff produces no certified list.
+can require exponential time and output. A cutoff produces no certified list. The checker can refute a singleton after
+two successes and a proposed exhaustive list after one excess success. A
+successful exhaustive comparison still requires the entire search.
 
 `Enumeration.erase` gives exactly the existing `DFS.paths` after dropping
 the slots. `member` characterizes these addresses by `Path.Occurrence`

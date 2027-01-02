@@ -338,9 +338,57 @@ theorem Request.matches_want {α : Type} [DecidableEq α] (req : Request) (xs ys
       simp [Request.matches,Request.limit,want,List.take_take, Nat.min_eq_left (show k ≤ max 1 k by omega),pos]
   | _ => rfl
 
+/-- A single excess answer refutes an exhaustive claim. A successful
+    comparison must have stopped before the cap, hence reached exhaustion. -/
+def Request.probe (req : Request) (expected : Nat) : Option Nat :=
+  match req with
+  | .first _ => req.limit
+  | .single => some 2
+  | .all => some (expected + 1)
+
+private theorem complete_take {α : Type} {xs ys : List α} {k : Nat}
+    (short : ys.length < k) (same : xs.take k = ys) : xs = ys := by
+  have len := congrArg List.length same
+  rw [List.length_take] at len
+  rwa [List.take_of_length_le (show xs.length ≤ k by omega)] at same
+
+theorem Request.confirmed {α β : Type} [DecidableEq α] (req : Request) {xs : List β} {got expected : List α}
+    (f : α → β) (eq : want (req.probe expected.length) xs = got.map f)
+    (ok : req.matches got expected) : want req.limit xs = got.map f := by
+  cases req with
+  | first => exact eq
+  | single =>
+    obtain ⟨one,rfl⟩ := ok
+    exact complete_take (k := 2) (by simp [one]) eq
+  | all =>
+    change expected = got at ok
+    subst expected
+    exact complete_take (k := got.length+1) (by simp) eq
+
+/-- A completed probe decides the same proposition in either direction.
+    An exhausted search budget does not provide a completed probe. -/
+theorem Request.probe_iff {α : Type} [DecidableEq α] (req : Request) (xs ys : List α) :
+    req.matches (want (req.probe ys.length) xs) ys ↔ req.matches xs ys := by
+  constructor
+  · intro matched
+    have eq := req.confirmed (xs := xs) id (by rw [List.map_id]) matched
+    rw [List.map_id] at eq
+    apply (req.matches_want _ _).mp
+    rwa [eq]
+  · intro matched
+    cases req with
+    | first k => exact (Request.matches_want _ _ _).mpr matched
+    | single =>
+      obtain ⟨one,rfl⟩ := matched
+      exact ⟨one,(List.take_of_length_le (show ys.length ≤ 2 by omega)).symm⟩
+    | all =>
+      change ys = xs at matched
+      subst ys
+      exact (List.take_of_length_le (show xs.length ≤ xs.length+1 by omega)).symm
+
 def check {α : Type} [DecidableEq α] (s : Session) (i : Input) (fuel : Nat)
     (req : Request) (evaluate : Answer → Option α) (expected : List α) : Except String Unit :=
-  match enumerate s i fuel req.limit evaluate with
+  match enumerate s i fuel (req.probe expected.length) evaluate with
   | .error e => .error e
   | .ok got => if req.matches got expected then .ok ()
                else .error "different answers, count or order"
@@ -355,7 +403,7 @@ theorem check_sound {α : Type} [DecidableEq α] {records i s fuel req evaluate}
   split at ok <;> try contradiction
   rename_i matched
   obtain ⟨n,bound,rfl⟩ := enumerate_sound loaded search
-  exact ⟨n,bound,(req.matches_want _ _).mp matched⟩
+  exact ⟨n,bound,(req.probe_iff _ _).mp matched⟩
 
 def syntaxAnswer (i : Input) (a : Answer) : Option Witness := some (a.witness i)
 

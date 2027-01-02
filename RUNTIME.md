@@ -37,7 +37,9 @@ let (stem, extension) = result.value;
 
 Use `parse_all_with_witness(input)` for a lazy iterator. For chunks or explicit token locations call `begin_witness()` before feeding anything and finish with `accept_with_witness()` or `accept_all_with_witness()`. The `accept_location_with_witness` and `accept_all_location_with_witness` variants take an EOF location. Reset clears recording. Each answer owns its choices, including after the context is reset or the iterator dropped.
 
-Recording follows the existing [result contract](#result-order). It can change which fast paths run. No callback runs again to reconstruct evidence. A witness only identifies a successful syntax path, even when an action rejected earlier alternatives. The single-path API refuses grammars using the recovery token or `%merge`.
+Recording follows the existing [result contract](#result-order). It can change which fast paths run. No callback runs again to reconstruct evidence. A witness is an unchecked record of choices. The JSON carries no input or build identity. Even an empty list of choices can be valid for several words. A checked path identifies a syntax success, even when an action rejected earlier alternatives.
+
+The single-path API refuses `%merge`. For a grammar with `error` productions, explicitly call `begin_strict_witness()` before the first token. This disables panic recovery until reset. An input that requires a repair fails without producing a witness.
 
 ## Profile a generated parser
 

@@ -77,6 +77,11 @@ def ordered(tmp, cert, request, paths):
     check("--check-all", paths, "--steps", str(high))
     check("--check-all", paths, "--steps", str(low), error="step limit")
     check("--check-first", paths[0], "--steps", str(low))
+    # The full search cannot finish at this budget. Seeing two answers
+    # suffices to refute a singleton or an exhaustive empty list.
+    check("--check-prefix 2", paths[:2], "--steps", str(low))
+    check("--check-single", paths[0], "--steps", str(low), error=different)
+    check("--check-all", [], "--steps", str(low), error=different)
     save(i, dict(request, tokens=[ord("x")]))
     check("--check-single", dict(paths[0], slots=[]))
     save(i, dict(request, tokens=[]))
@@ -168,8 +173,9 @@ def main(cli, tmp):
         """, "--layout", layout)
         check_path(tmp, cert, word, first)
         check_path(tmp, cert, word, dict(first, slots=[1]))
-        for slots in ([], [2], [0, 1], [1, 0]):
-            check_path(tmp, cert, word, dict(first, slots=slots), error="choice")
+        for slots, cause in [([], "missing choice"), ([2], "invalid choice 2 for 2"),
+                             ([0, 1], "extra choices"), ([1, 0], "extra choices")]:
+            check_path(tmp, cert, word, dict(first, slots=slots), error=cause)
         for tokens in ([], [0], [ord("λ")] * 2):
             check_path(tmp, cert, dict(word, tokens=tokens), first, error="blocked")
         for request in (dict(word, start=2), dict(word, tokens=[0xD800]),

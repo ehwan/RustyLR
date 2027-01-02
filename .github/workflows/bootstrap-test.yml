@@ -1,4 +1,4 @@
-name: Bootstrap Test
+name: CI
 
 on:
   pull_request:
@@ -6,8 +6,46 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      bootstrap: ${{ steps.scope.outputs.bootstrap }}
+      msrv: ${{ steps.scope.outputs.msrv }}
+      playground: ${{ steps.scope.outputs.playground }}
+      publish: ${{ steps.scope.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # A PR checkout is a synthetic merge. A push can span many commits.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+      - name: Select checks and deployment
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: python3 -B scripts/ci.py
+      - name: Test CI selection
+        if: steps.scope.outputs.test == 'true'
+        run: python3 -B scripts/test_ci.py
+      - name: Test packaging offline
+        if: steps.scope.outputs.packaging == 'true'
+        run: python3 -B -m unittest discover -s scripts/dist
+
   bootstrap-test:
+    needs: changes
+    if: needs.changes.outputs.bootstrap == 'true'
     runs-on: ubuntu-latest
     env:
       RUSTUP_TOOLCHAIN: stable
@@ -39,6 +77,8 @@ jobs:
       working-directory: ${{ github.workspace }}
 
   msrv:
+    needs: changes
+    if: needs.changes.outputs.msrv == 'true'
     runs-on: ubuntu-latest
     env:
       RUSTUP_TOOLCHAIN: "1.101.0"
@@ -61,3 +101,40 @@ jobs:
           sudo apt-get install -y bison
         fi
         cargo check --locked --manifest-path benchmark/bison/Cargo.toml --all-targets
+
+  playground:
+    needs: changes
+    if: needs.changes.outputs.playground == 'true' || needs.changes.outputs.publish == 'true'
+    uses: ./.github/workflows/playground.yml
+    with:
+      test: ${{ needs.changes.outputs.playground == 'true' }}
+      publish: ${{ needs.changes.outputs.publish == 'true' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  # Keep one stable required check even for PRs that need no builds.
+  required:
+    name: CI required
+    if: always() && github.event_name == 'pull_request'
+    needs: [changes, bootstrap-test, msrv, playground]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require success for every selected job
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          jobs = json.loads(os.environ['JOBS'])
+          if jobs['changes']['result'] != 'success':
+              sys.exit('CI selection or offline tests failed')
+          for job in ('bootstrap-test', 'msrv', 'playground'):
+              selected = jobs['changes']['outputs'][job.removesuffix('-test')]
+              expected = {'true': 'success', 'false': 'skipped'}[selected]
+              result = jobs[job]['result']
+              if result != expected:
+                  sys.exit(f'{job} finished with {result}, expected {expected}')
+          PY
