@@ -20,18 +20,35 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 
 `rustylr-check` is a separate native program built from the Lean proofs and checks in this directory. Use a trusted checker built for the computer running code generation, from the same revision as the generator. It receives grammar and Rust action text on standard input.
 
-On [GitHub Releases](https://github.com/ehwan/RustyLR/releases), look for the `linux-x86_64.tar.gz` or `windows-x86_64.zip` bundle for your revision. Check the SHA-256 digest and extract the directory intact. The tag follows the `rusty_lr` library version. `BUILD.json` records the `rustylr` CLI version and commit. A bundled checker runs without Lean. `cargo install rustylr` installs only the CLI. When no bundle matches, use the source build below.
+On Linux x86-64 (glibc) and Windows x64, install the CLI and the matching checker with these commands.
+
+```sh
+cargo install rustylr
+rustylr checker install
+rustylr checker status
+```
+
+Only `checker install` downloads a checker. It uses `curl` and `tar` to fetch the [GitHub Releases](https://github.com/ehwan/RustyLR/releases) bundle for the generator's target `rusty_lr` version. The CLI has its own version number. The installer checks the archive against `SHA256SUMS`, checks the platform, release and executable digest against `BUILD.json`, then verifies a small grammar before replacing the user copy. The checksums come from the same release. See the [binary release guide](../scripts/dist/README.md) for platform requirements.
+
+There is one installation per user in `~/.rustylr/checker` (`%USERPROFILE%\.rustylr\checker` on Windows). Run `rustylr checker install` again after updating the CLI. The generator skips a user installation whose release tag or certificate version in `install.json` differs from its own. For projects on different releases, select a specific trusted checker with `RUSTYLR_CHECKER`.
+
+`rustylr checker status` checks the installed file's digest and shows which executable the CLI selects. `rustylr checker uninstall` removes only the managed executable and its installation record. Neither command downloads or runs a checker. A bundled or separately configured checker can still be selected after removal.
+
+If the installation record is damaged, rerun `rustylr checker install`. It preserves the old files under `~/.rustylr/.previous-*/checker` and prints their location. An interrupted installation can leave a partial download in `.install-*` or a previous copy in `.previous-*`. Once all installers have stopped, check `rustylr checker status` and reinstall if necessary before removing leftover directories.
+
+You can also download the matching bundle manually, check its SHA-256 digest and extract the directory intact. A bundled checker runs without Lean. When no bundle matches, use the source build below.
 
 The CLI finds the checker in this order.
 
 1. If set, `RUSTYLR_CHECKER` must be an absolute path to the executable. A missing file there disables all fallbacks. Correct the setting or unset it.
 2. Look for `rustylr-check` (`rustylr-check.exe` on Windows) beside the running `rustylr` executable.
 3. For a generator running inside the checkout that built it, look in that checkout's `verification/.lake/build/bin`.
-4. Try absolute directories in `PATH` in order. Empty and relative entries are ignored.
+4. Use the compatible copy installed by `rustylr checker install`.
+5. Try absolute directories in `PATH` in order. Empty and relative entries are ignored.
 
 Keep both files in a trusted directory. The generator never implicitly searches the working directory or the grammar's directory. A selected executable that cannot run or rejects a certificate stops generation. RustyLR never downloads a checker automatically.
 
-A Cargo build script skips step 2. Macros run inside the compiler. For either, add the installation directory to `PATH` by its absolute path or set `RUSTYLR_CHECKER`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
+Cargo build scripts and verified macros skip step 2. They find the user installation without a change to `PATH` the next time they generate a parser. To invoke `rustylr-check` directly in a shell, use its path or add its directory to `PATH`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
 
 To build it from source, install [elan](https://github.com/leanprover/elan). It selects the [pinned Lean toolchain](lean-toolchain). From the root of a matching [RustyLR checkout](https://github.com/ehwan/RustyLR), run the following commands on Linux, macOS or WSL.
 

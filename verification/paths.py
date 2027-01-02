@@ -112,8 +112,9 @@ def main(cli, tmp):
         """, "--layout", layout)
         check_path(tmp, cert, word, first)
         check_path(tmp, cert, word, dict(first, slots=[1]))
-        for slots in ([], [2], [0, 1], [1, 0]):
-            check_path(tmp, cert, word, dict(first, slots=slots), error="choice")
+        for slots, cause in [([], "missing choice"), ([2], "invalid choice 2 for 2"),
+                             ([0, 1], "extra choices"), ([1, 0], "extra choices")]:
+            check_path(tmp, cert, word, dict(first, slots=slots), error=cause)
         for tokens in ([], [0], [ord("λ")] * 2):
             check_path(tmp, cert, dict(word, tokens=tokens), first, error="blocked")
         for request in (dict(word, start=2), dict(word, tokens=[0xD800]),

@@ -129,6 +129,12 @@ theorem Occurrence.exec {t c js tr} (h : Occurrence t c js tr) : Exec t c tr := 
   | done ok => exact .done ok
   | step _ pickOk edge _ ih => exact .step (pick_mem pickOk) (by simpa [child,edge] using ih)
 
+private def choiceError (ms : List Move) (slots : List Nat) : String :=
+  match ms, slots with
+  | [], _ => "blocked path"
+  | _, [] => "missing choice at a fork"
+  | _, i::_ => s!"invalid choice {i} for {ms.length} alternatives"
+
 /-- Bound moves on this path, never the number of results. Keep this
     tail recursive so deterministic stretches use no native call stack. -/
 def replay (t : Machine) : Nat → Config → List Nat → Except String Trace
@@ -137,7 +143,7 @@ def replay (t : Machine) : Nat → Config → List Nat → Except String Trace
     if accepted c then
       if js.isEmpty then .ok c.history.reverse else .error "extra choices after EOF"
     else match pick (order (moves t c)) js with
-      | none => .error "blocked path or missing or invalid choice"
+      | none => .error (choiceError (order (moves t c)) js)
       | some (m, rest) =>
         match transition t c m with
         | none => .error "invalid stack transition"
