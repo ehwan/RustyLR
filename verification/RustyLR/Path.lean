@@ -59,6 +59,7 @@ structure Valid (records : Records) (i : Input) (s : Session) : Prop where
   word : Handles.ValidTokens s.emission.original (i.ids s.emission)
   root : i.root s.emission =
     Handles.framed s.emission.grammar s.emission.payload.source i.start (i.ids s.emission)
+  complete : ∃ n, covered s.table.machine n (i.root s.emission) = true
   recognized : Succeeds s.table.machine (i.root s.emission) →
     Recognition.WordAt s.emission.original i.start (i.ids s.emission)
 
@@ -85,7 +86,8 @@ theorem load_sound {records i s} (ok : load records i = .ok s) : Valid records i
     exact fun j hj => by rw [size]; exact ids j hj
   have root : i.root a = Handles.framed a.grammar a.payload.source i.start (i.ids a) := by
     simp only [Input.root,Input.ids,Handles.framed,classes]
-  refine ⟨v,parsed,allowed,decoded,word,root,?_⟩
+  obtain ⟨r,ranked⟩ := Emission.checkedTable_ranked checked
+  refine ⟨v,parsed,allowed,decoded,word,root,Ranking.complete ranked _ .root,?_⟩
   obtain ⟨m,rows,_,hm,hr,_,all⟩ := recognition
   obtain ⟨m',rows',hm',hr',rfl⟩ := decoded
   rw [hm] at hm'

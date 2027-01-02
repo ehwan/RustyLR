@@ -34,6 +34,62 @@ def check_path(tmp, cert, request, witness, *options, error=None):
         assert not result.stdout and error.encode() in result.stderr, result
 
 
+def ordered(tmp, cert, request, paths):
+    i = save(tmp / "input.json", request)
+
+    def check(mode, answers, *flags, error=None):
+        result = run(CHECKER, *mode.split(), cert, i, save(tmp / "list.json", answers), *flags,
+                     reject=error is not None)
+        if error:
+            assert not result.stdout and error.encode() in result.stderr, result
+        else:
+            assert b"Certified" in result.stdout, result
+
+    different = "different answers"
+    assert json.loads(run(CHECKER, "--enumerate-paths", cert, i).stdout) == paths
+    check("--check-first", paths[0])
+    check("--check-first", paths[1], error=different)
+    check("--check-ambiguity", [paths[-1], paths[0]])
+    check("--check-ambiguity", [paths[0], paths[0]], error="different addresses")
+    check("--check-ambiguity", [paths[0], dict(paths[1], start=1)], error="version or start")
+    check("--check-single", paths[0], error=different)
+    for count in (0, 1, 3, len(paths)):
+        check(f"--check-prefix {count}", paths[:count])
+    check("--check-prefix 2", paths[:1], error=different)
+    check("--check-prefix 2", paths[1:3], error=different)
+    check("--check-prefix 6", paths, error=different)
+    check("--check-all", paths)
+    for bad in (paths[::-1], paths[:-1], [paths[0], *paths], [paths[0]] * len(paths)):
+        check("--check-all", bad, error=different)
+
+    # Find the exact last step of this build. A shorter budget is sufficient
+    # for the first answer, never for certifying this full list.
+    low, high = 0, 1024
+    while low + 1 < high:
+        mid = (low + high) // 2
+        test = subprocess.run([CHECKER, "--enumerate-paths", cert, i, "--steps", str(mid)],
+                              capture_output=True)
+        if test.returncode:
+            assert test.returncode == 1 and b"step limit" in test.stderr and not test.stdout
+            low = mid
+        else:
+            high = mid
+    check("--check-all", paths, "--steps", str(high))
+    check("--check-all", paths, "--steps", str(low), error="step limit")
+    check("--check-first", paths[0], "--steps", str(low))
+    # The full search cannot finish at this budget. Seeing two answers
+    # suffices to refute a singleton or an exhaustive empty list.
+    check("--check-prefix 2", paths[:2], "--steps", str(low))
+    check("--check-single", paths[0], "--steps", str(low), error=different)
+    check("--check-all", [], "--steps", str(low), error=different)
+    save(i, dict(request, tokens=[ord("x")]))
+    check("--check-single", dict(paths[0], slots=[]))
+    save(i, dict(request, tokens=[]))
+    check("--check-all", [])
+    check("--check-prefix 0", [], error=different)
+    print("Checked ordered prefixes, ambiguity, single, exhaustion and exact step limits")
+
+
 def runtime(cli, tmp):
     """Build the exact emitted Rust file and check every path, including EOF forks."""
     app = tmp / "path-client"
@@ -92,6 +148,11 @@ fn main() {
         word = ("x-x-x-x", "w!", "λ")[start]
         check_path(app, cert, dict(start=start, kind="char", tokens=list(map(ord, word))), p)
     print("Checked nine witnesses from a generated Rust parser")
+    ordered(app, cert, dict(start=0, kind="char", tokens=list(map(ord, "x-x-x-x"))), paths[:5])
+    # Opaque rejection in Rust cannot justify skipping the first syntax path.
+    i = save(app / "input.json", dict(start=1, kind="char", tokens=list(map(ord, "w!"))))
+    run(CHECKER, "--check-first", cert, i, save(app / "b.json", paths[5]), reject=True)
+    run(CHECKER, "--check-all", cert, i, save(app / "bc.json", paths[5:7]), reject=True)
 
 
 def main(cli, tmp):
