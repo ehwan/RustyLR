@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "caller-context"
+publish = false
+edition = "2024"
+rust-version = "1.101"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+rusty_lr_bench = { path = "../../benchmark" }
+rusty_lr_core = { path = "../../rusty_lr_core" }
