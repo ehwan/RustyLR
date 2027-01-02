@@ -4,6 +4,7 @@ pub(super) mod values;
 
 use super::certificate::{row, term};
 use super::{Grammar, TerminalClass};
+use crate::checker::locate_checker;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
 #[cfg(all(test, feature = "verification-tests"))]
@@ -374,76 +375,8 @@ fn check_fragments(records: &[Value]) -> Result<(), String> {
     )
 }
 
-// Never discover a binary by looking next to an input grammar or in the
-// editor's current directory. An explicit setting overrides every fallback.
 pub(super) fn find_checker() -> std::io::Result<PathBuf> {
     locate_checker(false)
-}
-
-fn locate_checker(cli: bool) -> std::io::Result<PathBuf> {
-    use std::io::{Error, ErrorKind};
-    let missing = |detail: &str| {
-        let install = if cli {
-            "Keep both executables together or add the checker directory to PATH."
-        } else {
-            "Add the checker directory to PATH or set RUSTYLR_CHECKER to its absolute path."
-        };
-        Error::new(
-            ErrorKind::NotFound,
-            format!(
-                "{detail} Download the matching bundle from https://github.com/ehwan/RustyLR/releases \
-                 or build rustylr-check from source (https://github.com/ehwan/RustyLR/blob/main/verification/README.md#install-the-checker). \
-                 {install}"
-            ),
-        )
-    };
-    if let Some(value) = std::env::var_os("RUSTYLR_CHECKER") {
-        let path = PathBuf::from(value);
-        if !path.is_absolute() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "RUSTYLR_CHECKER must be an absolute path",
-            ));
-        }
-        return if path.try_exists()? {
-            Ok(path)
-        } else {
-            Err(missing(&format!(
-                "No rustylr-check at {}. Update RUSTYLR_CHECKER or unset it to resume automatic discovery.",
-                path.display()
-            )))
-        };
-    }
-    let name = format!("rustylr-check{}", std::env::consts::EXE_SUFFIX);
-    let exe = std::env::current_exe().ok();
-    if cli && let Some(exe) = &exe {
-        let companion = exe.with_file_name(&name);
-        // A broken symlink is a broken installation. Do not silently run a
-        // different checker from PATH when the companion cannot execute.
-        match companion.symlink_metadata() {
-            Ok(_) => return Ok(companion),
-            Err(err) if err.kind() == ErrorKind::NotFound => (),
-            Err(err) => return Err(err),
-        }
-    }
-    // Keep source builds convenient without trusting a developer-machine
-    // path baked into a CLI installed on another computer.
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    if exe.is_some_and(|exe| exe.starts_with(checkout)) {
-        let local = checkout.join("verification/.lake/build/bin").join(&name);
-        if local.try_exists()? {
-            return Ok(local);
-        }
-    }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths).filter(|dir| dir.is_absolute()) {
-            let path = dir.join(&name);
-            if path.is_file() {
-                return Ok(path);
-            }
-        }
-    }
-    Err(missing("Could not find rustylr-check."))
 }
 
 fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {

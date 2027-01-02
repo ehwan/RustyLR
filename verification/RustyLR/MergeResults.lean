@@ -3,7 +3,7 @@ import RustyLR.ActionSpec
 
 /-! Check a pure, ordered binary fold at each marked source node. Reject
     individual alternatives before joining and evaluate enclosing actions
-    once on merged operands. -/
+    only on completed merged operands. -/
 namespace RustyLR.Merging
 open Lean Path ActionSpec
 
@@ -22,17 +22,23 @@ def mayReject : Expr → Bool
   | .ifEq a b y n => mayReject a || mayReject b || mayReject y || mayReject n
   | _ => false
 
-def prepare (s : Session) (i : Input) (policy : Policy) : Except String Plan := do
-  let p ← ActionSpec.compile s i policy.actions
-  let mut ops := Array.replicate s.emission.original.ir.nts.size none
-  for op in policy.merges do
-    unless marked s op.id do throw "operator on a non-merge symbol"
+abbrev Operators := Array (Option Expr)
+
+def compileOperators (a : Generator.Emission) (merges : List Rule) : Except String Operators := do
+  let mut ops := Array.replicate a.original.ir.nts.size none
+  for op in merges do
+    unless markedIn a op.id do throw "operator on a non-merge symbol"
     if ops[op.id]?.join.isSome then throw "duplicate merge operator"
     unless op.expr.valid 2 && !mayReject op.expr do throw "invalid binary merge expression"
     ops := ops.set! op.id (some op.expr)
   for n in [:ops.size] do
-    if marked s n && ops[n]?.join.isNone then throw "missing merge operator"
-  if policy.merges.isEmpty then throw "expected a grammar with a merge declaration"
+    if markedIn a n && ops[n]?.join.isNone then throw "missing merge operator"
+  if merges.isEmpty then throw "expected a grammar with a merge declaration"
+  return ops
+
+def prepare (s : Session) (i : Input) (policy : Policy) : Except String Plan := do
+  let p ← ActionSpec.compile s i policy.actions
+  let ops ← compileOperators s.emission policy.merges
   return ⟨p,ops⟩
 
 def join (p : Plan) (lhs : Option Nat) (a b : Frame) : Except String Frame := do
@@ -111,21 +117,63 @@ structure Row where
 
 def prior (rows : List Row) (id : Nat) := rows.find? (·.id == id)
 
+/-- The logical schedule uses ordinary list membership. The running
+    checker keeps an incremental index with exactly the same answers. -/
+structure View where
+  get : Nat → Option Row
+  live : Nat → Nat → Bool
+
+def view (rows : List Row) : View :=
+  ⟨prior rows,fun id path => (prior rows id).any (·.group.live.contains path)⟩
+
+abbrev Cache := Std.HashMap Nat (Row × Std.HashSet Nat)
+
+def extend (c : Cache) (r : Row) : Cache :=
+  c.insert r.id (r,.ofList r.group.live)
+
+def indexed (c : Cache) : View :=
+  ⟨fun id => c[id]?.map Prod.fst,fun id path => c[id]?.any (·.2.contains path)⟩
+
+def cache (rows : List Row) : Cache := rows.foldr (fun r c => extend c r) {}
+
+theorem cache_eq (rows : List Row) : indexed (cache rows) = view rows := by
+  induction rows with
+  | nil =>
+    simp only [cache,List.foldr_nil,indexed,view,prior]
+    congr 1 <;> funext i <;> simp [prior]
+  | cons r rs ih =>
+    have get := congrArg View.get ih
+    have live := congrArg View.live ih
+    simp only [indexed,view] at get live
+    change indexed (extend (cache rs) r) = _
+    simp only [indexed,view]
+    congr 1
+    · funext i
+      have same := congrFun get i
+      by_cases eq : r.id = i
+      · simp [extend,prior,eq]
+      · simpa [extend,prior,Std.HashMap.getElem?_insert,eq] using same
+    · funext i p
+      have same := congrFun (congrFun live i) p
+      by_cases eq : r.id = i
+      · simp [extend,prior,eq]
+      · simpa [extend,prior,Std.HashMap.getElem?_insert,eq] using same
+
 def deps (n : Node) :=
   n.key.base ++ n.samples.flatMap (·.shape.children)
 
-def ready (rows : List Row) (n : Node) := (deps n).all fun d => (prior rows d).isSome
+def ready (rows : View) (n : Node) := (deps n).all fun d => (rows.get d).isSome
 
-def value (rows : List Row) (id : Nat) : Except String Frame := do
-  let some x := (prior rows id).bind (·.accumulators.getLast?) | throw "missing live dependency"
+def value (rows : View) (id : Nat) : Except String Frame := do
+  let some x := (rows.get id).bind (·.accumulators.getLast?) | throw "missing live dependency"
   return x
 
-def attempt (p : Plan) (rows : List Row) (n : Node) (a : Sample) :
+def attempt (p : Plan) (rows : View) (n : Node) (a : Sample) :
     Except String (Option Frame) := do
   -- A rejection in an earlier sibling also kills the continuation.
   for id in n.key.base ++ a.shape.children do
-    let some row := prior rows id | throw "unresolved dependency"
-    if !row.group.live.contains a.path then return none
+    let some _ := rows.get id | throw "unresolved dependency"
+    if !rows.live id a.path then return none
   let tokens := p.actions.initial.remaining
   match a.shape.rule with
   | none =>
@@ -142,38 +190,94 @@ def attempt (p : Plan) (rows : List Row) (n : Node) (a : Sample) :
       let [x] := state.stack | throw "invalid production arity"
       return some x
 
-def candidates (p : Plan) (rows : List Row) (n : Node) : Except String Group := do
-  let mut seen := []
-  let mut accepted := []
-  let mut participants := []
-  for a in n.samples do
-    if let some x ← attempt p rows n a then
-      accepted := a.path :: accepted
-      unless seen.contains a.shape do
-        seen := a.shape :: seen
-        participants := (a.path,x) :: participants
-  return ⟨accepted.reverse,participants.reverse⟩
+/-- Participants are the first live occurrences of each distinct shape,
+    in input path order. Failed candidates do not suppress a later one. -/
+inductive Selection (p : Plan) (rows : View) (n : Node) :
+    List Shape → List Sample → List Nat → List (Nat × Frame) → Prop where
+  | done {seen} : Selection p rows n seen [] [] []
+  | dead {seen a xs ids ps} :
+    attempt p rows n a = .ok none → Selection p rows n seen xs ids ps →
+    Selection p rows n seen (a::xs) ids ps
+  | repeated {seen a x xs ids ps} :
+    attempt p rows n a = .ok (some x) → a.shape ∈ seen →
+    Selection p rows n seen xs ids ps →
+    Selection p rows n seen (a::xs) (a.path::ids) ps
+  | first {seen a x xs ids ps} :
+    attempt p rows n a = .ok (some x) → a.shape ∉ seen →
+    Selection p rows n (a.shape::seen) xs ids ps →
+    Selection p rows n seen (a::xs) (a.path::ids) ((a.path,x)::ps)
 
-def decideRow (p : Plan) (rows : List Row) (id : Nat) (n : Node) : Except String Row := do
+private def selectSamples (p : Plan) (rows : View) (n : Node) :
+    List Sample → Std.HashSet Shape → List Nat → List (Nat × Frame) → Except String Group
+  | [], _, live, kept => .ok ⟨live.reverse,kept.reverse⟩
+  | a::xs, seen, live, kept =>
+    match attempt p rows n a with
+    | .error e => .error e
+    | .ok none => selectSamples p rows n xs seen live kept
+    | .ok (some x) =>
+      if seen.contains a.shape then selectSamples p rows n xs seen (a.path::live) kept
+      else selectSamples p rows n xs (seen.insert a.shape) (a.path::live) ((a.path,x)::kept)
+
+def candidates (p : Plan) (rows : View) (n : Node) : Except String Group :=
+  selectSamples p rows n n.samples {} [] []
+
+private theorem select_sound {p rows n xs} {seen : Std.HashSet Shape} {tags live kept out}
+    (same : ∀ a, a ∈ seen ↔ a ∈ (tags : List Shape))
+    (ok : selectSamples p rows n xs seen live kept = .ok out) :
+    ∃ ids ps, Selection p rows n tags xs ids ps ∧ out.live = live.reverse ++ ids ∧
+      out.participants = kept.reverse ++ ps := by
+  induction xs generalizing seen tags live kept with
+  | nil => cases ok; exact ⟨[],[],.done,by simp,by simp⟩
+  | cons a xs ih =>
+    rw [selectSamples] at ok
+    split at ok <;> try contradiction
+    · rename_i failed
+      obtain ⟨ids,ps,rest,eq⟩ := ih same ok
+      exact ⟨_,_,.dead failed rest,eq⟩
+    · rename_i x hit
+      split at ok
+      · rename_i duplicate
+        obtain ⟨ids,ps,rest,l,k⟩ := ih same ok
+        exact ⟨_,_,.repeated hit ((same _).mp (by simpa using duplicate)) rest,
+          by simpa using l,k⟩
+      · rename_i unique
+        have step : ∀ b, b ∈ seen.insert a.shape ↔ b ∈ a.shape::tags := by
+          intro b
+          simp [same]
+          rw [eq_comm (a := a.shape) (b := b)]
+        obtain ⟨ids,ps,rest,l,k⟩ := ih step ok
+        exact ⟨_,_,.first hit (fun bad => unique (by simpa using (same _).mpr bad)) rest,
+          by simpa using l,by simpa using k⟩
+
+theorem candidates_sound {p rows n out} (ok : candidates p rows n = .ok out) :
+    Selection p rows n [] n.samples out.live out.participants := by
+  obtain ⟨ids,ps,order,l,k⟩ := select_sound (tags := []) (fun _ => by simp) ok
+  simpa [l,k] using order
+
+def decideRow (p : Plan) (rows : View) (id : Nat) (n : Node) : Except String Row := do
   let g ← candidates p rows n
   let vs ← fold p n.key.lhs (g.participants.map Prod.snd)
   return ⟨id,g,vs⟩
 
-def solve (p : Plan) (g : Graph) : Nat → List Row → Except String (List Row)
-  | 0, rows => .ok rows
-  | fuel+1, rows => do
+private def solveFrom (p : Plan) (g : Graph) : Nat → List Row → Cache → Except String (List Row)
+  | 0, rows, _ => .ok rows
+  | fuel+1, rows, c => do
+    let v := indexed c
     let some (n,id) := g.nodes.toList.zipIdx.find? (fun (n,id) =>
-      (prior rows id).isNone && ready rows n) | throw "cyclic merge dependencies"
-    let r ← decideRow p rows id n
-    solve p g fuel (r::rows)
+      (v.get id).isNone && ready v n) | throw "cyclic merge dependencies"
+    let r ← decideRow p v id n
+    solveFrom p g fuel (r::rows) (extend c r)
+
+def solve (p : Plan) (g : Graph) (k : Nat) (rows : List Row) : Except String (List Row) :=
+  solveFrom p g k rows (cache rows)
 
 /-- Each contributor is selected after resolving the entire prefix and
     every child. No evaluation of a parent can observe a partial merge. -/
 inductive Schedule (p : Plan) (g : Graph) : Nat → List Row → List Row → Prop
   | done {rows} : Schedule p g 0 rows rows
-  | next {rows id n group vs k out} :
-    (n,id) ∈ g.nodes.toList.zipIdx → prior rows id = none → ready rows n = true →
-    candidates p rows n = .ok group →
+  | next {rows id n} {group : Group} {vs k out} :
+    (n,id) ∈ g.nodes.toList.zipIdx → prior rows id = none → ready (view rows) n = true →
+    Selection p (view rows) n [] n.samples group.live group.participants →
     Fold p n.key.lhs (group.participants.map Prod.snd) vs →
     Schedule p g k (⟨id,group,vs⟩::rows) out → Schedule p g (k+1) rows out
 
@@ -182,7 +286,7 @@ theorem solve_sound {p g k rows out} (ok : solve p g k rows = .ok out) :
   induction k generalizing rows with
   | zero => cases ok; exact .done
   | succ k ih =>
-    simp only [solve,bind,Except.bind,decideRow,pure,Except.pure] at ok
+    simp only [solve,solveFrom,cache_eq,bind,Except.bind,decideRow,pure,Except.pure] at ok
     split at ok <;> try contradiction
     rename_i n id chosen
     have mem := List.mem_of_find?_eq_some chosen
@@ -195,7 +299,7 @@ theorem solve_sound {p g k rows out} (ok : solve p g k rows = .ok out) :
     split at rowEq <;> try contradiction
     rename_i vs combined
     cases rowEq
-    exact .next mem pair.1 pair.2 parts (fold_sound combined) (ih ok)
+    exact .next mem pair.1 pair.2 (candidates_sound parts) (fold_sound combined) (ih ok)
 
 structure Answer where
   node : Nat
@@ -204,9 +308,10 @@ structure Answer where
   deriving FromJson, ToJson, DecidableEq, Repr
 
 def answers (g : Graph) (rows : List Row) : Except String (List Answer) := do
+  let rows := indexed (cache rows)
   let mut out := []
   for (root,index) in g.roots.zipIdx do
-    let some row := prior rows root | throw "unknown root"
+    let some row := rows.get root | throw "unknown root"
     if row.group.live.head? == some index then
       out := Answer.mk root index (← value rows root) :: out
   return out.reverse
@@ -230,10 +335,10 @@ def output (s : Session) (i : Input) (policy : Policy) (fuel : Nat) : Except Str
   return ⟨1,i.start,xs.map (·.path),g,rows.reverse,results⟩
 
 structure Certified (s : Session) (i : Input) (policy : Policy) (fuel : Nat) (v : Report) : Prop where
+  version : v.version = 1
+  start : v.start = i.start
   derivations : ∃ xs, Correspondence.Complete s i fuel xs ∧ v.paths = xs.map (·.path) ∧
-    pack s i xs = .ok v.graph ∧ xs.length = v.graph.roots.length ∧
-    ∀ item ∈ xs.zipIdx, ∃ r, v.graph.roots[item.2]? = some r ∧
-      Walk s v.graph item.2 ⟨[],0⟩ (item.1.tree.postorder.map ParseTree.decodeMove) ⟨[r],i.tokens.length⟩
+    pack s i xs = .ok v.graph ∧ Aligned s i xs v.graph
   evaluation : ∃ p, prepare s i policy = .ok p ∧
     Schedule p v.graph v.graph.nodes.size [] v.rows.reverse ∧
     answers v.graph v.rows.reverse = .ok v.results
@@ -255,7 +360,7 @@ theorem output_sound {records s i policy fuel v} (loaded : load records i = .ok 
   split at ok <;> try contradiction
   rename_i results answer
   cases ok
-  refine ⟨⟨xs,Correspondence.all_sound loaded search,rfl,built,aligns_sound ?_⟩,⟨p,plan,?_⟩⟩
+  refine ⟨rfl,rfl,⟨xs,Correspondence.all_sound loaded search,rfl,built,aligns_sound ?_⟩,⟨p,plan,?_⟩⟩
   · simpa using aligned
   · simpa using And.intro (solve_sound scheduled) answer
 

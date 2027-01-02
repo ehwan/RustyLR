@@ -1,9 +1,10 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
-import RustyLR.ActionResults
+import RustyLR.ActionTotality
+import RustyLR.OrderedComparison
 import RustyLR.Correspondence
-import RustyLR.RecoveryPaths
-import RustyLR.MergeResults
+import RustyLR.RecoveryEvents
+import RustyLR.MergeContract
 
 open Lean RustyLR RustyLR.Generator
 
@@ -98,6 +99,18 @@ private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify syntax results: {e}"
     return 1
 
+private def contractUsage := "--check-action-contract CERT CONTRACT"
+
+private def contractCheck (files : List String) : IO UInt32 := do
+  let [cert,contract] := files | do IO.eprintln contractUsage; return 2
+  try
+    IO.ofExcept (MergeContract.verifyJson (← document cert) (← document contract))
+    IO.println "Certified action contract"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify action contract: {e}"
+    return 1
+
 private def valueUsage := "  --check-value CERT INPUT SPEC WITNESS RESULT [--steps N]\n" ++
   "  --check-rejection CERT INPUT SPEC WITNESS [--steps N]\n" ++
   "  --emit-values CERT INPUT SPEC [--steps N]\n" ++
@@ -122,7 +135,11 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
-    let d ← IO.ofExcept (ActionResults.prepare s i (← document spec))
+    let json ← IO.ofExcept (Json.parse (← IO.FS.readFile spec))
+    let d ← IO.ofExcept (do
+      if (json.getObjVal? "contract").isOk then
+        ActionContract.bindInput s i (← decode json)
+      else ActionResults.prepare s i (← decode json))
     match mode with
     | .emit =>
       let results ← IO.ofExcept (ActionResults.collect s i d fuel none)
@@ -140,6 +157,18 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
     return 0
   catch e =>
     IO.eprintln s!"Cannot certify semantic result: {e}"
+    return 1
+
+private def staticUsage := "  --check-path-equivalence CERT_A CERT_B"
+
+private def staticCheck (files : List String) : IO UInt32 := do
+  let [x,y] := files | do IO.eprintln staticUsage; return 2
+  try
+    IO.ofExcept (OrderedGraph.verify (← document x) (← document y))
+    IO.println "Certified ordered syntax path equivalence for every input"
+    return 0
+  catch e =>
+    IO.eprintln s!"Unknown — {e}"
     return 1
 
 private def compareUsage := "  --compare-paths [--ties] CERT_A CERT_B INPUT [--steps N]\n" ++
@@ -202,7 +231,9 @@ private def reportCheck {A R : Type} [FromJson A] [ToJson A] [FromJson R] [ToJso
 private def recoveryCheck := reportCheck recoveryUsage "syntax recovery paths"
   RecoveryPaths.output RecoveryPaths.check
 
-private def mergeCheck := reportCheck mergeUsage "specified merge graph" Merging.output Merging.check
+private def mergeCheck := reportCheck mergeUsage "specified merge graph"
+  (fun s i j fuel => do Merging.output s i (← MergeContract.readPolicy s i j) fuel)
+  (fun s i j fuel r => do Merging.check s i (← MergeContract.readPolicy s i j) fuel r)
 
 private inductive Mode
   | prove
@@ -266,8 +297,10 @@ def main (args : List String) : IO UInt32 := do
   | "--check-merges" :: files => return ← mergeCheck true files
   | "--emit-recovery" :: files => return ← recoveryCheck false files
   | "--check-recovery" :: files => return ← recoveryCheck true files
+  | "--check-path-equivalence" :: files => return ← staticCheck files
   | "--compare-paths" :: files => return ← compareCheck false files
   | "--check-correspondence" :: files => return ← compareCheck true files
+  | "--check-action-contract" :: files => return ← contractCheck files
   | "--check-value" :: files => return ← valueCheck .one files
   | "--check-rejection" :: files => return ← valueCheck .reject files
   | "--emit-values" :: files => return ← valueCheck .emit files
@@ -300,7 +333,9 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
     IO.println orderUsage
     IO.println treeUsage
+    IO.println ("  " ++ contractUsage)
     IO.println valueUsage
+    IO.println staticUsage
     IO.println compareUsage
     IO.println recoveryUsage
     IO.println mergeUsage

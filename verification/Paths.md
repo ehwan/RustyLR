@@ -72,7 +72,9 @@ by policy. These are per-input claims, separate from
 The checker charges one step per visited configuration across the search,
 including dead ends and accepting configurations. For two-path ambiguity
 the step limit applies to each independent replay. Exhaustive enumeration
-can require exponential time and output. A cutoff produces no certified list.
+can require exponential time and output. A cutoff produces no certified list. The checker can refute a singleton after
+two successes and a proposed exhaustive list after one excess success. A
+successful exhaustive comparison still requires the entire search.
 
 `Enumeration.erase` gives exactly the existing `DFS.paths` after dropping
 the slots. `member` characterizes these addresses by `Path.Occurrence`
@@ -135,8 +137,9 @@ the one before empty-set lowering if that record exists, otherwise the
 first input of the first `values` record or, without grammar optimization,
 `normalization.source`. This is a grammar tree, not a Rust AST.
 
-The [inverse passes](RustyLR/Unwind.lean) run in reverse order on the
-chosen production postorder. The callback text and binding metadata remain
+The [inverse passes](RustyLR/Unwind.lean) use the
+[occurrence maps checked at generation](Grammar.md#production-occurrence-maps)
+in reverse order on the chosen production postorder. The callback text and binding metadata remain
 in the independently checked snapshots. The tree identifies where to read
 them without executing them.
 
@@ -156,13 +159,55 @@ original grammar and policy. It replays the restored log directly where
 possible. Mandatory expansion may require a bounded search for a reference
 log that restores to the same source tree. A successful candidate must
 also replay. The step limit applies to each replay, restored postorder and
-reference search separately.
+reference search separately. Restoration joins reversed fragments and
+flattens the tree once per pass, including for deep right recursion.
 
 [`SourceTree.output_sound`](RustyLR/SourceTree.lean) ties a successful result
 to the specified optimized path, a derivation in the original grammar and
 a permitted reference execution with the same restored postorder. This
 is an individual check. It does not prove that every optimizer pass has a
 total inverse or that every path across builds has a unique counterpart.
+
+## Compare syntax paths for every input
+
+Run the following check on two version 4 certificates for the same original
+grammar, policy and alphabet. There is no input file, witness or depth bound.
+
+```sh
+"$RUSTYLR_CHECKER" --check-path-equivalence base.json optimized.json
+```
+
+This is a sufficient test for **equal numbers of accepting syntax paths**
+for every start and finite word, including rejected words and ambiguous
+inputs. The two translations can use different layouts and terminal classes.
+This check permits arbitrary multiplicity. [Uniqueness](Uniqueness.md)
+separately proves an upper bound of one.
+
+[The checker](RustyLR/OrderedSearch.lean) builds a finite relation between
+pairs of LR stack frames and their predecessors, then checks every row,
+original token identity, virtual start and EOF. A single forced reduction
+of a removed unary wrapper can advance one side alone. At every other
+step all options must match in order. The reduction check uses the same
+nonterminal name, stack effect and a common occurrence in the checked
+catalog maps. The event label records the name, a representative local
+ordinal and optional expansion masks. Terminal quotients can give several
+original alternatives one label. Fresh markers have local labels.
+
+[`Certified.allInputs`](RustyLR/OrderedComparison.lean) relates the complete
+depth-first result lists, including repeated occurrences. The two raw
+builder machines agree on successful choice addresses and projected
+shift/reduction events in order. Each decoded iterator has the corresponding
+results after its own shortcuts, for all windows and input chunkings.
+[`Certified.sameChoices`](RustyLR/OrderedComparison.lean) concerns builder
+addresses before shortcuts. Replay a Rust witness against its own table.
+For exact original production trees on a specific word, use the next check.
+
+A failed proof returns `Unknown` and exit code 1. The relation can be too
+strong for repetition rotation, inlined choices, different points of
+failure or unreachable pairs. Proposal search also stops at 100,000 edges.
+None of these failures proves a difference. This command considers ordinary
+syntax only. Recovery, merge scheduling, Rust rejection, returned values
+and side effects are outside the claim.
 
 ## Compare all derivations across builds
 
@@ -194,8 +239,12 @@ default preference. Equality of counts alone never suffices.
 coverage, equal original trees and a permutation of the right-hand results.
 `Ordered.strict` gives exact order without ties. This is per input, separate
 from [static uniqueness](Uniqueness.md). Search and output can be exponential.
-Stable matching can take quadratic time in the number of answers. A cutoff
-or failed proposal leaves equivalence unproved.
+A hash table groups equal postorders in stable order. Checking all crossed
+positions can take quadratic time in the number of answers. The `--steps`
+limit applies separately to each enumeration, replay and reference search.
+If direct restoration fails, repeating the reference search for each result
+can also take quadratic time. A cutoff or failed proposal leaves equivalence
+unproved.
 
 ## Check a value or a semantic prefix
 
@@ -247,15 +296,25 @@ Each path has an event per input position, including virtual start and EOF.
 `choice` is the zero-based ordinal among successful shift routes on that
 lookahead, with their preceding production IDs in `reductions`. A `repair`
 records the pop count, the corresponding route on synthetic error and the
-error extent. A null outer choice means discard after a failed retry.
+error extent. The ordinal addresses the routes at the nearest cut, even
+when several routes share a destination. A null outer choice means discard
+after a failed retry. The reported extent covers the popped symbols and
+any token discarded at that position. The stack separately retains the
+whole list extent when a shift folds an append.
 An empty list of paths means no syntax success after recovery.
 
-[RecoveryPaths](RustyLR/RecoveryPaths.lean) checks the entire frontier
-at each step against [panic recovery](README.md#panic-recovery).
-`gate` and `closest` require completed negative probes before recovery and
-before a deeper pop. `output_sound` relates the resulting stacks and moves
-to draining lazy replay. Extents follow the executable range calculation.
-The proof does not identify arbitrary Rust location implementations.
+[The frontier](RustyLR/RecoveryFrontier.lean) probes each parent once
+before deciding whether to recover. [`Frontier.project`](RustyLR/RecoveryProjection.lean)
+proves agreement with [panic recovery](README.md#panic-recovery), so the
+checker does not replay the full frontier a second time.
+[`Certified.ordered` and `Certified.events`](RustyLR/RecoveryEvents.lean)
+relate the serialized histories to ordered groups of ordinary shifts,
+repairs and retries, including duplicate routes and empty groups. They
+identify the selected rule lists, pop counts, computed extents and index
+of each route. A deeper pop requires completed negative probes. A folded
+append of an occupied token has the same range as a shift and reduction
+in this extent model. This does not identify arbitrary Rust location
+implementations.
 All reductions succeed in this profile. Action rejection and semantic merges
 require separate evidence. A `--steps N` limit here bounds the depth of
 each single-lookahead probe. Total work and report size can be exponential.

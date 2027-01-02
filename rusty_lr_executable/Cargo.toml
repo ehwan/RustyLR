@@ -25,6 +25,7 @@ proc-macro2 = { version = "1.0.86", features = ["span-locations"] }
 quote = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = { version = "0.11", default-features = false }
 sha3 = { version = "0.12", default-features = false }
 same-file = "1.0"
 syn = { version = "3.0", features = ["full", "extra-traits", "visit"] }

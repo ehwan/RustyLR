@@ -474,6 +474,17 @@ impl<
         }
     }
 
+    // Check both the single-branch and the exhausted-frontier entries to
+    // recovery. Strict recording never parks a synthetic error branch.
+    #[inline(always)]
+    fn recovery_enabled(&self) -> bool {
+        #[cfg(feature = "witness")]
+        if self.recording.is_some() {
+            return false;
+        }
+        P::ERROR_USED
+    }
+
     /// Start a parse with the default `Global` allocator.
     ///
     /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
@@ -4908,7 +4919,9 @@ impl<
                 return Ok(());
             }
             StepOutcome::NoAction(na)
-                if P::ERROR_USED && !feedable_at_target && self.checkpoints.is_empty() =>
+                if self.recovery_enabled()
+                    && !feedable_at_target
+                    && self.checkpoints.is_empty() =>
             {
                 return self.recover_terminal(
                     na,
@@ -4951,7 +4964,7 @@ impl<
 
         // 3. Every branch reaching `T_k` failed. Check whether panic-mode recovery applies.
         debug_assert!(self.checkpoints.is_empty());
-        if !P::ERROR_USED || feedable_at_target || no_action_at_target.is_empty() {
+        if !self.recovery_enabled() || feedable_at_target || no_action_at_target.is_empty() {
             let expected =
                 self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
             let owned = current_input.unwrap();

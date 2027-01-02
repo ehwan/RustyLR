@@ -44,6 +44,73 @@ this list independently, using the witness returned with each ordinary
 value. [The integration test](paths.py) runs a generated Rust parser and
 compares its integers and addresses to [separate specifications](actions.py).
 
+## Check all productions without an input
+
+The optional `--check-action-contract` check takes a generator certificate
+and a complete specification. No parser input, spans, payloads, DFS budget
+or path witness are required. For the same two-choice grammar, run
+
+```sh
+cat > "$out/contract.json" <<'JSON'
+{
+  "version": 1,
+  "terminals": [],
+  "nonterminals": ["integer", "integer", "integer"],
+  "allowReject": true,
+  "rules": [
+    {"id": 0, "expr": {"child":{"index":0}}},
+    {"id": 1, "expr": {"child":{"index":0}}},
+    {"id": 2, "expr": "reject"},
+    {"id": 3, "expr": {"lit":{"n":7}}}
+  ]
+}
+JSON
+"$RUSTYLR_CHECKER" --check-action-contract "$out/choice.json" "$out/contract.json"
+```
+
+Expect `Certified action contract`. The same contract can supply all
+actions for a value check. Include it as the `contract` member of the
+input-specific specification. This form has no separate `rules` field.
+
+```sh
+python3 - "$out" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+case = dict(contract=json.loads((root / "contract.json").read_text()),
+            spans=[dict(start=0, stop=2)], eof=2, payloads=[])
+(root / "case.json").write_text(json.dumps(case))
+PY
+"$RUSTYLR_CHECKER" --check-value "$out/choice.json" "$out/input.json" "$out/case.json" "$out/path.json" "$out/result.json"
+```
+
+- `nonterminals` gives one sort per original nonterminal in order,
+  including pattern helpers. Omit the final synthetic `Augmented`
+  nonterminal and its virtual dispatch rules. The first `values` record
+  contains the original snapshot at index zero. Read `ir.nts` there and
+  enumerate each entry's `rules` in order to obtain production IDs.
+  Duplicate productions need separate entries, including alternatives
+  eliminated later.
+- Use `integer`, `unit`, `node` or `any`. The `node` sort allows any
+  tag and children. Only a known integer can be used for arithmetic.
+  For literal inputs leave `terminals` empty. For custom inputs supply
+  one sort per declared pattern and one for the fallback. For example,
+  use `["integer","unit","any"]` for a number, a plus sign and the
+  fallback. A class containing different sorts has sort `any`.
+- Both branches of a conditional are checked. `allowReject: false`
+  forbids even a syntactically unreachable `reject`. With `true`, a
+  rejection is allowed. The checker does not predict which branch wins.
+
+[The expression checker](RustyLR/ActionTypes.lean) verifies the
+[contract](RustyLR/ActionContract.lean). [The proof](RustyLR/ActionTotality.lean)
+covers every original postorder with correctly sorted payloads. Each tree
+returns a frame of the start sort or explicitly rejects if allowed. The
+bound form checks actual payloads against original token identities and
+uses exactly the contract's expressions. Once expansion and restoration
+succeed, `judge_total` rules out evaluation errors and `select_total` rules
+out silently dropping an answer when rejection is forbidden. Restoration,
+valid spans and finding a path still have their own requirements. This
+does not prove that a Rust callback implements the specification.
+
 ## Specify operations
 
 Index `rules` by zero-based production IDs from the first typed snapshot.
@@ -53,6 +120,11 @@ the left, starting at zero, even if a value or location was optimized away.
 An unknown or duplicate rule, a bad child index, a missing action on a
 visited reduction, or arithmetic on a non-integer is an error. A reduction
 that explicitly rejects its branch needs no action for a later parent.
+
+Evaluation proceeds left to right and stops at the first rejection or error.
+Arithmetic checks each operand before evaluating the next. For example,
+subtracting `"unit"` from `"reject"` rejects the path. Swapping those operands
+makes the first type check fail, which aborts the request.
 
 | JSON expression | Result |
 |---|---|
@@ -106,6 +178,24 @@ reduction. [ActionResults](RustyLR/ActionResults.lean) connects these
 judgments to the restored production tree. Its ordered checker keeps errors
 in the stream until the requested prefix has been checked. It never treats
 a producer's rejection flag as a proof.
+
+### Check merge operators during generation
+
+For a grammar with `%merge`, wrap the action contract under `"actions"`
+and include the same `"merges"` array used by the [merge policy](#check-a-merge-graph).
+A plain action contract cannot certify a merge grammar. For the sum example
+below the action sorts are `"integer"`, and the addition operator consumes
+two integers and must produce an integer. Replacing it with `"unit"` fails
+even before a particular input has two competitors.
+
+Use the wrapped contract with `--check-action-contract`. Supply that same
+object in a `contract` member with `spans`, `eof` and `payloads` for
+`--emit-merges` or `--check-merges`. [MergeContract](RustyLR/MergeContract.lean)
+checks that each marked nonterminal has exactly one operator. For a
+nonterminal of sort K, it must accept two K operands, return K and never
+reject. `fold_total` proves this for every intermediate accumulator given
+well-sorted contributions. The choice of live contributions, their order
+and agreement with a particular graph are still checked per input.
 
 ## Check a merge graph
 
@@ -176,13 +266,25 @@ All references use zero-based indices.
 
 `Merging.output_sound` relates the checked graph to exhaustive path
 enumeration, the per-path walks and the dependency schedule of binary
-folds. This is a specified source-level order. Rust permits [other fold
+folds. It requires strictly increasing, in-range sample IDs at each node.
+Every source walk must find its samples, and every stored sample in
+every node must occur in a walk. A node cannot be empty or duplicate a
+key. `Merging.Selection` specifies which attempts failed, which paths
+stayed live and which path first contributed a shape. The checker
+indexes keys, samples, roots and live memberships. `Merging.cache_eq`
+relates the row index to ordinary list lookup.
+This is a specified source-level order. Rust permits [other fold
 orders](../SYNTAX.md#when-merging-happens). No Rust execution or physical
 stack sharing is attested. The checker refuses cyclic dependencies and
 distinct addresses restored to identical entire source postorders. It
-does not combine this profile with panic recovery. The search can be
-exponential before any packing, with additional graph processing and
-memory costs. Use the same `--steps` limits as for semantic enumeration.
+does not combine this profile with panic recovery.
 
-Run `python3 -B verification/merges.py target/debug/rustylr` for comparisons
+The `--steps` limit applies separately to syntax enumeration and each
+restoration or replay. It does not bound graph construction, scheduling,
+expression evaluation or report size. The path count can be exponential.
+Packing retains one sample per visited node and path. Scheduling can
+still rescan unresolved nodes and their dependencies.
+
+After [building the checker](README.md#build-and-replay), run
+`python3 -B verification/merges.py target/debug/rustylr` for comparisons
 with generated parsers and mutations of the graph, participants and values.

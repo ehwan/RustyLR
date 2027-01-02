@@ -208,12 +208,18 @@ def report (pairs : List Pair) : Report :=
 /-- Proposal construction has no authority. Match equal keys in stable
     order, then validate the two projections and all crossed positions. -/
 def propose (xs ys : List Entry) : List Pair := Id.run do
+  -- Both lists concern one start and input. Group by postorder and
+  -- preserve the order of equal keys. Replay checks the entire tree.
+  let mut groups : Std.HashMap (List Nat) (List Entry) := {}
+  for y in ys.reverse do
+    let k := y.tree.postorder
+    groups := groups.insert k (y :: groups.getD k [])
   let mut out := []
-  let mut remaining := ys
   for x in xs do
-    let some y := remaining.find? (fun z => decide (x.tree = z.tree)) | return []
+    let k := x.tree.postorder
+    let y::rest := groups.getD k [] | return []
+    groups := groups.insert k rest
     out := Pair.mk x y :: out
-    remaining := remaining.erase y
   return out.reverse
 
 def common (s r : Session) (i : Input) : Bool :=

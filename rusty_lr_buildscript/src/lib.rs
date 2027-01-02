@@ -120,7 +120,8 @@ impl Builder {
 
     /// Fail generation if the Lean checker is missing. The default is to
     /// warn and continue. A checker failure always stops generation.
-    /// Set `RUSTYLR_CHECKER` to its absolute path on the build host.
+    /// Run `rustylr checker install` on the build host or set
+    /// `RUSTYLR_CHECKER` to the absolute path of a trusted checker.
     /// This option requires code generation, so it cannot be combined with [`Self::analyze`].
     pub fn require_verification(&mut self, required: bool) -> &mut Self {
         self.require_verification = required;
