@@ -105,9 +105,17 @@ fn trim(rows: &mut Vec<u16>, width: usize) {
 }
 
 impl Source {
+    /// Read the final symbolic table of an already validated certificate.
+    /// Run the original verifier first. The encoder relies on its bounds.
     pub fn from_certificate(bytes: &[u8]) -> Result<Self, String> {
         let mut records: Vec<(String, serde_json::Value)> =
             serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        if !records
+            .first()
+            .is_some_and(|(k, v)| k == "version" && v == 4)
+        {
+            return Err("expected a version 4 generator certificate".into());
+        }
         let Some((name, mut payload)) = records.pop() else {
             return Err("empty certificate".into());
         };
@@ -143,31 +151,34 @@ impl Source {
             let q = i as u16;
             let a = image.address(q).unwrap();
             assert_eq!(image.state(a), Some(q));
+            let (b, c) = image.parts(a);
+            assert_eq!(image.at(b, c), Some(a));
             for key in 0..self.width() {
-                assert_eq!(image.action_word(a, key), control.action_word(q, key));
+                let native = image.action_word(a, key);
+                assert_eq!(image.physical_word(native), control.action_word(q, key));
                 assert_eq!(
                     plain.word::<false>(q, key as u16),
                     control.action_word(q, key)
                 );
-                assert_eq!(
-                    shared.resolved::<false>(image, a, key as u16),
-                    control.action_word(q, key)
-                );
+                assert_eq!(shared.resolved::<false>(image, a, key as u16), native);
             }
             for key in 0..self.nonterms {
-                assert_eq!(image.goto_word(a, key), control.goto_word(q, key));
+                let native = u32::from(image.goto_word(a, key));
+                assert_eq!(
+                    image.physical_word(native),
+                    u32::from(control.goto_word(q, key))
+                );
                 assert_eq!(
                     plain.word::<true>(q, key as u16),
                     u32::from(control.goto_word(q, key))
                 );
-                assert_eq!(
-                    shared.resolved::<true>(image, a, key as u16),
-                    plain.word::<true>(q, key as u16)
-                );
+                assert_eq!(shared.resolved::<true>(image, a, key as u16), native);
             }
             let len = row.chain.as_ref().map_or(1, |c| c.steps.len());
             for offset in 0..len {
                 let pos = (q, offset as u16);
+                let cursor = image.cursor(pos).unwrap();
+                assert_eq!(image.position(cursor), Some(pos));
                 for key in 0..self.width() {
                     let sh = row.shifts.iter().find(|s| self.key(s.term) == key);
                     let red = row.reductions.iter().find(|r| self.key(r.term) == key);
@@ -227,7 +238,16 @@ impl Source {
         let mut image = Image {
             width,
             nonterms,
-            ..Image::default()
+            block_bits: 0,
+            addresses: vec![Address::default(); n],
+            bases: vec![0],
+            members: Vec::with_capacity(n),
+            masks: Vec::new(),
+            terms: Vec::new(),
+            gotos: Vec::new(),
+            details: vec![Detail::default()],
+            spans: vec![0],
+            steps: Vec::new(),
         };
         let mut control = Control {
             width,
@@ -237,8 +257,6 @@ impl Source {
             common: 0,
         };
         let mut ids = BTreeMap::from([(Detail::default(), 0)]);
-        image.details.push(Detail::default());
-        image.spans.push(0);
         for (q, row) in self.states.iter().enumerate() {
             let mut cells = BTreeMap::<usize, (u16, Detail)>::new();
             for sh in &row.shifts {
@@ -278,47 +296,51 @@ impl Source {
                 }
                 control.gotos[q * nonterms + g.nt as usize] = edge(g.dst, g.push);
             }
-            if let Some(c) = &row.chain {
-                for (i, &(symbol, push)) in c.steps.iter().enumerate() {
-                    let dst = if i + 1 == c.steps.len() {
-                        edge(c.dst, push)
-                    } else if push {
-                        PUSH
-                    } else {
-                        0
-                    };
-                    image.steps.push((self.key(symbol) as u16, dst));
-                }
-            }
-            image.spans.push(
-                image
-                    .steps
-                    .len()
-                    .try_into()
-                    .map_err(|_| "too many chain steps")?,
-            );
         }
         trim(&mut control.gotos, nonterms);
-        control.common = image.bytes();
-        image.pack(&control, partition::blocks(&self.states))?;
+        image.pack(self, &control, partition::blocks(&self.states))?;
+        control.common = image.payload_bytes(n);
         Ok((control, image))
     }
 }
 
 impl Image {
-    fn pack(&mut self, control: &Control, groups: Vec<Vec<u16>>) -> Result<(), &'static str> {
-        self.addresses
-            .resize(control.terms.len() / self.width, (0, 0));
-        self.bases.push(0);
+    fn pack(
+        &mut self,
+        source: &Source,
+        control: &Control,
+        groups: Vec<Vec<u16>>,
+    ) -> Result<(), &'static str> {
+        self.block_bits = (groups.len() + 1).next_power_of_two().trailing_zeros() as u16;
         for (b, group) in groups.iter().enumerate() {
             for (c, &q) in group.iter().enumerate() {
-                self.addresses[q as usize] = (b as u16, c as u16);
+                let code = (c << self.block_bits) | (b + 1);
+                if code > INDEX as usize {
+                    return Err("caller address exceeds 14 bits");
+                }
+                self.addresses[q as usize] = Address(code as u16);
             }
             self.members.extend(group);
             self.bases.push(self.members.len() as u16);
         }
         let mut masks = BTreeMap::new();
         for group in groups {
+            if let Some(chain) = &source.states[group[0] as usize].chain {
+                assert_eq!(group.len(), 1);
+                for (i, &(symbol, push)) in chain.steps.iter().enumerate() {
+                    let mut dst = if push { PUSH } else { 0 };
+                    if i + 1 == chain.steps.len() {
+                        dst |= self.addresses[chain.dst as usize].0;
+                    }
+                    self.steps.push((source.key(symbol) as u16, dst));
+                }
+            }
+            self.spans.push(
+                self.steps
+                    .len()
+                    .try_into()
+                    .map_err(|_| "too many chain steps")?,
+            );
             for k in 0..self.width {
                 let word = self.factor(&group, |q| control.action_word(q, k), &mut masks)?;
                 self.terms.push(word);
@@ -341,15 +363,18 @@ impl Image {
         masks: &mut BTreeMap<u32, u16>,
     ) -> Result<u32, &'static str> {
         let first = cell(group[0]);
-        if group[1..].iter().all(|&q| cell(q) == first) {
-            return Ok(first);
-        }
         let low = first as u16;
+        if group[1..].iter().all(|&q| cell(q) == first) {
+            if low == 0 {
+                return Ok(first);
+            }
+            let target = self.addresses[((low & INDEX) - 1) as usize];
+            return Ok((first & 0xffff_8000) | u32::from(target.0));
+        }
         if low != 0 {
             // Alignment is a proposal. Recheck every target, push and action.
-            let block = self.addresses[((low & INDEX) - 1) as usize].0;
-            let base = self.bases[block as usize];
-            let carried = (first & 0xffff_8000) | u32::from(CARRY | (base + 1));
+            let (block, _) = self.parts(self.addresses[((low & INDEX) - 1) as usize]);
+            let carried = (first & 0xffff_8000) | u32::from(CARRY | (block + 1));
             if self.members(block as usize).len() != group.len()
                 || !group.iter().enumerate().all(|(c, &q)| {
                     cell(q)

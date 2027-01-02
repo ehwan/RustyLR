@@ -86,16 +86,12 @@ impl Sparse {
     }
 
     #[inline]
-    pub fn resolved<const GOTO: bool>(
-        &self,
-        image: &Image,
-        (block, caller): Address,
-        key: u16,
-    ) -> u32 {
+    pub fn resolved<const GOTO: bool>(&self, image: &Image, address: Address, key: u16) -> u32 {
+        let (block, _) = image.parts(address);
         if GOTO {
-            u32::from(image.resolve(self.gotos.get(block, key), caller))
+            u32::from(image.resolve(self.gotos.get(block, key), address))
         } else {
-            image.resolve_action(self.terms.get(block, key), caller)
+            image.resolve_action(self.terms.get(block, key), address)
         }
     }
 }

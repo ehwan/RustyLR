@@ -10,13 +10,18 @@ struct Evidence {
     sparse: Sparse,
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args_os().len() < 2 {
+        return Err("usage: caller-context CERTIFICATE.json ...".into());
+    }
     println!(
         "certificate\tpositions\tstates\tblocks\tcontrol_B\tcontext_B\tdirectory_B\tsparse_B\tsparse_context_B"
     );
     for path in env::args_os().skip(1).map(PathBuf::from) {
-        let source = Source::from_certificate(&fs::read(&path).unwrap()).unwrap();
-        let (control, image) = source.encode().expect("keep the ordinary table");
+        let source = Source::from_certificate(&fs::read(&path)?)?;
+        let (control, image) = source.encode().map_err(|reason| {
+            format!("{} requires the ordinary table ({reason})", path.display())
+        })?;
         let (plain, sparse) = source.check(&control, &image);
         println!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
@@ -31,10 +36,7 @@ fn main() {
             sparse.bytes()
         );
         let file = path.with_extension("rows.json");
-        fs::write(
-            file,
-            serde_json::to_vec(&Evidence { image, sparse }).unwrap(),
-        )
-        .unwrap();
+        fs::write(file, serde_json::to_vec(&Evidence { image, sparse })?)?;
     }
+    Ok(())
 }

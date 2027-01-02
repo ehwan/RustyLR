@@ -12,14 +12,63 @@ fn row(dst: Option<u16>, term: u16) -> Value {
     })
 }
 
-fn encode(rows: Vec<Value>) -> Image {
-    let s: Source = serde_json::from_value(json!({
+fn source(rows: Vec<Value>) -> Source {
+    serde_json::from_value(json!({
         "terminals": 36, "starts": 2, "nonterms": 1, "states": rows,
     }))
-    .unwrap();
+    .unwrap()
+}
+
+fn encode(rows: Vec<Value>) -> Image {
+    let s = source(rows);
     let (control, image) = s.encode().unwrap();
     s.check(&control, &image);
     image
+}
+
+#[test]
+fn address_budget_is_checked_before_narrowing() {
+    let mut rows = Vec::new();
+    for rule in 2..512 {
+        let mut r = row(None, 0);
+        r["reductions"][0]["rules"] = json!([rule]);
+        rows.push(r);
+    }
+    rows.extend((1..=32).map(|k| row(None, k)));
+    let image = encode(rows.clone());
+    assert_eq!(image.at(510, 31), Some(Address(INDEX)));
+    assert_eq!(image.state(Address(0)), None);
+    assert_eq!(image.state(Address(CARRY)), None);
+    rows.insert(0, row(Some(0), 1));
+    assert!(matches!(
+        source(rows).encode(),
+        Err("caller address exceeds 14 bits")
+    ));
+}
+
+#[test]
+fn fixed_and_chain_exits_can_select_a_nonzero_caller() {
+    let mut start = row(Some(2), 1);
+    start["gotos"] = json!([{"nt":0,"dst":2,"push":false,"fold":[0,0,0]}]);
+    let mut chain = row(None, 1);
+    chain["reductions"] = json!([]);
+    chain["chain"] = json!({"steps":[[[0,5],false], [[0,6],true]],"dst":2});
+    let image = encode(vec![start, row(Some(1), 1), row(Some(2), 2), chain]);
+    let target = image.at(1, 1).unwrap();
+    let head = image.cursor((0, 0)).unwrap();
+    let tail = image.cursor((3, 1)).unwrap();
+    assert_eq!(image.goto_at(head, 0), Some(((target, 0), false)));
+    for (cursor, key) in [(head, 0), (tail, 6), ((target, 0), 0)] {
+        assert_eq!(
+            image.action_at(cursor, key).unwrap().shift,
+            Some(((target, 0), true))
+        );
+    }
+    assert_eq!(image.position((target, 1)), None);
+    assert_eq!(image.cursor((3, 2)), None);
+    assert_eq!(image.goto_at(tail, 0), None);
+    assert!(image.action_at((target, 0), 1).is_none());
+    assert_eq!(image.action_at((target, 0), 2).unwrap().rules, &[1]);
 }
 
 #[test]
@@ -71,7 +120,7 @@ fn last_mask_bit_and_first_unsupported_caller_count() {
     assert_eq!(image.blocks(), 2);
     assert!(image.action((32, 0), 33).is_some());
     assert!(image.action((31, 0), 33).is_none());
-    assert!(image.state((1, 32)).is_none());
+    assert!(image.at(1, 32).is_none());
     rows.push(row(None, 34));
     assert_eq!(encode(rows).blocks(), 34);
 }

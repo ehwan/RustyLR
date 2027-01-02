@@ -1,7 +1,7 @@
 //! Replay deterministic, successful traces. Timing ends at the resolved
 //! word, before dispatch or any operation on the semantic stack.
 mod trace;
-use caller_context::{Control, Image, Source, Sparse};
+use caller_context::{Address, Control, Image, Source, Sparse};
 use rusty_lr_bench::{inputs, parsers::*};
 use rusty_lr_core::parser::{Parser, table::DirectTables};
 use std::{env, fs, hint::black_box, path::Path, time::Instant};
@@ -99,6 +99,15 @@ fn replay<const DEP: bool>(trace: &[Query], get: impl Fn(u32, usize) -> u32) -> 
 }
 
 fn measure<const GOTO: bool, const DEP: bool>(t: &Tables, name: &str, probes: &[Probe]) {
+    let op = if GOTO { "goto" } else { "action" };
+    let mode = if DEP { "dependent" } else { "independent" };
+    // Optional counter mode runs one isolated replay. Subtract the counts of
+    // two processes with different repeat counts to remove setup and checks.
+    let counter = env::args().nth(2);
+    let selected = format!("{name}/{op}/{mode}");
+    if counter.as_ref().is_some_and(|case| *case != selected) {
+        return;
+    }
     let ids: Vec<_> = probes
         .iter()
         .filter(|p| p.goto == GOTO)
@@ -106,10 +115,7 @@ fn measure<const GOTO: bool, const DEP: bool>(t: &Tables, name: &str, probes: &[
         .collect();
     let pairs: Vec<_> = ids
         .iter()
-        .map(|&(q, key)| {
-            let (b, c) = t.image.address(q as u16).unwrap();
-            (u32::from(b) | u32::from(c) << 16, key)
-        })
+        .map(|&(q, key)| (u32::from(t.image.address(q as u16).unwrap().0), key))
         .collect();
     let direct = |q: u32, k: usize| {
         if GOTO {
@@ -138,60 +144,101 @@ fn measure<const GOTO: bool, const DEP: bool>(t: &Tables, name: &str, probes: &[
             t.image.action_word(addr, k)
         }
     };
-    let mapped = |q: u32, k| lookup(t.image.address(q as u16).unwrap(), k);
-    let ready = |arg: u32, k| lookup((arg as u16, (arg >> 16) as u16), k);
+    let mapped = |q: u32, k| {
+        t.image
+            .physical_word(lookup(t.image.address(q as u16).unwrap(), k))
+    };
+    let ready = |arg: u32, k| lookup(Address(arg as u16), k);
     let sparse = |q: u32, k: usize| t.sparse.word::<GOTO>(q as u16, k as u16);
     let factored = |addr, k: usize| t.factored.resolved::<GOTO>(&t.image, addr, k as u16);
-    let sparse_mapped = |q: u32, k| factored(t.image.address(q as u16).unwrap(), k);
-    let sparse_ready = |arg: u32, k| factored((arg as u16, (arg >> 16) as u16), k);
+    let sparse_mapped = |q: u32, k| {
+        t.image
+            .physical_word(factored(t.image.address(q as u16).unwrap(), k))
+    };
+    let sparse_ready = |arg: u32, k| factored(Address(arg as u16), k);
+    let add = |q: u32, k: usize| q.wrapping_add(k as u32);
+    let baseline = prepare::<DEP>(&ids, add);
     let raw = prepare::<DEP>(&ids, direct);
     let original = prepare::<DEP>(&ids, plain);
     let paired = prepare::<DEP>(&pairs, ready);
     let shared = pairs
         .iter()
-        .filter(|(v, _)| t.image.members(*v as u16 as usize).len() > 1)
+        .filter(|(v, _)| {
+            let (block, _) = t.image.parts(Address(*v as u16));
+            t.image.members(block as usize).len() > 1
+        })
         .count();
+    let chains = pairs
+        .iter()
+        .filter(|(v, _)| t.image.is_chain(Address(*v as u16)))
+        .count();
+    for (&(q, k), &(a, _)) in ids.iter().zip(&pairs) {
+        let word = ready(a, k as usize);
+        assert_eq!(word, sparse_ready(a, k as usize));
+        assert_eq!(t.image.physical_word(word), plain(q, k as usize));
+    }
     let check = replay::<false>(&ids, plain);
     assert_eq!(check, replay::<DEP>(&original, plain));
     assert_eq!(check, replay::<DEP>(&original, mapped));
-    assert_eq!(check, replay::<DEP>(&paired, ready));
+    let native = replay::<false>(&pairs, ready);
+    assert_eq!(native, replay::<DEP>(&paired, ready));
     assert_eq!(check, replay::<DEP>(&original, sparse));
     assert_eq!(check, replay::<DEP>(&original, sparse_mapped));
-    assert_eq!(check, replay::<DEP>(&paired, sparse_ready));
+    assert_eq!(native, replay::<DEP>(&paired, sparse_ready));
+    assert_eq!(replay::<false>(&ids, add), replay::<DEP>(&baseline, add));
     assert_eq!(replay::<false>(&ids, direct), replay::<DEP>(&raw, direct));
 
+    let run = |i: usize| {
+        black_box(match i {
+            0 => replay::<DEP>(black_box(&raw), direct),
+            1 => replay::<DEP>(black_box(&original), plain),
+            2 => replay::<DEP>(black_box(&original), mapped),
+            3 => replay::<DEP>(black_box(&paired), ready),
+            4 => replay::<DEP>(black_box(&original), sparse),
+            5 => replay::<DEP>(black_box(&original), sparse_mapped),
+            6 => replay::<DEP>(black_box(&paired), sparse_ready),
+            _ => replay::<DEP>(black_box(&baseline), add),
+        });
+    };
+    const ARMS: usize = 8;
+    if counter.is_some() {
+        let arm: usize = env::args().nth(3).unwrap().parse().unwrap();
+        let runs: usize = env::args().nth(4).unwrap().parse().unwrap();
+        assert!(arm < ARMS && runs > 0);
+        for _ in 0..runs {
+            run(arm);
+        }
+        std::process::exit(0);
+    }
     let repeats = 65536usize.div_ceil(ids.len());
-    let mut samples = [const { Vec::new() }; 7];
-    // Seven warmups, then six rotations alternating both directions.
-    for round in 0..49 {
-        for slot in 0..7 {
-            let i = (round + if round % 14 < 7 { slot } else { 6 - slot }) % 7;
+    let mut samples = [const { Vec::new() }; ARMS];
+    // One warmup rotation, then six rotations alternating both directions.
+    for round in 0..7 * ARMS {
+        for slot in 0..ARMS {
+            let i = (round
+                + if round / ARMS % 2 == 0 {
+                    slot
+                } else {
+                    ARMS - 1 - slot
+                })
+                % ARMS;
             let start = Instant::now();
             for _ in 0..repeats {
-                black_box(match i {
-                    0 => replay::<DEP>(black_box(&raw), direct),
-                    1 => replay::<DEP>(black_box(&original), plain),
-                    2 => replay::<DEP>(black_box(&original), mapped),
-                    3 => replay::<DEP>(black_box(&paired), ready),
-                    4 => replay::<DEP>(black_box(&original), sparse),
-                    5 => replay::<DEP>(black_box(&original), sparse_mapped),
-                    _ => replay::<DEP>(black_box(&paired), sparse_ready),
-                });
+                run(i);
             }
             let elapsed = start.elapsed().as_nanos();
-            if round >= 7 {
+            if round >= ARMS {
                 samples[i].push(elapsed);
             }
         }
     }
     let times = samples.map(|mut v| {
         v.sort_unstable();
-        (v[20] + v[21]) as f64 / (2 * repeats * ids.len()) as f64
+        let mid = v.len() / 2;
+        (v[mid - 1] + v[mid]) as f64 / (2 * repeats * ids.len()) as f64
     });
-    let op = if GOTO { "goto" } else { "action" };
-    let mode = if DEP { "dependent" } else { "independent" };
     println!(
-        "{name}\t{op}\t{mode}\t{}\t{shared}\t{}",
+        "{name}\t{op}\t{mode}\t{}\t{shared}\t{chains}\t{}",
         ids.len(),
         times.map(|n| format!("{n:.4}")).join("\t")
     );
@@ -200,7 +247,7 @@ fn measure<const GOTO: bool, const DEP: bool>(t: &Tables, name: &str, probes: &[
 fn main() {
     let dir = env::args_os().nth(1).expect("certificate directory");
     println!(
-        "input\toperation\tmode\tprobes\tshared\tdirect\tplain\tmapped\taddress\tsparse\tsparse_mapped\tsparse_address"
+        "input\toperation\tmode\tprobes\tshared\tchains\tdirect\tplain\tmapped\taddress\tsparse\tsparse_mapped\tsparse_address\tadd"
     );
     macro_rules! grammar {
         ($module:ident, $start:ident, $inputs:ident) => {{
@@ -231,4 +278,5 @@ fn main() {
     grammar!(json, JsonDfsContext, json_inputs);
     grammar!(calc_u8, ExprDfsContext, calc_u8_inputs);
     grammar!(calc_range_loc, ExprDfsContext, calc_range_loc_inputs);
+    assert!(env::args_os().nth(2).is_none(), "unknown counter case");
 }

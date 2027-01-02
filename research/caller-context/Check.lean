@@ -47,7 +47,8 @@ def Rows.dense (r : Rows) (n width : Nat) : Option Words := do
 structure Image where
   width : Nat
   nonterms : Nat
-  addresses : Array Address
+  block_bits : Nat
+  addresses : Words
   bases : Words
   members : Words
   masks : Words
@@ -65,6 +66,15 @@ def blocks (w : Image) := w.bases.size - 1
 
 def count (w : Image) (b : Nat) := w.bases[b + 1]! - w.bases[b]!
 
+/-- Block numbers are biased by one. An edge payload of zero is a miss. -/
+def splitCode (w : Image) (code : Nat) : Option Address := do
+  let stride := 2 ^ w.block_bits
+  let block := code % stride
+  guard (0 < block && block ≤ w.blocks && code < 16384)
+  return (block - 1, code / stride)
+
+def pair (w : Image) (q : Nat) := w.addresses[q]?.bind w.splitCode
+
 def state (w : Image) (a : Address) : Option Nat := do
   let start ← w.bases[a.1]?
   let stop ← w.bases[a.1 + 1]?
@@ -79,37 +89,60 @@ private theorem each {n : Nat} {f : Nat → Bool} (ok : every n f = true)
   rwa [Array.getElem_range] at h
 
 def inverse (w : Image) (n : Nat) : Bool :=
-  every n (fun q => (w.addresses[q]?.bind w.state) == some q) &&
+  every n (fun q => ((w.pair q).bind w.state) == some q) &&
   every w.blocks (fun b => every (w.count b) fun c =>
-    ((w.state (b, c)).bind fun q => w.addresses[q]?) == some (b, c))
+    ((w.state (b, c)).bind fun q => w.pair q) == some (b, c))
 
 -- The state is renamed, the offset is preserved even inside a chain.
 theorem position {w : Image} {n q : Nat} (ok : w.inverse n = true) (hq : q < n)
     (offset : Nat) :
-    (w.addresses[q]?.bind fun a => (w.state a).map (·, offset)) = some (q, offset) := by
+    ((w.pair q).bind fun a => (w.state a).map (·, offset)) = some (q, offset) := by
   have left := eq_of_beq (each (Bool.and_eq_true_iff.mp ok).1 q hq)
   simpa [Option.map_bind, Function.comp_def] using congrArg (Option.map (·, offset)) left
 
 theorem address {w : Image} {n b c : Nat} (ok : w.inverse n = true)
     (hb : b < w.blocks) (hc : c < w.count b) :
-    ((w.state (b, c)).bind fun q => w.addresses[q]?) = some (b, c) :=
+    ((w.state (b, c)).bind fun q => w.pair q) = some (b, c) :=
   eq_of_beq (each (each (Bool.and_eq_true_iff.mp ok).2 b hb) c hc)
 
-/-- Zero is a miss. In a nonzero edge the low 14 bits name a state
-    or a block's base plus one. The top bit is independent of the destination. -/
-def edge (w : Image) (a : Address) (raw : Nat) : Check (Option (Nat × Bool)) := do
-  if raw == 0 then return none
-  let index := raw % 16384
-  unless raw < 65536 && index > 0 do throw "invalid edge"
-  let dst ← if raw.testBit 14 then do
-    let some q := w.members[index - 1 + a.2]? | throw "missing carried context"
-    let some (b, c) := w.addresses[q]? | throw "missing destination"
-    unless w.bases[b]? == some (index - 1) && c == a.2 &&
-        w.count b == w.count a.1 do throw "caller changed"
-    pure q
-  else pure (index - 1)
-  unless dst < w.addresses.size do throw "invalid destination"
-  return some (dst, raw.testBit 15)
+/-- Resolve a fixed destination or take the caller from the source.
+    The push bit is independent of the destination in either case. -/
+def edge (w : Image) (a : Address) (raw : Nat) : Check (Option (Nat × Bool)) :=
+  if raw == 0 then .ok none
+  else if raw ≥ 65536 then .error "invalid edge"
+  else
+    match w.splitCode (raw % 16384) with
+    | none => .error "invalid block"
+    | some (b, c) =>
+      let carry := raw.testBit 14
+      let dst := (b, if carry then a.2 else c)
+      match w.state dst with
+      | none => .error "invalid destination"
+      | some q =>
+        if carry && (c != 0 || w.count b != w.count a.1 || w.pair q != some dst) then
+          .error "caller changed"
+        else .ok (some (q, raw.testBit 15))
+
+theorem carried {w : Image} {a : Address} {raw q : Nat} {push : Bool}
+    (ok : w.edge a raw = .ok (some (q, push))) (carry : raw.testBit 14 = true) :
+    ∃ b, w.pair q = some (b, a.2) ∧ w.count b = w.count a.1 ∧ push = raw.testBit 15 := by
+  unfold edge at ok
+  split at ok
+  · simp at ok
+  split at ok
+  · contradiction
+  split at ok
+  · contradiction
+  next b c _ =>
+    simp only [carry, ↓reduceIte, Bool.true_and] at ok
+    split at ok
+    · contradiction
+    split at ok
+    · contradiction
+    next valid =>
+      simp only [Except.ok.injEq, Option.some.injEq, Prod.mk.injEq] at ok
+      simp at valid
+      exact ⟨b, ok.1 ▸ valid.2, valid.1.2, ok.2.symm⟩
 
 def symbol (s : Source) (k : Nat) : Symbol :=
   if k < s.terminals then (0, k)
@@ -134,11 +167,11 @@ def action (w : Image) (a : Address) (k : Nat) :
   if d.first && d.rules.isEmpty then throw "preference without reduction"
   return (target, some d)
 
-def chain (w : Image) (s : Source) (q : Nat) : Check (Option Chain) := do
-  let start := w.spans[q]!
-  let stop := w.spans[q + 1]!
+def chain (w : Image) (s : Source) (a : Address) : Check (Option Chain) := do
+  let start := w.spans[a.1]!
+  let stop := w.spans[a.1 + 1]!
   if start == stop then return none
-  unless start + 2 ≤ stop && stop ≤ w.steps.size do throw "wrong chain extent"
+  unless w.count a.1 == 1 && start + 2 ≤ stop && stop ≤ w.steps.size do throw "wrong chain extent"
   let mut steps := #[]
   let mut dst := 0
   for i in [start:stop] do
@@ -147,14 +180,15 @@ def chain (w : Image) (s : Source) (q : Nat) : Check (Option Chain) := do
     steps := steps.push ((0, k), raw.testBit 15)
     let low := raw % 32768
     if i + 1 == stop then
-      unless 0 < low && low ≤ s.states.size do throw "invalid chain exit"
-      dst := low - 1
+      let some target := w.splitCode low | throw "invalid chain exit"
+      let some q := w.state target | throw "invalid chain destination"
+      dst := q
     else
       unless low == 0 do throw "early chain exit"
   return some ⟨dst, steps⟩
 
 def row (w : Image) (s : Source) (q : Nat) : Check State := do
-  let some a := w.addresses[q]? | throw "missing address"
+  let some a := w.pair q | throw "missing address"
   let mut shifts := #[]
   let mut reductions := #[]
   let mut preferences := #[]
@@ -173,12 +207,13 @@ def row (w : Image) (s : Source) (q : Nat) : Check State := do
     let word := w.gotos[a.1 * w.nonterms + nt]?.getD 0
     if let some (dst, push) ← w.edge a word then
       gotos := gotos.push ⟨nt, dst, push, #[0, 0, 0]⟩
-  return ⟨shifts, gotos, reductions, preferences, ← w.chain s q⟩
+  return ⟨shifts, gotos, reductions, preferences, ← w.chain s a⟩
 
 def dimensions (w : Image) (s : Source) : Bool :=
   let n := s.states.size
   n > 0 && n < 16384 && w.width == s.terminals + 2 + s.starts &&
   w.width < 65536 && w.nonterms == s.nonterms && w.nonterms > 0 && w.nonterms < 65536 &&
+  0 < w.block_bits && w.block_bits ≤ 14 && w.blocks < 2 ^ w.block_bits &&
   w.addresses.size == n && w.members.size == n && w.bases[0]? == some 0 &&
   w.bases.back? == some n &&
   every w.blocks (fun b => 1 ≤ w.count b && w.count b ≤ 32) &&
@@ -187,7 +222,7 @@ def dimensions (w : Image) (s : Source) : Bool :=
   w.masks.size ≤ 65536 && w.masks.all (· < 2^32) &&
   w.details.size ≤ 32768 && decide (w.details[0]? = some ⟨#[0,0,0], #[], false⟩) &&
   w.details.all (fun d => d.fold.size == 3 && d.fold.all (· < 65536) && d.rules.all (· < 65536)) &&
-  w.spans.size == n + 1 && w.spans[0]? == some 0 && w.spans.back? == some w.steps.size &&
+  w.spans.size == w.blocks + 1 && w.spans[0]? == some 0 && w.spans.back? == some w.steps.size &&
   w.steps.size < 65536
 
 def restore (w : Image) (s : Source) : Check (Array State) := do
@@ -260,8 +295,19 @@ theorem check_sound {records : Records} {w : Image} (ok : check records w = .ok 
       cases linked
       exact ⟨out, rfl, ordered, Image.sound (by simpa [parsed, valid, bind, Except.bind] using ok)⟩
 
+/-- Both sides yield the very same logical action/goto arrays and fold
+    dictionary. Expanding the restored chains also preserves non-head rows. -/
+theorem cells {records : Records} {w : Image} (ok : check records w = .ok ()) :
+    ∃ out rows m, validatedPayload records = .ok out ∧
+      w.restore out.payload.source = .ok rows ∧
+      logical out.payload = .ok m ∧
+      logical {out.payload with source := {out.payload.source with states := rows}} = .ok m ∧
+      Tables.expand rows true = Tables.expand out.payload.source.states true := by
+  obtain ⟨out, parsed, ⟨m, _, orig, _⟩, _, restored, _⟩ := check_sound ok
+  exact ⟨out, out.payload.source.states, m, parsed, restored, orig, orig, rfl⟩
+
 run_cmd do
-  for name in #[``Image.position, ``Image.address, ``Image.sound, ``check_sound] do
+  for name in #[``Image.position, ``Image.address, ``Image.carried, ``Image.sound, ``check_sound, ``cells] do
     for ax in ← collectAxioms name do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "{name} depends on unexpected axiom {ax}"
