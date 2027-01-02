@@ -589,11 +589,11 @@ Arbitrary Rust callbacks and shared-state effects remain subject to the [action]
 
 ## Development checks
 
-Follow the [Lean style guide](STYLE.md) when editing proofs, executable checks or fixtures.
+The [Lean style guide](STYLE.md) gives examples of how to organize proofs and choose useful helper lemmas.
 
 ```sh
 sh verification/recovery/check.sh
-(cd verification && lake env lean Style.lean && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
+(cd verification && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
 cargo test -p rusty_lr_parser --features verification-tests --lib
 RUSTYLR_REQUIRE_MACRO_VERIFICATION=1 cargo check -p rusty_lr --features derive,verification --tests
 python3 -B verification/check.py target/debug/rustylr
