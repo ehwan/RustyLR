@@ -6,7 +6,11 @@ Before proposing a design or optimization, check the [research log](research/REA
 
 ## Check a change
 
-Use stable Rust and Python 3. Run tests for the code you changed and `cargo fmt --all -- --check`. Check affected examples, links and generated files. [CI](.github/workflows/bootstrap-test.yml) runs the full bootstrap suite on pull requests and pushes to `main`.
+Use stable Rust and Python 3. Run tests for the code you changed and `cargo fmt --all -- --check`. Check affected examples, links and generated files.
+
+Every pull request to `main` reports [CI required](.github/workflows/bootstrap-test.yml). The [selection script](scripts/ci.py) compares the proposed merge with its base and selects bootstrap, minimum Rust version, Playground and offline packaging checks. All selected checks must pass. Most documentation changes need no builds. Bootstrap checks the tutorials in the root and diagnostics READMEs.
+
+On `main`, CI skips repeat tests when the push matches a merged PR, the latest required check passed and the merged tree matches the PR head. Direct pushes, merges with additional changes and unconfirmed merges run the checks for the changed files. Only changes to [Playground inputs](playground/README.md) trigger automatic deployment. To test the selection rules locally, run `python3 -B scripts/test_ci.py`.
 
 Run the full suite locally only when a narrower check cannot cover the change, for example to refresh generated files or reproduce a CI failure.
 
