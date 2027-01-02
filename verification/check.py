@@ -889,6 +889,8 @@ def main(cli, tmp):
     empty_set_mutations(cli, tmp)
     subprocess.run([sys.executable, "-B", HERE / "uniqueness.py", cli], check=True)
     subprocess.run([sys.executable, "-B", HERE / "paths.py", cli], check=True)
+    subprocess.run([sys.executable, "-B", HERE / "trees.py", cli], check=True)
+    subprocess.run([sys.executable, "-B", HERE / "source_trees.py", cli], check=True)
     class_mutations(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
     helper = tmp / "inline.rustylr"

@@ -1,5 +1,6 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
+import RustyLR.SourceTree
 
 open Lean RustyLR RustyLR.Generator
 
@@ -25,6 +26,34 @@ private def pathCheck (files : List String) : IO UInt32 := do
     return 0
   catch e =>
     IO.eprintln s!"Cannot certify syntax path: {e}"
+    return 1
+
+private def treeUsage := "  --emit-tree CERT INPUT WITNESS [--steps N]\n" ++
+  "  --check-tree CERT INPUT WITNESS TREE [--steps N]\n" ++
+  "  --emit-source-tree CERT INPUT WITNESS [--steps N]\n" ++
+  "  --check-source-tree CERT INPUT WITNESS TREE [--steps N]"
+
+private def treeCheck (source verify : Bool) (files : List String) : IO UInt32 := do
+  let cert :: input :: proof :: rest := files | do IO.eprintln treeUsage; return 2
+  let some fuel := stepLimit (if verify then rest.drop 1 else rest)
+    | do IO.eprintln treeUsage; return 2
+  if verify && rest.isEmpty then
+    IO.eprintln treeUsage
+    return 2
+  try
+    let i ← document input
+    let s ← IO.ofExcept (Path.load (← document cert) i)
+    let w ← document proof
+    if verify then
+      let check := if source then SourceTree.check else ParseTree.check
+      IO.ofExcept (check s i w fuel (← document (rest.headD "")))
+      IO.println (if source then "Certified original production tree" else "Certified production tree")
+    else
+      let output := if source then SourceTree.output else ParseTree.output
+      IO.println (toJson (← IO.ofExcept (output s i w fuel))).compress
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify production tree: {e}"
     return 1
 
 private def orderUsage := "  --enumerate-paths CERT INPUT [--steps N]\n" ++
@@ -124,6 +153,10 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--emit-tree" :: files => return ← treeCheck false false files
+  | "--check-tree" :: files => return ← treeCheck false true files
+  | "--emit-source-tree" :: files => return ← treeCheck true false files
+  | "--check-source-tree" :: files => return ← treeCheck true true files
   | "--enumerate-paths" :: files => return ← orderCheck .emit files
   | "--check-ambiguity" :: files => return ← orderCheck .pair files
   | "--check-first" :: files => return ← orderCheck (.compare (.first 1) true) files
@@ -142,6 +175,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println "Verify a complete certificate from FILE or standard input."
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
     IO.println orderUsage
+    IO.println treeUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."

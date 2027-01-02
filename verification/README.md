@@ -214,7 +214,8 @@ ranges, pattern order and empty fallback to the generator header. Older
 certificates lack this evidence. Rebuild the generator and checker together
 and regenerate older files.
 
-All builds include normalization, early LR states, pruning and encoding.
+All builds include normalization, early LR states, pruning, encoding and
+[production occurrence checks](Grammar.md#production-occurrence-maps).
 An [empty terminal set](Grammar.md#empty-terminal-sets) also requires a
 source snapshot before lowering in every optimization mode.
 Optimized builds also include the grammar trace between two value passes, minimization and chain compression.

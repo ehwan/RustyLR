@@ -18,7 +18,7 @@ structure Trace where
 def plain (p : Production) : Bool :=
   p.prec.isNone && p.dprec.isNone && !p.required && p.rhs.all (·.steps.isEmpty)
 
-private def maySplit (p : Production) (opt : Nat) : Bool := Id.run do
+def maySplit (p : Production) (opt : Nat) : Bool := Id.run do
   if p.action != "None" && !p.action.startsWith "custom:" then return false
   -- Removing a sibling shifts all subsequent positional names.
   for i in [:p.rhs.size] do

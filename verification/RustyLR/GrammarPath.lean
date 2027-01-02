@@ -60,10 +60,25 @@ theorem connects_sound {a b : View} {m : Method}
     rw [ok.1]
     exact List.map_congr_left fun i _ => funext fun w => propext (rotation_sound ok.2 i w)
 
+/-- Keep the production identities needed to invert a *particular* tree.
+    These are reconstructed from the checked snapshots, never supplied
+    by the path producer. A view alone erases action and binding metadata. -/
+inductive Rewrite where
+  | same
+  | prune
+  | units
+  | quotient
+  | compact
+  | optional (index : Nat)
+  | markers (initial : Nat)
+  | rotation
+
 structure Step where
   pass : String
   how : Method
   output : View
+  rewrite : Rewrite
+  snapshot : GrammarEvidence.Snapshot
 
 def verify (a b : View) : List Step → Except String Unit
   | [] => if a == b then .ok () else .error "disconnected grammar languages"
@@ -105,7 +120,7 @@ private def change (kind : String) (a b : Grammar) : Method :=
 /-- Productionless helpers and their empty callers denote the empty
     language. A nullable wrapper still has a nonempty family of rules. -/
 def emptySets (a b : Values.Snapshot) : Step :=
-  ⟨"empty terminal sets",change "productive" (grammar a.ir) (grammar b.ir),view b⟩
+  ⟨"empty terminal sets",change "productive" (grammar a.ir) (grammar b.ir),view b,.prune,b.ir⟩
 
 private def compact (s : GrammarEvidence.Snapshot) : Method := Id.run do
   let mut keep := #[]
@@ -124,14 +139,18 @@ private def compact (s : GrammarEvidence.Snapshot) : Method := Id.run do
 def rewrites (a b : Values.Snapshot) (t : GrammarEvidence.Trace) : Array Step := Id.run do
   let mut current := t.source
   let mut left := grammar current
-  let mut path := #[Step.mk "first value pass" .unchanged ⟨left,a.starts.toList⟩]
+  let mut path := #[Step.mk "first value pass" .unchanged ⟨left,a.starts.toList⟩ .same current]
   for c in t.changes do
     let right := grammar c.output
-    path := path.push ⟨c.kind,change c.kind left right,⟨right,a.starts.toList⟩⟩
+    let undo := match c.kind with
+      | "unit" => Rewrite.units
+      | "terminal" => .quotient
+      | _ => .prune
+    path := path.push ⟨c.kind,change c.kind left right,⟨right,a.starts.toList⟩,undo,c.output⟩
     current := c.output
     left := right
-  path := path.push ⟨"compaction",compact current,⟨grammar t.output,b.starts.toList⟩⟩
-  return path.push ⟨"second value pass",.unchanged,view b⟩
+  path := path.push ⟨"compaction",compact current,⟨grammar t.output,b.starts.toList⟩,.compact,t.output⟩
+  return path.push ⟨"second value pass",.unchanged,view b,.same,b.ir⟩
 
 def rotations (a b : Grammar) : Method :=
   .rotate (a.mapIdx fun i ps =>
@@ -148,13 +167,13 @@ def normalize (t : Normalization.Trace) (stages : Normalization.Stages) : Array 
   let mut path := #[]
   for (idx,s) in stages.expansions do
     let p := eliminate (fun i => i == idx || i >= initial) 1
-    path := path.push (Step.mk "optional expansion" (.equations p p) ⟨grammar s,starts⟩)
+    path := path.push (Step.mk "optional expansion" (.equations p p) ⟨grammar s,starts⟩ (.optional idx) s)
   let selected := grammar stages.selected
   let erase := eliminate (fun i => i >= initial) 1
   let method := if path.isEmpty then Method.unchanged else .equations erase erase
-  path := path.push ⟨"choice markers",method,⟨selected,starts⟩⟩
+  path := path.push ⟨"choice markers",method,⟨selected,starts⟩,.markers initial,stages.selected⟩
   let last := view t.target
   let rotation := if t.prior.isNone then Method.unchanged else rotations selected last.body
-  return path.push ⟨"repetition rotation",rotation,last⟩
+  return path.push ⟨"repetition rotation",rotation,last,.rotation,t.target.ir⟩
 
 end RustyLR.Language

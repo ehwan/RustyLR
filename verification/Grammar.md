@@ -52,6 +52,33 @@ entire difference from the preceding grammar.
   every nonterminal reference and compares the complete resulting snapshot
   with the recorded output.
 
+### Production occurrence maps
+
+[Generator.validate_origins](RustyLR/Generator.lean) checks each
+[catalog transition](RustyLR/Origins.lean) during generation, before any
+input to the generated parser is available. This also applies to ordinary
+version 4 replay. The checker derives the maps from the snapshots. There
+are no new fields to supply.
+
+* Check both directions between the LR rule number and the nonterminal's
+  local alternative number, including the arity and the full production.
+* For pruning, require a strictly increasing subsequence with matching
+  production and duplicate rank. For a terminal quotient, partition the
+  entire old catalog into nonempty families. Each member must have the
+  projected key and its rank **before** projection. [The prefix-count
+  proof](RustyLR/OccurrenceRanks.lean) justifies computing these ranks in
+  one scan. Equal keys and equal ranks identify a unique slot.
+* For optionals, enumerate the old alternative and its little-endian mask
+  in forward expansion order and recheck the emitted production, including
+  reindexed inputs. Equal expansions keep separate slots. For the remaining
+  steps check the substitutions, markers, rotations, allowed action changes
+  and compaction against the same catalogs used for restoration.
+
+A [concrete tree](Paths.md#check-the-original-grammar-tree) additionally needs
+the actual children to choose a member of a terminal family. The checker
+proves the choice is unique when it matches. The catalog checks alone do
+not establish a total, order-preserving bijection of all parses.
+
 ## Action timing and priority
 
 Earlier liveness checks assumed the order and signatures of inlined
