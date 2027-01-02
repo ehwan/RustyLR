@@ -956,6 +956,134 @@ fn matched_literal_grows_both_stacks_fallibly() {
     });
 }
 
+mod consuming_queries {
+    // Method lookup tries a by-value receiver before borrowing for the
+    // inherent Vec methods. Both queries need the actual characters.
+    trait ByValue {
+        fn len(self) -> usize;
+        fn is_empty(self) -> bool;
+    }
+    impl<A: std::alloc::Allocator> ByValue for Vec<char, A> {
+        fn len(self) -> usize {
+            self.iter()
+                .enumerate()
+                .map(|(i, &c)| (i + 1) * c as usize)
+                .sum()
+        }
+        fn is_empty(self) -> bool {
+            self.first() == Some(&'x')
+        }
+    }
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Score;
+        %start Flag;
+        %start Optional;
+        Score(usize): xs=['a'-'z']+ '!' { xs.len() };
+        Flag(bool): xs=['a'-'z']* '?' { xs.is_empty() };
+        Optional(usize): xs=('('! ['a'-'z']+ ')'!)? ';' { xs.map_or(9usize, |v| v.len()) };
+    }
+
+    mod local {
+        rusty_lr::lr1! {
+            %tokentype char;
+            %start Local;
+            Local(usize): xs=('('! 'a'+ ')'!)? ';' {
+                use super::ByValue;
+                let n = xs.map_or(9usize, |v| v.len());
+                n
+            };
+        }
+
+        #[test]
+        fn local_import_also_affects_the_optional_closure() {
+            assert_eq!(
+                LocalContext::new().parse("(aa);").unwrap(),
+                3 * 'a' as usize
+            );
+        }
+    }
+
+    mod contextual {
+        // A standalone call to either method has no answer for R. An
+        // assumed usize would also violate the bound on the first method.
+        trait Contextual {
+            fn len<R: From<String>>(self) -> Option<R>;
+            fn is_empty<R: Default>(self) -> R;
+        }
+
+        impl<A: std::alloc::Allocator> Contextual for Vec<char, A> {
+            fn len<R: From<String>>(self) -> Option<R> {
+                Some(R::from(self.into_iter().collect::<String>()))
+            }
+            fn is_empty<R: Default>(self) -> R {
+                R::default()
+            }
+        }
+
+        rusty_lr::lr1! {
+            %tokentype char;
+            %start Indirect;
+            %start ContextualResult;
+            %start Mapped;
+            Indirect(usize): xs='w'+ { size(xs.len()) };
+            ContextualResult((Option<String>, bool)): xs='a'+ ys='b'* {
+                (xs.len(), ys.is_empty())
+            };
+            Mapped(u32): xs=('('! 'z'+ ')'!)? ';' {
+                xs.map_or(9, |v| v.is_empty())
+            };
+        }
+
+        fn size(word: Option<String>) -> usize {
+            word.unwrap().len()
+        }
+
+        #[test]
+        fn probes_preserve_generic_method_result_context() {
+            assert_eq!(IndirectContext::new().parse("www").unwrap(), 3);
+            let actual = ContextualResultContext::new().parse("aaa").unwrap();
+            assert_eq!(actual, (Some(String::from("aaa")), false));
+            assert_eq!(MappedContext::new().parse(";").unwrap(), 9);
+            assert_eq!(MappedContext::new().parse("(zzz);").unwrap(), 0);
+        }
+    }
+}
+
+#[test]
+fn consuming_queries_keep_vector_contents_and_fallible_copies() {
+    let input = "abcdefghijklmnopqrstuvwxyz!";
+    let score = |s: &str| {
+        s.char_indices()
+            .map(|(i, c)| (i + 1) * c as usize)
+            .sum::<usize>()
+    };
+    inject(|| {
+        let mut ctx = consuming_queries::ScoreContext::try_new_in(Budget(47))?;
+        ctx.feed_many(&input[..12]).map_err(failure)?;
+        let mut copy = ctx.try_clone()?;
+        assert_eq!(copy.parse("!").map_err(failure)?, score(&input[..12]));
+        assert_eq!(
+            ctx.parse(&input[12..]).map_err(failure)?,
+            score(&input[..26])
+        );
+        Ok(())
+    });
+    for (s, expected) in [("?", false), ("x?", true), ("other?", false)] {
+        assert_eq!(
+            consuming_queries::FlagContext::new().parse(s).unwrap(),
+            expected
+        );
+    }
+    for (s, expected) in [(";", 9), ("(abc);", score("abc"))] {
+        assert_eq!(
+            consuming_queries::OptionalContext::new().parse(s).unwrap(),
+            expected
+        );
+    }
+}
+
 mod count_run {
     // Different actions consume the same token class. Escapes end the
     // plain suffix and may still produce a single logical element.

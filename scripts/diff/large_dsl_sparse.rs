@@ -1073,6 +1073,35 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
         *self as usize
     }
 }
+const __RUSTYLR_COUNT_61: ::core::primitive::bool = {
+    #[allow(unused_imports)]
+    use ::rusty_lr::parser::semantic_value::count::{Fallback as _, InferOutput as _};
+    const fn __rustylr_borrows<
+        __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+    >() -> ::core::primitive::bool {
+        true
+            && ::rusty_lr::parser::semantic_value::count::borrows::<
+                ::rusty_lr::__prelude::Vec<DslToken, __RustyLRAllocator>,
+                _,
+            >(|__xs, __go, __never| {
+                let mut __out = ::core::option::Option::None;
+                if __go {
+                    __out = ::core::option::Option::Some(|| {
+                        ::rusty_lr::parser::semantic_value::count::QueryResult(
+                                __xs.len(),
+                                0usize,
+                            )
+                            .__rustylr_hint()
+                    });
+                    let _ = &__out;
+                    match __never {}
+                }
+                __out
+            })
+    }
+    ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY
+        && __rustylr_borrows::<::rusty_lr::__prelude::Global>()
+};
 /// enum for each non-terminal and terminal symbol, that actually hold data
 #[rustfmt::skip]
 #[allow(unused_braces, unused_parens, non_snake_case, non_camel_case_types)]
@@ -1107,22 +1136,14 @@ pub type __Data<__RustyLRAllocator> = __RustyLRData<
     Option<DslToken>,
     Option<u64>,
     <::rusty_lr::parser::semantic_value::count::Select<
-        {
-            #[allow(unused_imports)]
-            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
-            ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY
-        },
+        __RUSTYLR_COUNT_61,
     > as ::rusty_lr::parser::semantic_value::count::Storage<
         DslToken,
         __RustyLRAllocator,
     >>::List,
     Option<
         <::rusty_lr::parser::semantic_value::count::Select<
-            {
-                #[allow(unused_imports)]
-                use ::rusty_lr::parser::semantic_value::count::Fallback as _;
-                ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY
-            },
+            __RUSTYLR_COUNT_61,
         > as ::rusty_lr::parser::semantic_value::count::Storage<
             DslToken,
             __RustyLRAllocator,
@@ -1175,6 +1196,392 @@ for ScriptExtracter {
 impl<
     __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
 > __Data<__RustyLRAllocator> {
+    #[allow(dead_code)]
+    fn __check_action_0(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut items = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                items
+                    .into_iter()
+                    .fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_10(
+        __input_0: Option<DslToken>,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __input_2: Option<u64>,
+        __input_3: Option<u64>,
+        __input_4: Option<u64>,
+        __input_5: Option<u64>,
+        __input_6: Option<u64>,
+        __input_7: Option<u64>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut dist = __input_0;
+        let mut projs = __input_1;
+        let mut from_c = __input_2;
+        let mut where_c = __input_3;
+        let mut group_c = __input_4;
+        let mut having_c = __input_5;
+        let mut order_c = __input_6;
+        let mut limit_c = __input_7;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let p = projs.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (dist.is_some() as u64)
+                    .wrapping_add(p)
+                    .wrapping_add(from_c.unwrap_or(0))
+                    .wrapping_add(where_c.unwrap_or(0))
+                    .wrapping_add(group_c.unwrap_or(0))
+                    .wrapping_add(having_c.unwrap_or(0))
+                    .wrapping_add(order_c.unwrap_or(0))
+                    .wrapping_add(limit_c.unwrap_or(0))
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_13(
+        __input_0: u64,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut tbl = __input_0;
+        let mut joins = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ joins.into_iter().fold(tbl, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_24(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut cols = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ cols.into_iter().fold(202u64, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_26(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut items = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ items.into_iter().fold(404u64, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_31(
+        __input_0: DslToken,
+        __input_1: Option<Vec<DslToken, __RustyLRAllocator>>,
+        __input_2: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut tbl = __input_0;
+        let mut cols = __input_1;
+        let mut rows = __input_2;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = tbl else { unreachable!() };
+                let c = cols.map_or(0u64, |v| v.len() as u64);
+                let r = rows.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (id as u64).wrapping_add(c).wrapping_add(r)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_32(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut vals = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ vals.into_iter().fold(0u64, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_33(
+        __input_0: DslToken,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __input_2: Option<u64>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut tbl = __input_0;
+        let mut assigns = __input_1;
+        let mut w = __input_2;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = tbl else { unreachable!() };
+                let a = assigns.into_iter().fold(0u64, |x, y| x.wrapping_add(y));
+                (id as u64).wrapping_add(a).wrapping_add(w.unwrap_or(0))
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_36(
+        __input_0: DslToken,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut name = __input_0;
+        let mut cols = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = name else { unreachable!() };
+                let c = cols.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (id as u64).wrapping_add(c)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_37(
+        __input_0: DslToken,
+        __input_1: u64,
+        __input_2: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut name = __input_0;
+        let mut ty = __input_1;
+        let mut cons = __input_2;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = name else { unreachable!() };
+                let c = cons.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (id as u64).wrapping_add(ty).wrapping_add(c)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_42(
+        __input_0: Option<DslToken>,
+        __input_1: DslToken,
+        __input_2: DslToken,
+        __input_3: Vec<DslToken, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut u = __input_0;
+        let mut name = __input_1;
+        let mut tbl = __input_2;
+        let mut cols = __input_3;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(nid) = name else { unreachable!() };
+                let DslToken::Ident(tid) = tbl else { unreachable!() };
+                (u.is_some() as u64)
+                    .wrapping_add(nid as u64)
+                    .wrapping_add(tid as u64)
+                    .wrapping_add(cols.len() as u64)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_43(
+        __input_0: DslToken,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __input_2: Option<u64>,
+        __input_3: u64,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut name = __input_0;
+        let mut params = __input_1;
+        let mut ret = __input_2;
+        let mut body = __input_3;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = name else { unreachable!() };
+                let p = params.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (id as u64)
+                    .wrapping_add(p)
+                    .wrapping_add(ret.unwrap_or(0))
+                    .wrapping_add(body)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_45(
+        __input_0: DslToken,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut name = __input_0;
+        let mut fields = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = name else { unreachable!() };
+                let f = fields.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (id as u64).wrapping_add(f)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_47(
+        __input_0: DslToken,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut name = __input_0;
+        let mut vars = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = name else { unreachable!() };
+                let v = vars.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+                (id as u64).wrapping_add(v)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_48(
+        __input_0: DslToken,
+        __input_1: Option<Vec<u64, __RustyLRAllocator>>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut name = __input_0;
+        let mut payload = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let DslToken::Ident(id) = name else { unreachable!() };
+                let p = payload
+                    .map_or(
+                        0u64,
+                        |vs| vs.into_iter().fold(0u64, |a, b| a.wrapping_add(b)),
+                    );
+                (id as u64).wrapping_add(p)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_51(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut elems = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ elems.into_iter().fold(0u64, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_52(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut stmts = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                stmts.into_iter().fold(1u64, |a, b| a.wrapping_mul(13).wrapping_add(b))
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_57(
+        __input_0: u64,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut scrut = __input_0;
+        let mut arms = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let a = arms.into_iter().fold(0u64, |x, y| x.wrapping_add(y));
+                scrut.wrapping_add(a)
+            })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_79(
+        __input_0: u64,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut e = __input_0;
+        let mut items = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ items.into_iter().fold(e, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_80(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __input_1: Option<u64>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut whens = __input_0;
+        let mut els = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ whens.into_iter().fold(els.unwrap_or(0), |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_84(
+        __input_0: u64,
+        __input_1: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut base = __input_0;
+        let mut args = __input_1;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ args.into_iter().fold(base, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
+    #[allow(dead_code)]
+    fn __check_action_91(
+        __input_0: Vec<u64, __RustyLRAllocator>,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
+        allocator: __RustyLRAllocator,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let mut elems = __input_0;
+        let _ = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ elems.into_iter().fold(5u64, |a, b| a.wrapping_add(b)) })
+        })()?;
+        Ok(())
+    }
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
         stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
@@ -1227,11 +1634,7 @@ impl<
     fn __take__variant4<const KEEP: bool>(
         stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> <::rusty_lr::parser::semantic_value::count::Select<
-        {
-            #[allow(unused_imports)]
-            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
-            ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY
-        },
+        __RUSTYLR_COUNT_61,
     > as ::rusty_lr::parser::semantic_value::count::Storage<
         DslToken,
         __RustyLRAllocator,
@@ -1249,11 +1652,7 @@ impl<
         stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> Option<
         <::rusty_lr::parser::semantic_value::count::Select<
-            {
-                #[allow(unused_imports)]
-                use ::rusty_lr::parser::semantic_value::count::Fallback as _;
-                ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY
-            },
+            __RUSTYLR_COUNT_61,
         > as ::rusty_lr::parser::semantic_value::count::Storage<
             DslToken,
             __RustyLRAllocator,
@@ -1278,7 +1677,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -1303,19 +1702,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut q = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1336,19 +1735,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut ins = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1369,19 +1768,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut upd = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1402,19 +1801,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut del = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1435,19 +1834,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut ddl = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1468,19 +1867,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut idx = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1501,7 +1900,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -1526,7 +1925,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -1551,7 +1950,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -1576,45 +1975,45 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 5usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 6usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 7usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 8usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 9);
+            __location_stack.truncate(Vec::len(__location_stack) - 9);
         }
         let mut limit_c = Self::__take__variant3::<false>(__data_stack);
         let mut order_c = Self::__take__variant3::<false>(__data_stack);
@@ -1653,7 +2052,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -1677,17 +2076,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut alias = Self::__take__variant2::<false>(__data_stack);
         let mut e = Self::__take__variant1::<true>(__data_stack);
@@ -1716,21 +2115,21 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut joins = Self::__take__variant1::<false>(__data_stack);
         let mut tbl = Self::__take__variant1::<false>(__data_stack);
@@ -1753,17 +2152,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut alias = Self::__take__variant2::<false>(__data_stack);
         let mut name = Self::__take__terminals::<true>(__data_stack);
@@ -1793,32 +2192,32 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
         let mut alias = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(Vec::len(__data_stack) - 2);
         let mut sub = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -1842,28 +2241,28 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
         let mut cond = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut tbl = Self::__take__variant1::<false>(__data_stack);
         let mut kind = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
@@ -1885,7 +2284,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -1909,19 +2308,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 2 })
@@ -1941,19 +2340,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 3 })
@@ -1973,23 +2372,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(Vec::len(__data_stack) - 2);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 4 })
@@ -2009,19 +2408,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 5 })
@@ -2041,23 +2440,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(Vec::len(__data_stack) - 2);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 6 })
@@ -2077,17 +2476,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut cond = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -2109,24 +2508,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut cols = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ cols.wrapping_add(202u64) })
@@ -2146,17 +2545,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut cond = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -2178,24 +2577,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut items = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items.wrapping_add(404u64) })
@@ -2215,17 +2614,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut dir = Self::__take__variant3::<false>(__data_stack);
         let mut e = Self::__take__variant1::<true>(__data_stack);
@@ -2248,7 +2647,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -2272,7 +2671,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -2296,21 +2695,21 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut off = Self::__take__variant2::<false>(__data_stack);
         let mut lim = Self::__take__terminals::<false>(__data_stack);
@@ -2340,44 +2739,44 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant5(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 5usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 6);
+            __location_stack.truncate(Vec::len(__location_stack) - 6);
         }
         let mut rows = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut cols = Self::__take__variant5::<false>(__data_stack);
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = tbl else { unreachable!() };
-                let c = cols.map_or(0u64, |v| { v.len() as u64 });
+                let c = cols.map_or(0u64, |v| v.len() as u64);
                 let r = { rows.wrapping_add(0u64) };
                 (id as u64).wrapping_add(c).wrapping_add(r)
             })
@@ -2397,23 +2796,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut vals = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -2434,33 +2833,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
         let mut w = Self::__take__variant3::<false>(__data_stack);
         let mut assigns = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -2485,24 +2884,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut val = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut col = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -2526,29 +2925,29 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
         let mut w = Self::__take__variant3::<false>(__data_stack);
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
@@ -2571,39 +2970,39 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 5usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 6);
+            __location_stack.truncate(Vec::len(__location_stack) - 6);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut cols = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
@@ -2627,21 +3026,21 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut cons = Self::__take__variant1::<false>(__data_stack);
         let mut ty = Self::__take__variant1::<false>(__data_stack);
@@ -2669,19 +3068,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1 })
@@ -2701,20 +3100,20 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
                 __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(Vec::len(__data_stack) - 2);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 2 })
@@ -2734,13 +3133,13 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
                 __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 3 })
@@ -2760,17 +3159,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut e = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -2792,53 +3191,53 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant4(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 5usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 6usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 7usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 8usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 9);
+            __location_stack.truncate(Vec::len(__location_stack) - 9);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut cols = Self::__take__variant4::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut u = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -2848,7 +3247,7 @@ impl<
                 (u.is_some() as u64)
                     .wrapping_add(nid as u64)
                     .wrapping_add(tid as u64)
-                    .wrapping_add({ cols.len() as u64 })
+                    .wrapping_add(cols.len() as u64)
             })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2866,43 +3265,43 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 5usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 6usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 7);
+            __location_stack.truncate(Vec::len(__location_stack) - 7);
         }
         let mut body = Self::__take__variant1::<false>(__data_stack);
         let mut ret = Self::__take__variant3::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut params = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -2930,28 +3329,28 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
         let mut ty = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         let mut m = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
@@ -2976,33 +3375,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut fields = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3027,24 +3426,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut ty = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3068,33 +3467,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut vars = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3119,17 +3518,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut payload = Self::__take__variant3::<false>(__data_stack);
         let mut name = Self::__take__terminals::<true>(__data_stack);
@@ -3156,7 +3555,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -3184,33 +3583,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut len = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut inner = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3234,23 +3633,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut elems = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3271,23 +3670,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut stmts = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3308,41 +3707,41 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 5usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 6usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 7);
+            __location_stack.truncate(Vec::len(__location_stack) - 7);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut val = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut ty = Self::__take__variant3::<false>(__data_stack);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         let mut m = Self::__take__variant2::<false>(__data_stack);
@@ -3371,25 +3770,25 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
         let mut else_b = Self::__take__variant3::<false>(__data_stack);
         let mut then_b = Self::__take__variant1::<false>(__data_stack);
@@ -3413,21 +3812,21 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut body = Self::__take__variant1::<false>(__data_stack);
         let mut cond = Self::__take__variant1::<false>(__data_stack);
@@ -3450,33 +3849,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
         let mut body = Self::__take__variant1::<false>(__data_stack);
         let mut iter = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut var = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3500,33 +3899,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut arms = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut scrut = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3550,23 +3949,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut val = Self::__take__variant3::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3587,19 +3986,19 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3620,24 +4019,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut body = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut pat = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3658,7 +4057,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -3686,7 +4085,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -3714,24 +4113,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut p2 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut p1 = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3752,24 +4151,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3790,24 +4189,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3828,24 +4227,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3866,24 +4265,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3904,24 +4303,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3942,24 +4341,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -3980,24 +4379,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4018,24 +4417,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4056,24 +4455,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4094,24 +4493,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4132,24 +4531,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4170,24 +4569,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4208,24 +4607,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut b = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4246,21 +4645,21 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
                 __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut e = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ !e })
@@ -4280,29 +4679,29 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut n = Self::__take__variant2::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4323,33 +4722,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut items = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(Vec::len(__data_stack) - 2);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4370,27 +4769,27 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut els = Self::__take__variant3::<false>(__data_stack);
         let mut whens = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -4412,28 +4811,28 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
         let mut v = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut c = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4454,24 +4853,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut field = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut base = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4495,29 +4894,29 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut idx = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut base = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4538,29 +4937,29 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
+            __location_stack.truncate(Vec::len(__location_stack) - 4);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut args = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut base = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4581,7 +4980,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -4609,7 +5008,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -4637,7 +5036,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -4665,7 +5064,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -4689,7 +5088,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -4713,7 +5112,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -4737,23 +5136,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut e = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = e;
@@ -4771,23 +5170,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut elems = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
@@ -4808,7 +5207,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -4835,17 +5234,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut A = Self::__take__variant1::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
@@ -4891,24 +5290,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -4935,7 +5334,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -4972,7 +5371,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5009,7 +5408,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5046,7 +5445,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5083,7 +5482,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5120,7 +5519,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5157,17 +5556,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut __token1 = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -5186,7 +5585,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -5223,17 +5622,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut A = Self::__take__variant1::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
@@ -5277,24 +5676,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5321,24 +5720,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5365,7 +5764,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5402,17 +5801,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut __token1 = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -5431,7 +5830,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -5468,23 +5867,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant4(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut __token1 = Self::__take__variant4::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = __token1;
@@ -5502,7 +5901,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant4(_)))
             );
         }
@@ -5539,24 +5938,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5583,24 +5982,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5627,24 +6026,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5671,17 +6070,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut A = Self::__take__variant1::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
@@ -5740,24 +6139,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5799,17 +6198,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -5828,7 +6227,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -5880,24 +6279,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5939,24 +6338,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -5983,24 +6382,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -6027,23 +6426,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = __token1;
@@ -6061,7 +6460,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -6098,7 +6497,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -6123,17 +6522,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut A = Self::__take__variant1::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
@@ -6179,17 +6578,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -6208,7 +6607,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -6245,17 +6644,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -6274,7 +6673,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -6311,24 +6710,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
             Self::__variant1(__rustylr_items) => {
@@ -6355,7 +6754,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -6407,17 +6806,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut A = Self::__take__variant1::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
@@ -6446,17 +6845,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut __token1 = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
@@ -6475,7 +6874,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -6576,16 +6975,29 @@ impl<
                 }
                 Self::__variant4(__value) => {
                     Self::__variant4(
-                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                        ::rusty_lr::parser::semantic_value::count::Repetition::<
+                            DslToken,
+                        >::copy(
+                            __value,
+                            |__item| {
+                                (&::rusty_lr::parser::allocation::Leaf(__item)).copy_value()
+                            },
+                        )?,
                     )
                 }
                 Self::__variant5(__value) => {
                     Self::__variant5(
                         match __value {
-                            Some(__item) => {
+                            Some(__value) => {
                                 Some(
-                                    (&::rusty_lr::parser::allocation::Leaf(__item))
-                                        .copy_value()?,
+                                    ::rusty_lr::parser::semantic_value::count::Repetition::<
+                                        DslToken,
+                                    >::copy(
+                                        __value,
+                                        |__item| {
+                                            (&::rusty_lr::parser::allocation::Leaf(__item)).copy_value()
+                                        },
+                                    )?,
                                 )
                             }
                             None => None,
@@ -7675,31 +8087,19 @@ impl<
                 };
                 let __res = {
                     let mut __list: <::rusty_lr::parser::semantic_value::count::Select<
-                        {
-                            #[allow(unused_imports)]
-                            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
-                            ::rusty_lr::parser::semantic_value::count::Probe::<
-                                DslToken,
-                            >::IS_COPY
-                        },
+                        __RUSTYLR_COUNT_61,
                     > as ::rusty_lr::parser::semantic_value::count::Storage<
                         DslToken,
                         __RustyLRAllocator,
                     >>::List = <<::rusty_lr::parser::semantic_value::count::Select<
-                        {
-                            #[allow(unused_imports)]
-                            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
-                            ::rusty_lr::parser::semantic_value::count::Probe::<
-                                DslToken,
-                            >::IS_COPY
-                        },
+                        __RUSTYLR_COUNT_61,
                     > as ::rusty_lr::parser::semantic_value::count::Storage<
                         DslToken,
                         __RustyLRAllocator,
                     >>::List as ::rusty_lr::parser::semantic_value::Column<
                         _,
                     >>::empty_in(__rustylr_allocator);
-                    __list.push_value(__elem)?;
+                    (&mut __list).push_value(__elem)?;
                     __list
                 };
                 *slot = Self::__variant4(__res);
@@ -7883,7 +8283,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -7904,7 +8304,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -7923,7 +8323,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -7942,7 +8342,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -7961,7 +8361,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -7980,7 +8380,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -7994,7 +8394,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8013,7 +8413,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8032,7 +8432,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8051,7 +8451,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8070,7 +8470,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8089,7 +8489,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8108,7 +8508,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8127,7 +8527,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8146,7 +8546,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8167,7 +8567,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8186,7 +8586,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
@@ -8228,20 +8628,16 @@ impl<
     "(colon, TypeExpr)?", "(kw_else, Block)?", "(kw_else, Expr)?",
     "(lparen, $sep(TypeExpr, comma, +), rparen)?", "Expr?", "FromClause?",
     "GroupClause?", "HavingClause?", "LimitClause?", "OrderClause?", "OrderDir?",
-    "WhereClause?"]), (< ::rusty_lr::parser::semantic_value::count::Select < {
-    #[allow(unused_imports)] use ::rusty_lr::parser::semantic_value::count::Fallback as
-    _; ::rusty_lr::parser::semantic_value::count::Probe:: < DslToken > ::IS_COPY } > as
+    "WhereClause?"]), (< ::rusty_lr::parser::semantic_value::count::Select <
+    __RUSTYLR_COUNT_61 > as ::rusty_lr::parser::semantic_value::count::Storage <
+    DslToken, __RustyLRAllocator >> ::List, if __RUSTYLR_COUNT_61 { "Count" } else {
+    "Vec<DslToken, $allocator>" }, false, & ["$sep(ident, comma, +)",
+    "(lparen, $sep(ident, comma, +), rparen)"]), (Option < <
+    ::rusty_lr::parser::semantic_value::count::Select < __RUSTYLR_COUNT_61 > as
     ::rusty_lr::parser::semantic_value::count::Storage < DslToken, __RustyLRAllocator >>
-    ::List,
-    "<::rusty_lr::parser::semantic_value::count::Select<{#[allow(unused_imports)]use::rusty_lr::parser::semantic_value::count::Fallback as _; ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY}>as::rusty_lr::parser::semantic_value::count::Storage<DslToken, $allocator>>::List",
-    false, & ["$sep(ident, comma, +)", "(lparen, $sep(ident, comma, +), rparen)"]),
-    (Option < < ::rusty_lr::parser::semantic_value::count::Select < {
-    #[allow(unused_imports)] use ::rusty_lr::parser::semantic_value::count::Fallback as
-    _; ::rusty_lr::parser::semantic_value::count::Probe:: < DslToken > ::IS_COPY } > as
-    ::rusty_lr::parser::semantic_value::count::Storage < DslToken, __RustyLRAllocator >>
-    ::List >,
-    "Option<<::rusty_lr::parser::semantic_value::count::Select<{#[allow(unused_imports)]use::rusty_lr::parser::semantic_value::count::Fallback as _; ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY}>as::rusty_lr::parser::semantic_value::count::Storage<DslToken, $allocator>>::List>",
-    false, & ["(lparen, $sep(ident, comma, +), rparen)?"])
+    ::List >, if __RUSTYLR_COUNT_61 { "Option<Count>" } else {
+    "Option<Vec<DslToken, $allocator>>" }, false, &
+    ["(lparen, $sep(ident, comma, +), rparen)?"])
 }
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<

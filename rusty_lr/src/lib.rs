@@ -241,6 +241,23 @@
 //! # }
 //! ```
 //!
+//! A specialized list still has to pass Rust's original method lookup.
+//! Here a second trait makes `xs.into_iter()` ambiguous even if the
+//! parser could otherwise fold the numbers as they arrive.
+#![cfg_attr(feature = "derive", doc = "```compile_fail,E0034")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! trait AlsoIntoIter { fn into_iter(self); }
+//! impl<A: std::alloc::Allocator> AlsoIntoIter for Vec<u16, A> {
+//!     fn into_iter(self) {}
+//! }
+//! # rusty_lr::lr1! {
+//! %tokentype char;
+//! %start Sum;
+//! Sum(u16): xs=Item+ { xs.into_iter().fold(0u16, |a, b| a.wrapping_add(b)) };
+//! Item(u16): 'a' { 1u16 };
+//! # }
+//! ```
+//!
 //! A valueless action still reports a forgotten `?` under `deny(unused_must_use)`.
 #![cfg_attr(feature = "derive", doc = "```compile_fail")]
 #![cfg_attr(not(feature = "derive"), doc = "```ignore")]

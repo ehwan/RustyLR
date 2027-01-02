@@ -1600,6 +1600,13 @@ impl Grammar {
         } else {
             quote!(Vec<Self,__RustyLRAllocator>)
         };
+        // User actions may import a consuming len(self) for every Vec<T, A>.
+        // Internal stack operations must never dispatch to that trait.
+        let stack_len = if split {
+            quote!(__Payloads::len)
+        } else {
+            quote!(Vec::len)
+        };
         use rusty_lr_core::Symbol;
         use rusty_lr_core::TerminalSymbol;
 
@@ -1636,7 +1643,7 @@ impl Grammar {
         // for consistent output
         let mut variant_names_in_order = Vec::new();
 
-        let discard_one = quote! { __data_stack.truncate(__data_stack.len() - 1); };
+        let discard_one = quote! { __data_stack.truncate(#stack_len(__data_stack) - 1); };
 
         let mut terminal_data_used = false;
 
@@ -1654,6 +1661,10 @@ impl Grammar {
         }
 
         let lists = list::Lists::analyze(self, |_, _| {});
+        if !split {
+            stream.extend(lists.guards(module_prefix));
+        }
+        let mut count_copies = std::collections::BTreeMap::new();
         #[cfg(feature = "certificate-data")]
         let mut capture = _capture.map(|out| {
             out.record_layout(&lists);
@@ -1681,6 +1692,17 @@ impl Grammar {
                             new_variant_name
                         })
                         .clone();
+                    if let Some(acc) = lists.storage.get(&nt)
+                        && let Some(copy) = acc.copy_count(
+                            module_prefix,
+                            nonterm.nonterm_type
+                                == Some(
+                                    rusty_lr_core::parser::nonterminal::NonTerminalType::Optional,
+                                ),
+                        )
+                    {
+                        count_copies.insert(variant_name.clone(), copy);
+                    }
                     variant_names_for_nonterm.push(variant_name);
                 }
                 _ => {
@@ -1688,6 +1710,30 @@ impl Grammar {
                 }
             }
         }
+
+        // Both the tagged stack and columns must copy the selected storage.
+        // A count projection can still resolve to a real Vec at the use site.
+        let copy_variant = |variant: &Ident, ty: &TokenStream, boxed: bool| {
+            if let Some(copy) = count_copies.get(variant) {
+                debug_assert!(!boxed);
+                return copy.clone();
+            }
+            let prefix = quote!(#module_prefix::parser::allocation);
+            let value = if boxed {
+                quote!(__item)
+            } else {
+                quote!(__value)
+            };
+            let element = match syn::parse2::<syn::Type>(ty.clone()) {
+                Ok(t) => clone_payload(&prefix, &t, value),
+                Err(_) => quote!((&#prefix::Leaf(#value)).copy_value()?),
+            };
+            if boxed {
+                quote!(#prefix::copy_box(__value,|__item|Ok(#element))?)
+            } else {
+                element
+            }
+        };
 
         // Maps tokens to their corresponding variant names. If the token holds no data, it maps to `Empty`.
         let token_to_variant_name = |token: Symbol<TerminalSymbol<usize>, usize>| match token {
@@ -1719,7 +1765,7 @@ impl Grammar {
         let mut fn_reduce_for_each_rule_stream = if split {
             TokenStream::new()
         } else {
-            self.elided_action_checks()
+            self.elided_action_checks(&lists)
         };
 
         for (i, action) in self.custom_reduce_actions.iter().enumerate() {
@@ -1956,7 +2002,7 @@ impl Grammar {
                                 reduce_action_case_streams.extend(quote!{
                                     #rule_index=>{
                                         if #len > 1 && !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                                            location_stack.truncate(location_stack.len()-#len);
+                                            location_stack.truncate(Vec::len(location_stack)-#len);
                                         }
                                         debug_assert!(push_data);
                                         Ok(())
@@ -2011,7 +2057,7 @@ impl Grammar {
                                 debug_assert!(
                                     matches!(
                                             __data_stack.get(
-                                                __data_stack.len()-1-#token_index_from_end
+                                                #stack_len(__data_stack)-1-#token_index_from_end
                                         ),
                                         Some(&#data_enum_typename::Empty)
                                     )
@@ -2022,7 +2068,7 @@ impl Grammar {
                                 debug_assert!(
                                     matches!(
                                             __data_stack.get(
-                                                __data_stack.len()-1-#token_index_from_end
+                                                #stack_len(__data_stack)-1-#token_index_from_end
                                         ),
                                         Some(&#data_enum_typename::#variant_name(_))
                                     )
@@ -2033,7 +2079,7 @@ impl Grammar {
                                 debug_assert!(
                                     matches!(
                                             __data_stack.get(
-                                                __data_stack.len()-1-#token_index_from_end
+                                                #stack_len(__data_stack)-1-#token_index_from_end
                                         ),
                                         Some(&#data_enum_typename::#variant_name(_) | &#data_enum_typename::Empty)
                                     )
@@ -2198,7 +2244,7 @@ impl Grammar {
                                             syn::Index::from(consecutive_unneeded);
                                         extract_data_stream.extend(quote! {
                                             if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                                                __location_stack.truncate(__location_stack.len() - #consecutive_unneeded);
+                                                __location_stack.truncate(Vec::len(__location_stack) - #consecutive_unneeded);
                                             }
                                         });
                                     }
@@ -2226,7 +2272,7 @@ impl Grammar {
                                 let consecutive_unneeded = syn::Index::from(consecutive_unneeded);
                                 extract_data_stream.extend(quote! {
                                     if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                                        __location_stack.truncate(__location_stack.len() - #consecutive_unneeded);
+                                        __location_stack.truncate(Vec::len(__location_stack) - #consecutive_unneeded);
                                     }
                                 });
                             }
@@ -2246,7 +2292,7 @@ impl Grammar {
                                         let consecutive_unneeded =
                                             syn::Index::from(consecutive_unneeded);
                                         extract_data_stream.extend(quote! {
-                                            __data_stack.truncate(__data_stack.len() - #consecutive_unneeded);
+                                            __data_stack.truncate(#stack_len(__data_stack) - #consecutive_unneeded);
                                         });
                                     }
                                     consecutive_unneeded = 0;
@@ -2318,7 +2364,7 @@ impl Grammar {
                             } else {
                                 let consecutive_unneeded = syn::Index::from(consecutive_unneeded);
                                 extract_data_stream.extend(quote! {
-                                    __data_stack.truncate(__data_stack.len() - #consecutive_unneeded);
+                                    __data_stack.truncate(#stack_len(__data_stack) - #consecutive_unneeded);
                                 });
                             }
                         }
@@ -2507,7 +2553,7 @@ impl Grammar {
                                 && (self.is_u8 || self.is_char)
                                 && !self.is_tokentype_boxed
                                 && !nonterm.ruletype_boxed
-                                && list.is_some_and(|acc| acc.scalar_count())
+                                && let Some(acc) = list.filter(|acc| acc.scalar_count())
                                 && *vec_idx == 0
                                 && *elem_idx == 1
                                 && rule.tokens.len() == 2
@@ -2520,15 +2566,15 @@ impl Grammar {
                                     .all(|t| t.reduce_action_chains.is_empty())
                             {
                                 let variant = &variant_names_for_nonterm[nonterm_idx];
-                                count_appends.insert(
-                                    rule_index,
-                                    quote! {
-                                        match values.last_mut().unwrap() {
-                                            Self::#variant(count) => *count += __n,
-                                            _=> unreachable!(),
-                                        }
-                                    },
-                                );
+                                let ty = &acc.ty;
+                                let accessor = quote!(<#ty as #module_prefix::parser::semantic_value::count::Repetition<#token_typename>>::COUNTER);
+                                let slot = quote! {
+                                    match values.last_mut().unwrap() {
+                                        Self::#variant(list) => list,
+                                        _ => unreachable!(),
+                                    }
+                                };
+                                count_appends.insert(rule_index, (accessor, slot));
                             }
                             let vec_ident = rule.token_binding_ident(*vec_idx);
                             let elem_ident = rule.token_binding_ident(*elem_idx);
@@ -2866,9 +2912,9 @@ impl Grammar {
             } else {
                 quote! {
                     if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                        location_stack.truncate(location_stack.len() - #rhs_len);
+                        location_stack.truncate(Vec::len(location_stack) - #rhs_len);
                     }
-                    let new_len = data_stack.len() - #rhs_len;
+                    let new_len = #stack_len(data_stack) - #rhs_len;
                     data_stack.truncate(new_len + 1);
                     #clear_slot
                     Ok(())
@@ -3041,19 +3087,7 @@ impl Grammar {
                     let tag = syn::Index::from(idx + 1);
                     let offset = format_ident!("__column_{}", idx);
                     offsets.extend(quote!(let mut #offset=0usize;));
-                    let prefix = quote!(#module_prefix::parser::allocation);
-                    let value = if *boxed {
-                        quote!(__item)
-                    } else {
-                        quote!(__value)
-                    };
-                    let mut element = match syn::parse2::<syn::Type>(typename.clone()) {
-                        Ok(ty) => clone_payload(&prefix, &ty, value),
-                        Err(_) => quote!((&#prefix::Leaf(#value)).copy_value()?),
-                    };
-                    if *boxed {
-                        element = quote!(#prefix::copy_box(__value,|__item|Ok(#element))?);
-                    }
+                    let element = copy_variant(variant_name, typename, *boxed);
                     snapshot_arms.extend(quote!(#tag=>{
                         let __value=&self.#variant_name[#offset];
                         #offset+=1;
@@ -3342,7 +3376,7 @@ impl Grammar {
                             _ => unreachable!(),
                         };
                         if pop_extra > 0 {
-                            let new_len = data_stack.len() - pop_extra;
+                            let new_len = Vec::len(data_stack) - pop_extra;
                             data_stack.truncate(new_len);
                         }
                         match data_stack.last_mut().unwrap() {
@@ -3438,7 +3472,7 @@ impl Grammar {
                         fn __tag<I:#module_prefix::parser::table::Index>(&self,_states:&[I],i:usize)->usize {
                             self.tags[i] as usize
                         }
-                        fn len(&self)->usize{self.tags.len()}
+                        fn len(&self)->usize{Vec::len(&self.tags)}
                         #[inline(always)]
                         fn truncate(&mut self,n:usize){
                             while self.len()>n {
@@ -3550,18 +3584,7 @@ impl Grammar {
         let allocation = quote!(#module_prefix::parser::allocation);
         let copy_prefix = inline_prefix.then(|| quote!(Self::__Prefix(xs)=>Self::__Prefix(*xs),));
         let copies = variant_names_in_order.iter().map(|(variant, ty, boxed)| {
-            let v = if *boxed {
-                quote!(__item)
-            } else {
-                quote!(__value)
-            };
-            let mut expr = match syn::parse2::<syn::Type>(ty.clone()) {
-                Ok(t) => clone_payload(&allocation, &t, v),
-                Err(_) => quote!((&#allocation::Leaf(#v)).copy_value()?),
-            };
-            if *boxed {
-                expr = quote!(#allocation::copy_box(__value,|__item|Ok(#expr))?);
-            }
+            let expr = copy_variant(variant, ty, *boxed);
             quote!(Self::#variant(__value)=>Self::#variant(#expr),)
         });
         let merge_methods = self.emit_merges(&variant_names_for_nonterm);
@@ -3634,6 +3657,7 @@ impl Grammar {
             &variant_names_in_order,
             &variant_names_for_nonterm,
             &terminal_variant_name,
+            &lists,
         ));
     }
 

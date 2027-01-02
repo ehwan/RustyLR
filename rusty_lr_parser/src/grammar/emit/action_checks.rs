@@ -13,7 +13,7 @@ pub(crate) struct ActionCheck {
     // Named and positional references to one slot share one owned value.
     bindings: Vec<(String, Option<String>, TokenStream)>,
     body: TokenStream,
-    result: Option<TokenStream>,
+    pub(super) result: Option<TokenStream>,
 }
 
 impl Grammar {
@@ -80,7 +80,7 @@ impl Grammar {
         }
     }
 
-    pub(super) fn elided_action_checks(&self) -> TokenStream {
+    pub(super) fn elided_action_checks(&self, lists: &super::list::Lists) -> TokenStream {
         let mut live = vec![false; self.action_checks.len()];
         for rule in self.nonterminals.iter().flat_map(|nt| &nt.rules) {
             if rule.is_used
@@ -107,7 +107,10 @@ impl Grammar {
             },
         ) in self.action_checks.iter().enumerate()
         {
-            if live[i] {
+            // A surviving action can also change representation. In
+            // particular an integer fold no longer contains the source
+            // iterator call and a count can be Copy even though Vec is not.
+            if live[i] && !lists.specialized.contains(&i) {
                 continue;
             }
             let method = format_ident!("__check_action_{i}");

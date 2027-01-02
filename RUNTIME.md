@@ -214,12 +214,14 @@ For example, these rows come from a parser with two rules returning the same lar
 Semantic value slot: 264 bytes (alignment 8)
   stored  align  inline     box  symbols (type)
      256      1     256       8  Big, Other ([u8; 256])
-      24      8      24       8  'c'+ (Vec<char, $allocator>)
        8      8       8       8  S (usize)
+       8      8       8       8  'c'+ (Count)
        4      4       4       8  %tokentype (char)
 ```
 
-Each row groups the symbols sharing a variant after optimization. Changing only `Big` to `Big(box [u8; 256])` leaves `Other` inline. Changing both to [`box`](SYNTAX.md#memory-optimization-with-box) reduced this parser's slot to 24 bytes. Regenerate and compare the first line to see the actual change. State and location stacks and heap allocations are separate. The report flags parsers that can also store payloads in separate typed columns.
+Each row groups the symbols sharing a variant after optimization. Here the action only queries the length of `'c'+`, so the [repetition](SYNTAX.md#memory-use-for-repetitions) uses a `Count`. The result of `S` has the same size but occupies a separate variant. When a query consumes the vector, the report shows the selected vector type and its layout.
+
+Changing only `Big` to `Big(box [u8; 256])` leaves `Other` inline. Changing both to [`box`](SYNTAX.md#memory-optimization-with-box) reduced this parser's slot to 16 bytes. Regenerate and compare the first line to see the actual change. State and location stacks and heap allocations are separate. The report flags parsers that can also store payloads in separate typed columns.
 
 You can enforce your own byte budget even when cross-compiling. For example, `const _: () = assert!(parser::Parser::value_sizes().slot.size() <= 64);` checks the default allocator at compile time. The report works with `no_std` and requires no input.
 
