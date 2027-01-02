@@ -282,6 +282,8 @@ private def Emission.prepare (out : Emission) : Except String Unit := do
   Marked.verify out.original out.grammar out.payload.source out.builder
   Conflict.check out.builder out.ambiguities
   checkSharing out.route.sharing out.payload.source.rules out.payload.source.states
+  ActionReads.verify out.original.ir
+  ActionReads.verify out.grammar.ir
 
 private def Emission.finish (out : Emission) (m : Encoding.Logical) : Except String Unit := do
   out.handles
@@ -402,10 +404,11 @@ private theorem join_checks {a : Except String Unit} {b : Unit → Except String
   cases a
   all_goals simp [bind, Except.bind]
 
-/-- Even a generation without a parse request checks the inverse catalogs. -/
-theorem validate_origins {records : Records} {out : Emission}
+private theorem checked_catalogs {records : Records} {out : Emission}
     (parsed : validatedPayload records = .ok out)
-    (checked : validate records = .ok ()) : Origins.Valid out.original out.transformations := by
+    (checked : validate records = .ok ()) :
+    Origins.Valid out.original out.transformations ∧
+    ActionReads.Valid out.original.ir ∧ ActionReads.Valid out.grammar.ir := by
   simp only [validate, parsed] at checked
   have ok := (Emission.checkWith_ok checked).1
   unfold Emission.prepare at ok
@@ -413,7 +416,21 @@ theorem validate_origins {records : Records} {out : Emission}
   case isFalse =>
     contradiction
   simp only [join_checks] at ok
-  exact Origins.verify_sound ok.2.1
+  obtain ⟨_, origins, _, _, _, source, target⟩ := ok
+  exact ⟨Origins.verify_sound origins, ActionReads.verify_sound source, ActionReads.verify_sound target⟩
+
+/-- Even a generation without a parse request checks the inverse catalogs. -/
+theorem validate_origins {records : Records} {out : Emission}
+    (parsed : validatedPayload records = .ok out)
+    (checked : validate records = .ok ()) : Origins.Valid out.original out.transformations := by
+  exact (checked_catalogs parsed checked).1
+
+/-- Check both endpoints even when the generator disables optimization
+    and emits no intermediate liveness snapshots. -/
+theorem validate_action_reads {records : Records} {out : Emission}
+    (parsed : validatedPayload records = .ok out) (checked : validate records = .ok ()) :
+    ActionReads.Valid out.original.ir ∧ ActionReads.Valid out.grammar.ir := by
+  exact (checked_catalogs parsed checked).2
 
 /-- All of these results use the same emitted grammar and decoded rows.
     Language checks the unfiltered rewrites. Marked also compares
@@ -451,7 +468,7 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
   rename_i linked
   unfold Emission.finish at after
   simp only [join_checks] at before after
-  obtain ⟨words, _, builder, ambiguities, merge⟩ := before
+  obtain ⟨words, _, builder, ambiguities, merge, _, _⟩ := before
   obtain ⟨handles, early, aligned, counted, physical, cls⟩ := after
   have layout : out.route.checkLayout out.payload = .ok () := by
     rw [DFS.Route.checkLayout, hm]
