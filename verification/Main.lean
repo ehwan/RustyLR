@@ -1,6 +1,6 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
-import RustyLR.SourceTree
+import RustyLR.ActionTotality
 
 open Lean RustyLR RustyLR.Generator
 
@@ -95,6 +95,66 @@ private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify syntax results: {e}"
     return 1
 
+private def contractUsage := "--check-action-contract CERT CONTRACT"
+
+private def contractCheck (files : List String) : IO UInt32 := do
+  let [cert,contract] := files | do IO.eprintln contractUsage; return 2
+  try
+    IO.ofExcept (ActionContract.verify (← document cert) (← document contract))
+    IO.println "Certified action contract"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify action contract: {e}"
+    return 1
+
+private def valueUsage := "  --check-value CERT INPUT SPEC WITNESS RESULT [--steps N]\n" ++
+  "  --check-rejection CERT INPUT SPEC WITNESS [--steps N]\n" ++
+  "  --emit-values CERT INPUT SPEC [--steps N]\n" ++
+  "  --check-values (--prefix K | --all | --single) CERT INPUT SPEC LIST [--steps N]"
+
+private inductive ValueMode where
+  | one
+  | reject
+  | emit
+  | many (req : Enumeration.Request)
+
+private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := do
+  let cert :: input :: spec :: rest := files | do IO.eprintln valueUsage; return 2
+  let need := match mode with
+    | .one => 2
+    | .emit => 0
+    | _ => 1
+  if rest.length < need then
+    IO.eprintln valueUsage
+    return 2
+  let some fuel := stepLimit (rest.drop need) | do IO.eprintln valueUsage; return 2
+  try
+    let i ← document input
+    let s ← IO.ofExcept (Path.load (← document cert) i)
+    let json ← IO.ofExcept (Json.parse (← IO.FS.readFile spec))
+    let d ← IO.ofExcept (do
+      if (json.getObjVal? "contract").isOk then
+        ActionContract.bindInput s i (← decode json)
+      else ActionResults.prepare s i (← decode json))
+    match mode with
+    | .emit =>
+      let results ← IO.ofExcept (ActionResults.collect s i d fuel none)
+      IO.println (toJson results).compress
+      return 0
+    | .many req =>
+      IO.ofExcept (ActionResults.compare s i d fuel req (← document rest[0]!))
+      IO.println "Certified ordered semantic results"
+    | .one =>
+      IO.ofExcept (ActionResults.check s i d fuel (← document rest[0]!) (some (← document rest[1]!)))
+      IO.println "Certified specified value"
+    | .reject =>
+      IO.ofExcept (ActionResults.check s i d fuel (← document rest[0]!) none)
+      IO.println "Certified specified rejection"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify semantic result: {e}"
+    return 1
+
 private inductive Mode
   | prove
   | replay (path : String)
@@ -153,6 +213,16 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--check-action-contract" :: files => return ← contractCheck files
+  | "--check-value" :: files => return ← valueCheck .one files
+  | "--check-rejection" :: files => return ← valueCheck .reject files
+  | "--emit-values" :: files => return ← valueCheck .emit files
+  | "--check-values" :: "--all" :: files => return ← valueCheck (.many .all) files
+  | "--check-values" :: "--single" :: files => return ← valueCheck (.many .single) files
+  | "--check-values" :: "--prefix" :: count :: files =>
+    let some k := count.toNat? | do IO.eprintln valueUsage; return 2
+    return ← valueCheck (.many (.first k)) files
+  | "--check-values" :: _ => IO.eprintln valueUsage; return 2
   | "--emit-tree" :: files => return ← treeCheck false false files
   | "--check-tree" :: files => return ← treeCheck false true files
   | "--emit-source-tree" :: files => return ← treeCheck true false files
@@ -176,6 +246,8 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
     IO.println orderUsage
     IO.println treeUsage
+    IO.println ("  " ++ contractUsage)
+    IO.println valueUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."

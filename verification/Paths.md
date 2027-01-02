@@ -168,6 +168,13 @@ a permitted reference execution with the same restored postorder. This
 is an individual check. It does not prove that every optimizer pass has a
 total inverse or that every path across builds has a unique counterpart.
 
+## Check a value or a semantic prefix
+
+Use [the action checker](Actions.md) with a specification selected by the
+consumer. It checks expressions over original child values, spans,
+constructors and explicit rejection. It can check the first K successful
+values even when an earlier syntax path is rejected by that specification.
+
 ## Recording in Rust
 
 Enable [runtime recording](../RUNTIME.md#recording-syntax-witnesses) to produce
