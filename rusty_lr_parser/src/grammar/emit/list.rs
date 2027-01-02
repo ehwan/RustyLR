@@ -508,6 +508,14 @@ fn compatible_seed(g: &Grammar, rule: &Rule, pos: usize, seed: &Expr, item: &Typ
 }
 
 impl Lists {
+    /// Use the same guard for the target's layout report and its storage.
+    pub(super) fn count_guard(&self, nt: usize) -> Option<&Ident> {
+        let acc = self.storage.get(&nt)?;
+        acc.step
+            .is_none()
+            .then(|| &self.guards[&acc.queries.key(&acc.item)].name)
+    }
+
     // A later list can supply an expected method result that an earlier
     // call inside a larger expression lacked. Emit only after all groups.
     pub fn guards(&self, prefix: &TokenStream) -> TokenStream {

@@ -1096,8 +1096,7 @@ impl<
     ["%tokentype"]), (u64, "u64", false, & ["AmbigExpr", "BacktrackSeg", "BacktrackSeg+",
     "Start"]), (< ::rusty_lr::parser::semantic_value::count::Select < __RUSTYLR_COUNT_5 >
     as ::rusty_lr::parser::semantic_value::count::Storage < GlrToken, __RustyLRAllocator
-    >> ::List,
-    "<::rusty_lr::parser::semantic_value::count::Select<__RUSTYLR_COUNT_5>as::rusty_lr::parser::semantic_value::count::Storage<GlrToken, $allocator>>::List",
+    >> ::List, if __RUSTYLR_COUNT_5 { "Count" } else { "Vec<GlrToken, $allocator>" },
     false, & ["tok_a*?", "tok_a+"])
 }
 #[allow(non_camel_case_types, dead_code)]

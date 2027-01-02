@@ -3657,6 +3657,7 @@ impl Grammar {
             &variant_names_in_order,
             &variant_names_for_nonterm,
             &terminal_variant_name,
+            &lists,
         ));
     }
 

@@ -8630,14 +8630,14 @@ impl<
     "GroupClause?", "HavingClause?", "LimitClause?", "OrderClause?", "OrderDir?",
     "WhereClause?"]), (< ::rusty_lr::parser::semantic_value::count::Select <
     __RUSTYLR_COUNT_61 > as ::rusty_lr::parser::semantic_value::count::Storage <
-    DslToken, __RustyLRAllocator >> ::List,
-    "<::rusty_lr::parser::semantic_value::count::Select<__RUSTYLR_COUNT_61>as::rusty_lr::parser::semantic_value::count::Storage<DslToken, $allocator>>::List",
-    false, & ["$sep(ident, comma, +)", "(lparen, $sep(ident, comma, +), rparen)"]),
-    (Option < < ::rusty_lr::parser::semantic_value::count::Select < __RUSTYLR_COUNT_61 >
-    as ::rusty_lr::parser::semantic_value::count::Storage < DslToken, __RustyLRAllocator
-    >> ::List >,
-    "Option<<::rusty_lr::parser::semantic_value::count::Select<__RUSTYLR_COUNT_61>as::rusty_lr::parser::semantic_value::count::Storage<DslToken, $allocator>>::List>",
-    false, & ["(lparen, $sep(ident, comma, +), rparen)?"])
+    DslToken, __RustyLRAllocator >> ::List, if __RUSTYLR_COUNT_61 { "Count" } else {
+    "Vec<DslToken, $allocator>" }, false, & ["$sep(ident, comma, +)",
+    "(lparen, $sep(ident, comma, +), rparen)"]), (Option < <
+    ::rusty_lr::parser::semantic_value::count::Select < __RUSTYLR_COUNT_61 > as
+    ::rusty_lr::parser::semantic_value::count::Storage < DslToken, __RustyLRAllocator >>
+    ::List >, if __RUSTYLR_COUNT_61 { "Option<Count>" } else {
+    "Option<Vec<DslToken, $allocator>>" }, false, &
+    ["(lparen, $sep(ident, comma, +), rparen)?"])
 }
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
