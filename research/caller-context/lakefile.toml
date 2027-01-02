@@ -1,0 +1,10 @@
+name = "callerContext"
+defaultTargets = ["check-rows"]
+
+[[require]]
+name = "rustylrVerification"
+path = "../../verification"
+
+[[lean_exe]]
+name = "check-rows"
+root = "Check"

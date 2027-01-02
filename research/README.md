@@ -21,6 +21,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Editing large Playground grammars](#editing-large-playground-grammars) | Render visible lines and handle a single very long line separately. A keyboard jump must consume Enter before focusing the source. |
 | [Comparing saved Playground inputs](#comparing-saved-playground-inputs) | Equal result counts can hide grouping changes. Preserve duplicates and compare order separately. |
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
+| [Caller-indexed LR rows](#caller-indexed-lr-rows) | Exact recovery halved the DSL table budget. Even a native caller address slowed every measured lookup case. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Moving the JSON parser alone reversed the Batch and Speed ranking. Branch misses depended on the function address. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | A [static check](../verification/Uniqueness.md) now proves unique accepting paths after precedence resolution and optimization. Merged states can obscure the common caller. |
@@ -165,6 +166,12 @@ In Chromium 161 on WSL, one Playwright fill of the 37,809-character grammar sent
 **2026-12-30 · `eabe17ed`.** Choosing a representation per state saved an estimated 2.33% in C and 1.92% in Lua beyond sparse tables with a shared rank index. Against the current dense layout, the model predicted more distinct 64-byte cache lines touched in all 42 input and result-mode combinations. The model used lookup traces and four array offsets. It did not measure cache misses or elapsed time.
 
 **Revisit when** a workload shows substantial savings over the [existing layout choices](../rusty_lr_executable/README.md#explain-optimization-decisions) after accounting for tags and indexes. Measure lookup time on that workload before changing automatic selection.
+
+## Caller-indexed LR rows
+
+**2027-01-02 · `c2ce86b5` · [Decoder, Lean checks and measurements](caller-context/README.md).** The earlier [identical-row experiment](#sharing-identical-table-rows) could not share rows with different lookaheads. A local caller number, aligned across transitions, recovers all 480 DSL expression rows. A union would add 5,500 reductions. Even mutually inverse maps can attach callers to the wrong successors. Verify the restored rows against the original table.
+
+Keep this as an experiment. Only one of 43 tracked grammars saved space with sparse storage. The C preprocessor and Lua also benefited, while C AST grew. Converting back to a state number on every lookup was costly. Keeping the packed address at both ends still slowed each measured case. Revisit when an executor can remove a lookup or when a concrete storage budget justifies the cost. Measure complete parsing and enumeration before adopting it.
 
 ## Sharing identical table rows
 
