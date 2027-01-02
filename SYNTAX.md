@@ -368,7 +368,9 @@ Atom(i32) : '('! Expr ')'!;
 
 When no action or result needs a value, RustyLR can skip the work that builds it. For example, in `Root: Pair! '!';`, an action such as `Pair((char, char)): a='a' b='b' { (a, b) };` can disappear. Discarding a value cannot suppress a [branch rejection](#reduce-action-errors). A `return Err(...)` or `?` inside `Pair` can reject the input even with `Pair!`.
 
-The generator analyzes Rust syntax. It recognizes simple value construction such as tuples, arrays and struct literals. Calls, macros, overloaded operators and unfamiliar syntax keep the action. Pass the names of required bindings to macros explicitly. RustyLR recognizes captures such as `format!("{value}")`, but cannot see names synthesized during macro expansion.
+The generator follows value dependencies backwards from the start results, merge inputs and actions that must run. A cycle of rules forwarding only to each other can lose its payload when nobody needs it. This leaves the grammar rules and their [locations](#location-tracking) available for parsing.
+
+RustyLR recognizes simple value construction such as tuples, arrays and struct literals. Calls, macros, overloaded operators and unfamiliar syntax keep the action. Pass the names of required bindings to macros explicitly. RustyLR recognizes captures such as `format!("{value}")`, but cannot see names synthesized during macro expansion.
 
 Rust still checks the types of discarded value expressions. For example, `Item(i32): 'x' { "wrong" };` fails Rust type checking even if the only occurrence is `Item!`. The generator can put the expression in an uncalled function with the original binding types. Run `cargo check` on the generated parser for these diagnostics. Grammar analysis alone does not invoke rustc.
 

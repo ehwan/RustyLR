@@ -2235,6 +2235,96 @@ fn unused_value_construction_propagates_to_its_inputs() {
 }
 
 #[test]
+fn recursive_value_demand_needs_an_observer() {
+    for (root, observed) in [
+        (quote! { Root: A! 'z'; }, false),
+        (quote! { Root: A! 'z'; %start A; }, true),
+        (quote! { Root: x=A 'z' { check(x)?; }; }, true),
+        (quote! { Root: x=A 'z' { let _ = x; }; }, true),
+    ] {
+        let mut g = build_grammar_only(quote! {
+            %tokentype char; %start Root;
+            #root
+            A(char): b=B 'a' { b } | c='c' { (c) };
+            B(char): a=A 'b' { a };
+        });
+        g.optimize(0);
+        for name in ["A", "B"] {
+            let nt = &g.nonterminals[g.nonterminals_index[name]];
+            assert_eq!(nt.ruletype.is_some(), observed, "{root}");
+            assert!(
+                nt.rules
+                    .iter()
+                    .all(|r| r.reduce_action.is_some() == observed)
+            );
+        }
+        let c = g.terminal_class_id[g.get_terminal_index_from_char('c')];
+        assert_eq!(g.terminal_classes[c].data_used, observed);
+    }
+    // Although the value is dead, rustc still checks the recursive
+    // alternative and the original type of its seed.
+    let g = build_full(quote! {
+        %tokentype char; %start S;
+        S: A! 'z';
+        A(char): a=A 'b' { (a) } | 'a' { "wrong" };
+    });
+    assert!(g.terminal_classes.iter().all(|c| !c.data_used));
+    let code = g.emit_compiletime().to_string();
+    assert_eq!(code.matches("__check_action_").count(), 2);
+    assert!(code.contains("\"wrong\""));
+}
+
+#[test]
+fn recursive_rejections_keep_their_inputs_and_original_result_type() {
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S: Check! 'z';
+        Check(u32): a=A 'q' { check(a)?; Default::default() };
+        A(char): a=A 'b' { a } | 'a';
+    });
+    // optimize(0) already runs the liveness pass twice.
+    g.optimize(0);
+    let nt = &g.nonterminals[g.nonterminals_index["Check"]];
+    assert!(nt.ruletype.is_none());
+    let Some(ReduceAction::Custom(a)) = &nt.rules[0].reduce_action else {
+        panic!()
+    };
+    assert_eq!(a.discarded_type.as_ref().unwrap().to_string(), "u32");
+    assert!(g.nonterminals[g.nonterminals_index["A"]].ruletype.is_some());
+    assert_eq!(
+        g.warnings
+            .iter()
+            .filter(|w| w.name() == "unused_nonterm_data")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn local_merges_still_observe_their_inputs_and_recursive_results() {
+    for (rules, local) in [
+        (quote! { M(char): A | 'm'; A(char): 'a'; }, true),
+        (quote! { M(char): M 'b'! | A; A(char): 'a'; }, false),
+        (quote! { M(char): A | 'm'; A(char): M 'b'! | 'a'; }, false),
+    ] {
+        let mut g = build_grammar_only(quote! {
+            %tokentype char; %start S; %merge M { lhs };
+            S: M! 'z';
+            #rules
+        });
+        g.optimize(0);
+        assert_eq!(g.merges["M"].local_only, local, "{rules}");
+        for name in ["M", "A"] {
+            assert!(
+                g.nonterminals[g.nonterminals_index[name]]
+                    .ruletype
+                    .is_some()
+            );
+        }
+    }
+}
+
+#[test]
 fn each_inlined_chain_keeps_the_inputs_of_its_observers() {
     let g = build_full(quote! {
         %tokentype char; %start Root;
@@ -2253,6 +2343,32 @@ fn each_inlined_chain_keeps_the_inputs_of_its_observers() {
             .contains_ident("validate")
     );
     assert!(g.rule_token_data_observed(&rules[1], 1));
+}
+
+#[test]
+fn a_required_inner_helper_restarts_demand_after_an_ignored_input() {
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start Root;
+        Root(u32): 'k'! Outer | 'd' Outer! { 0u32 };
+        Outer(u32): Inner { 7u32 };
+        Inner(u32): ch='a' { check(ch)?; 3u32 };
+    });
+    for _ in 0..2 {
+        g.optimize(10);
+        let rules = &g.nonterminals[g.nonterminals_index["Root"]].rules;
+        let kept = &rules[0].tokens[1].reduce_action_chains;
+        let discarded = &rules[1].tokens[1].reduce_action_chains;
+        assert_eq!(kept.len(), 2);
+        assert_eq!(discarded, &kept[..1]);
+        assert!(g.custom_reduce_actions[kept[1]].input_type.is_none());
+        assert!(
+            g.custom_reduce_actions[kept[0]]
+                .body
+                .contains_ident("check")
+        );
+        let class = g.terminal_class_id[g.get_terminal_index_from_char('a')];
+        assert!(g.terminal_classes[class].data_used);
+    }
 }
 
 #[test]
