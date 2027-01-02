@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "reduce-action-study"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[dependencies]
+rusty_lr = { path = "../../rusty_lr", features = ["derive"] }
+
+[dev-dependencies]
+proc-macro2 = "1"
+rusty_lr_parser = { path = "../../rusty_lr_parser" }
+syn = { version = "3", features = ["full", "visit"] }
