@@ -1,7 +1,7 @@
 import RustyLR.Values
 import RustyLR.Encoding
 
-/- Observations used before the table optimizer. Builder rows have no payload
+/-! Observations used before the table optimizer. Builder rows have no payload
    flags, folds or chains yet. Each trial retains its actual production list. -/
 namespace RustyLR.Normalization
 open GrammarEvidence Lean
@@ -36,10 +36,10 @@ structure BuilderRule where
 
 def tagged (i : Nat) : Symbol :=
   match i % 4 with
-  | 0 => (4,i/4)
-  | 1 => (0,i/4)
-  | 2 => if i == 2 then (1,0) else (3,i/4 - 1)
-  | _ => (2,0)
+  | 0 => (4, i/4)
+  | 1 => (0, i/4)
+  | 2 => if i == 2 then (1, 0) else (3, i/4 - 1)
+  | _ => (2, 0)
 
 def builderRule (r : Nat × Production) : BuilderRule :=
   ⟨r.1, r.2.rhs.map (tagged ·.sym), r.2.prec.getD "None", r.2.dprec.getD 0, r.2.order⟩
@@ -50,24 +50,24 @@ def barriers (rules : Rules) (count : Nat) (ctx : Contexts) : Except String (Arr
   let mut blocked := Array.replicate count false
   for (as, bs) in ctx.resolved do
     for id in as ++ bs do
-      let some (n,_) := rules[id]? | throw "invalid resolution"
+      let some (n, _) := rules[id]? | throw "invalid resolution"
       blocked := blocked.set! n true
   for c in ctx.cells do
-    let conflict := c.reductions.any fun (t,rs) => rs.size > 1 || c.shifts.any (·.1 == t)
-    let recovery := c.shifts.any (·.1 == (1,0)) || c.reductions.any (·.1 == (1,0))
-    for (_,j) in c.shifts do
+    let conflict := c.reductions.any fun (t, rs) => rs.size > 1 || c.shifts.any (·.1 == t)
+    let recovery := c.shifts.any (·.1 == (1, 0)) || c.reductions.any (·.1 == (1, 0))
+    for (_, j) in c.shifts do
       if j >= ctx.cells.size then throw "invalid shift destination"
-    for (n,j) in c.gotos do
+    for (n, j) in c.gotos do
       if n >= count || j >= ctx.cells.size then throw "invalid goto"
-    for (id,dot) in c.items do
-      let some (n,p) := rules[id]? | throw "unknown LR item"
+    for (id, dot) in c.items do
+      let some (n, p) := rules[id]? | throw "unknown LR item"
       if dot > p.rhs.size then throw "invalid dot"
       if conflict || (recovery && dot > 0) then blocked := blocked.set! n true
     for (_, rs) in c.reductions do
       if rs.isEmpty then throw "empty LR action"
       for id in rs do
-        let some (lhs,p) := rules[id]? | throw "unknown reduction"
-        unless c.items.contains (id,p.rhs.size) do throw "missing completed item"
+        let some (lhs, p) := rules[id]? | throw "unknown reduction"
+        unless c.items.contains (id, p.rhs.size) do throw "missing completed item"
         if p.rhs.isEmpty && !c.gotos.any (·.1 == lhs) then throw "missing empty goto"
   return blocked
 
@@ -78,7 +78,7 @@ def Cell.goto (c : Cell) (n : Nat) : Option Nat :=
   (c.gotos.find? (·.1 == n)).map Prod.snd
 
 def Cell.reduces (c : Cell) (t : Symbol) (id : Nat) : Bool :=
-  c.reductions.any fun (u,ids) => t == u && ids.contains id
+  c.reductions.any fun (u, ids) => t == u && ids.contains id
 
 def Cell.accepts (c : Cell) (t : Symbol) : Bool :=
   (c.shift t).isSome || c.reductions.any (·.1 == t)
@@ -102,7 +102,7 @@ def firsts (count : Nat) (rs : Rules) (nullable : Array Bool) : First := Id.run 
   let mut fs : First := Array.replicate count #[]
   for _ in [:count] do
     let mut changed := false
-    for (n,p) in rs do
+    for (n, p) in rs do
       for t in following fs nullable p.rhs 0 none do
         if !fs[n]!.contains t then
           fs := fs.modify n (·.push t)
@@ -138,7 +138,7 @@ def canTake (g : Snapshot) (opt sym : Nat) : Bool := Id.run do
     Close stack edges in both directions, separating sibling first tokens. -/
 def recoverySites (g : Snapshot) (ctx : Contexts) : Items := Id.run do
   let rows := ctx.cells
-  let mut below := rows.map (·.accepts (1,0))
+  let mut below := rows.map (·.accepts (1, 0))
   if !below.contains true then return #[]
   let mut above := below
   for _ in [:rows.size] do
@@ -160,12 +160,12 @@ def recoverySites (g : Snapshot) (ctx : Contexts) : Items := Id.run do
     unless below[i]! || above[i]! do continue
     let exposed := fun t =>
       (c.shift t).any (fun j => above[j]!) ||
-      c.gotos.any fun (n,j) =>
+      c.gotos.any fun (n, j) =>
         above[j]! && (fs[n]!.contains t || (nullable[n]! && rows[j]!.accepts t))
-    for (id,dot) in c.items do
+    for (id, dot) in c.items do
       let some x := rs[id]!.2.rhs[dot]? | continue
       let starts := if x.sym % 4 == 0 then fs[x.sym / 4]! else #[tagged x.sym]
-      if below[i]! || starts.any exposed then sites := sites.push (id,dot)
+      if below[i]! || starts.any exposed then sites := sites.push (id, dot)
   return sites
 
 end RustyLR.Normalization

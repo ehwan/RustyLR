@@ -118,7 +118,7 @@ def derives (ready : Array Bool) (terminals : Bool) (sym : Nat) : Bool :=
 -- A synchronous least fixed point independent of the Rust work queue.
 private def iterate (s : Snapshot) (terminals : Bool) : Nat → Array Bool → Array Bool
   | 0, ready => ready
-  | steps+1, ready =>
+  | steps + 1, ready =>
     let next := s.nts.map fun n =>
       n.rules.any fun p => p.rhs.all fun x => derives ready terminals x.sym
     if ready == next then ready else iterate s terminals steps next
@@ -129,7 +129,7 @@ def derivable (s : Snapshot) (terminals : Bool) : Array Bool :=
 /-- A finite derivation with a production for every nonterminal occurrence.
     With terminals disabled the same relation witnesses nullability. -/
 inductive Derivable (s : Snapshot) (terminals : Bool) : Nat → Prop where
-  | rule {i n p} : s.nts[i]? = some n → p ∈ n.rules →
+  | rule {i : Nat} {n : Nonterminal} {p : Production} : s.nts[i]? = some n → p ∈ n.rules →
       (∀ x ∈ p.rhs, x.sym % 4 = 0 → Derivable s terminals (x.sym / 4)) →
       (∀ x ∈ p.rhs, x.sym % 4 ≠ 0 → terminals = true) → Derivable s terminals i
 
@@ -137,30 +137,33 @@ private theorem iterate_sound {s : Snapshot} {b : Bool} {k : Nat} {ready : Array
     (prev : ∀ j, ready[j]? = some true → Derivable s b j) :
     ∀ i, (iterate s b k ready)[i]? = some true → Derivable s b i := by
   induction k generalizing ready with
-  | zero => exact prev
+  | zero =>
+    exact prev
   | succ k ih =>
     intro j found
     simp only [iterate] at found
     split at found
-    · exact prev _ found
+    · exact prev j found
     · refine ih ?_ j found
       intro i hit
       rw [Array.getElem?_map] at hit
-      obtain ⟨n,here,win⟩ := Option.map_eq_some_iff.mp hit
-      obtain ⟨j,hj,children⟩ := Array.any_eq_true.mp win
-      refine .rule here (Array.mem_iff_getElem.mpr ⟨j,hj,rfl⟩) ?_ ?_
+      obtain ⟨n, here, win⟩ := Option.map_eq_some_iff.mp hit
+      obtain ⟨j, hj, children⟩ := Array.any_eq_true.mp win
+      refine .rule here (Array.mem_iff_getElem.mpr ⟨j, hj, rfl⟩) ?_ ?_
       · intro x hx nt
-        obtain ⟨m,hm,rfl⟩ := Array.mem_iff_getElem.mp hx
+        obtain ⟨m, hm, rfl⟩ := Array.mem_iff_getElem.mp hx
         apply prev
-        simpa [derives,nt] using Array.all_eq_true.mp children m hm
+        simpa [derives, nt] using Array.all_eq_true.mp children m hm
       · intro x hx term
-        obtain ⟨m,hm,rfl⟩ := Array.mem_iff_getElem.mp hx
-        simpa [derives,term] using Array.all_eq_true.mp children m hm
+        obtain ⟨m, hm, rfl⟩ := Array.mem_iff_getElem.mp hx
+        simpa [derives, term] using Array.all_eq_true.mp children m hm
 
 theorem derivable_sound {s : Snapshot} {b : Bool} {i : Nat}
     (hit : (derivable s b)[i]? = some true) : Derivable s b i := by
-  exact iterate_sound (k := s.nts.size) (ready := Array.replicate s.nts.size false)
-    (by intro j; simp [Array.getElem?_replicate]) i hit
+  unfold derivable at hit
+  refine iterate_sound ?_ i hit
+  intro j
+  simp [Array.getElem?_replicate]
 
 def productiveStarts (s : Snapshot) (starts : Array Nat) : Bool :=
   let ready := derivable s true
@@ -169,7 +172,7 @@ def productiveStarts (s : Snapshot) (starts : Array Nat) : Bool :=
 theorem starts_sound {s : Snapshot} {starts : Array Nat} (ok : productiveStarts s starts = true) :
     ∀ i ∈ starts, Derivable s true i := by
   intro i h
-  obtain ⟨j,hj,rfl⟩ := Array.mem_iff_getElem.mp h
+  obtain ⟨j, hj, rfl⟩ := Array.mem_iff_getElem.mp h
   exact derivable_sound (beq_iff_eq.mp (Array.all_eq_true.mp ok j hj))
 
 def Snapshot.hasEmptySets (s : Snapshot) : Bool :=
@@ -223,11 +226,11 @@ def compact (s : Snapshot) : Except String (Array Nonterminal) := do
       let rhs ← p.rhs.mapM fun x => do
         if x.sym % 4 != 0 then return x
         let some i := ids[x.sym / 4]! | throw "compaction through a removed nonterminal"
-        return {x with sym := 4*i}
+        return {x with sym := 4 * i}
       return {p with rhs}
     return {n with rules}
 
--- A nullable-context edge i → j means all siblings of that occurrence
+-- A nullable-context edge i -> j means all siblings of that occurrence
 -- of j can disappear. The greatest fixed point retains paths to cycles.
 def cyclePaths (s : Snapshot) : Array Bool := Id.run do
   let nullable := derivable s false
@@ -287,7 +290,7 @@ def edge (units : Array (Option Expansion)) (sym : Nat) : Option Expansion :=
 -- collecting the helper suffix to be run on the way back up.
 def expand (units : Array (Option Expansion)) : Nat → Nat → Array Helper → Except String Expansion
   | 0, _, _ => .error "cyclic unit chain"
-  | fuel+1, sym, pending =>
+  | fuel + 1, sym, pending =>
     match edge units sym with
     | none => .ok (sym, pending)
     | some (next, steps) => expand units fuel next (steps ++ pending)
@@ -296,8 +299,9 @@ def expand (units : Array (Option Expansion)) : Nat → Nat → Array Helper →
 -- caller's. An observation can include a rejection or a synthesized trace.
 inductive Reduces {α : Type} (run : α → Helper → α) (units : Array (Option Expansion)) :
     Nat → Nat → α → α → Prop where
-  | stop {sym v} : edge units sym = none → Reduces run units sym sym v v
-  | step {sym next steps target v w} : edge units sym = some (next, steps) →
+  | stop {sym : Nat} {v : α} : edge units sym = none → Reduces run units sym sym v v
+  | step {sym next : Nat} {steps : Array Helper} {target : Nat} {v w : α} :
+      edge units sym = some (next, steps) →
       Reduces run units next target v w →
       Reduces run units sym target v (steps.foldl run w)
 
@@ -306,7 +310,8 @@ theorem expand_execution {α : Type} (run : α → Helper → α) (state : α)
     (valid : expand units fuel sym pending = .ok (target, actual)) :
     ∃ v, Reduces run units sym target state v ∧ actual.foldl run state = pending.foldl run v := by
   induction fuel generalizing sym pending with
-  | zero => cases valid
+  | zero =>
+    cases valid
   | succ fuel ih =>
     cases e : edge units sym with
     | none =>
@@ -317,7 +322,7 @@ theorem expand_execution {α : Type} (run : α → Helper → α) (state : α)
       obtain ⟨next, steps⟩ := candidate
       simp only [expand, e] at valid
       obtain ⟨v, proof, eq⟩ := ih valid
-      exact ⟨_, .step e proof, by rw [eq, Array.foldl_append]⟩
+      exact ⟨(Array.foldl run v steps), .step e proof, by rw [eq, Array.foldl_append]⟩
 
 -- Every accepted splice executes an entire source chain before its old
 -- consumer, for any interpretation of the individual helper bodies.
@@ -339,8 +344,8 @@ def guardContexts (s : Snapshot) (units images : Array (Option Expansion)) : Che
   for n in s.nts do
     for p in n.rules do
       for i in [1:p.rhs.size] do
-        let key := p.rhs[i-1]!.sym
-        groups := groups.insert key ((groups.getD key #[]).push (p.rhs[i]!.sym, i+1 == p.rhs.size))
+        let key := p.rhs[i - 1]!.sym
+        groups := groups.insert key ((groups.getD key #[]).push (p.rhs[i]!.sym, i + 1 == p.rhs.size))
   for (_, initial) in groups do
     let mut uses : Std.HashMap Nat Nat := {}
     let mut frontier := initial
@@ -386,7 +391,7 @@ def checkUnits (tokenType : String) (s out : Snapshot) : Check := do
   unless added.isEmpty do throw "extra helper"
   let mut images := units
   for i in [:units.size] do
-    if units[i]!.isSome then images := images.set! i (some (← expand units (units.size + 1) (4*i) #[]))
+    if units[i]!.isSome then images := images.set! i (some (← expand units (units.size + 1) (4 * i) #[]))
   guardContexts s units images
   for i in [:s.nts.size] do
     if units[i]!.isSome then continue
@@ -407,7 +412,7 @@ def checkUnits (tokenType : String) (s out : Snapshot) : Check := do
 -- distinct tags. Canonical representatives come from the new class lists.
 def project (image : Array Nat) (p : Production) : Production :=
   {p with rhs := p.rhs.map fun x =>
-    if x.sym % 4 == 1 then {x with sym := 4*image[x.sym / 4]! + 1} else x}
+    if x.sym % 4 == 1 then {x with sym := 4 * image[x.sym / 4]! + 1} else x}
 
 -- Generated actions refer to slots, never user binding names. The default
 -- dynamic precedence of a production is zero.
@@ -417,7 +422,7 @@ def key (p : Production) : Production :=
 
 def competing (p q : Production) : Bool := Id.run do
   for i in [:min p.rhs.size q.rhs.size] do
-    if p.rhs[p.rhs.size-i-1]!.sym != q.rhs[q.rhs.size-i-1]!.sym then return false
+    if p.rhs[p.rhs.size - i - 1]!.sym != q.rhs[q.rhs.size - i - 1]!.sym then return false
   return true
 
 structure Alternatives where
@@ -505,14 +510,15 @@ private def diagnose (r : Check) : String := match r with
   | .ok () => "ok"
   | .error e => e
 
-private def prod (rhs : Array Item) : Production := ⟨rhs, "None", #[], #[], false, none, none, none, none⟩
+private def prod (rhs : Array Item) :
+    Production := ⟨rhs, "None", #[], #[], false, none, none, none, none⟩
 private def a : Item := ⟨1, none, #[]⟩
 private def b : Item := ⟨5, none, #[]⟩
 private def source (rules : Array Production) : Snapshot :=
   ⟨#[⟨"S", none, true, none, none, false, rules⟩], #[], #[#[0], #[1]], #[0, 1], 0⟩
 
 private def quotient (rules : Array Production) : String :=
-  let out := {source #[prod #[a]] with classes := #[#[0,1]], owners := #[0,0]}
+  let out := {source #[prod #[a]] with classes := #[#[0, 1]], owners := #[0, 0]}
   diagnose (checkQuotient (source rules) out)
 
 #guard quotient #[prod #[a], prod #[b]] == "ok"
@@ -521,8 +527,8 @@ private def quotient (rules : Array Production) : String :=
 #guard quotient #[prod #[a], prod #[b], prod #[b]] == "ambiguous terminal family in S"
 
 private def dead (p : Production) : Snapshot :=
-  let s := source #[p,prod #[a,⟨4,none,#[]⟩]]
-  {s with nts := s.nts.push ⟨"Never",none,false,none,none,false,#[prod #[b,⟨4,none,#[]⟩]]⟩}
+  let s := source #[p, prod #[a, ⟨4, none, #[]⟩]]
+  {s with nts := s.nts.push ⟨"Never", none, false, none, none, false, #[prod #[b, ⟨4, none, #[]⟩]]⟩}
 
 #guard ((prune (dead (prod #[a])) true)[0]!).rules.size == 1
 #guard ((prune (dead {prod #[] with dprec := some 1}) true)[0]!).rules.size == 2
@@ -534,17 +540,17 @@ private def substitution (steps : Array Nat) (ty : String) (tail : Array Item)
   let inner : Helper := ⟨"custom:inner", false, some ("x", ty), none, none⟩
   let p := {prod #[{b with binding := some "x"}] with action := inner.action, reads := #["x"]}
   let child : Nonterminal := ⟨"A", none, false, none, none, false, #[p]⟩
-  let mk := fun x => source (#[prod (#[a, x] ++ tail)] ++ if competition then #[prod #[a,b]] else #[])
+  let mk := fun x => source (#[prod (#[a, x] ++ tail)] ++ if competition then #[prod #[a, b]] else #[])
   let before := mk ⟨4, none, #[0]⟩
   let after := mk {b with steps}
   let s := {before with nts := before.nts.push child, helpers := #[outer]}
-  let out := {after with nts := after.nts.push {child with rules := #[]}, helpers := #[outer,inner]}
+  let out := {after with nts := after.nts.push {child with rules := #[]}, helpers := #[outer, inner]}
   diagnose (checkUnits "char" s out)
 
-#guard substitution #[1,0] "char" #[] false == "ok"
-#guard substitution #[0,1] "char" #[] false == "unit substitution or helper order in S"
-#guard substitution #[1,0] "u8" #[] false == "missing or mistyped helper for A"
-#guard substitution #[1,0] "char" #[a] false == "delayed unit action in A"
-#guard substitution #[1,0] "char" #[] true == "competing reductions after substitution of A"
+#guard substitution #[1, 0] "char" #[] false == "ok"
+#guard substitution #[0, 1] "char" #[] false == "unit substitution or helper order in S"
+#guard substitution #[1, 0] "u8" #[] false == "missing or mistyped helper for A"
+#guard substitution #[1, 0] "char" #[a] false == "delayed unit action in A"
+#guard substitution #[1, 0] "char" #[] true == "competing reductions after substitution of A"
 
 end RustyLR.GrammarEvidence.Tests

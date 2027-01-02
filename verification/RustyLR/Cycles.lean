@@ -1,6 +1,9 @@
 import RustyLR.Contexts
 import Std.Data.HashSet
 
+/-! Peel sinks from a directed graph and prove that a successful peel
+    excludes infinite paths. Apply the test to pushes and replacements
+    that may repeat without consuming input. -/
 namespace RustyLR.Normalization
 open GrammarEvidence
 open Encoding (Symbol)
@@ -36,7 +39,7 @@ def cyclic (edges : Array (α × α)) : Bool := peel edges.size edges
     replacement and the growth graphs, conditional on their construction. -/
 theorem no_infinite_path [LawfulBEq α] (edges : Array (α × α))
     (ok : cyclic edges = false) (walk : Nat → α) :
-    ¬ ∀ i, (walk i, walk (i+1)) ∈ edges := by
+    ¬ ∀ i, (walk i, walk (i + 1)) ∈ edges := by
   intro path
   unfold cyclic at ok
   generalize edges.size = fuel at ok
@@ -51,11 +54,11 @@ theorem no_infinite_path [LawfulBEq α] (edges : Array (α × α))
     simp only [peel, ne, Bool.false_eq_true, ↓reduceIte] at ok
     split at ok
     · contradiction
-    refine ih _ ?_ ok
+    refine ih (pruneSinks edges) ?_ ok
     intro i
     refine Array.mem_filter.mpr ⟨path i, ?_⟩
-    have h : walk (i+1) ∈ edges.map Prod.fst :=
-      Array.mem_map.mpr ⟨_, path (i+1), rfl⟩
+    have h : walk (i + 1) ∈ edges.map Prod.fst :=
+      Array.mem_map.mpr ⟨_, path (i + 1), rfl⟩
     simpa [Std.HashSet.contains_iff_mem, Std.HashSet.mem_ofList] using h
 end
 
@@ -68,7 +71,7 @@ def hasCycle (g : Snapshot) (ctx : Contexts) : Bool := Id.run do
   let nullable := derivable g false
   let productive := derivable g true
   let mut steps : Array Reduction := #[]
-  for (lhs,p) in rules, id in [:rules.size] do
+  for (lhs, p) in rules, id in [:rules.size] do
     if !p.rhs.all (fun x => x.sym % 4 == 0) then continue
     if let some x := p.rhs[0]? then
       if !productive[x.sym/4]! then continue
@@ -80,12 +83,12 @@ def hasCycle (g : Snapshot) (ctx : Contexts) : Bool := Id.run do
       for x in p.rhs do
         let n := x.sym / 4
         let some j := ctx.cells[q]!.goto n | break
-        path := path.push (q,n)
+        path := path.push (q, n)
         q := j
       if path.size != p.rhs.size then continue
-      for (t,ids) in ctx.cells[q]!.reductions do
+      for (t, ids) in ctx.cells[q]!.reductions do
         if ids.contains id then
-          steps := steps.push ⟨(base,lhs,t), dst, path.map fun (a,b) => (a,b,t)⟩
+          steps := steps.push ⟨(base, lhs, t), dst, path.map fun (a, b) => (a, b, t)⟩
   let mut empty : Std.HashSet Edge := {}
   for _ in [:steps.size] do
     let before := empty.size
@@ -95,11 +98,11 @@ def hasCycle (g : Snapshot) (ctx : Contexts) : Bool := Id.run do
   let mut pushes := #[]
   let mut replacements := #[]
   for step in steps do
-    let (q,_,t) := step.target
-    if empty.contains step.target then pushes := pushes.push ((q,t),(step.dst,t))
+    let (q, _, t) := step.target
+    if empty.contains step.target then pushes := pushes.push ((q, t), (step.dst, t))
     if let some src := step.path[0]? then
       if (step.path.extract 1 step.path.size).all empty.contains then
-        replacements := replacements.push (src,step.target)
+        replacements := replacements.push (src, step.target)
   return cyclic pushes || cyclic replacements
 
 end RustyLR.Normalization

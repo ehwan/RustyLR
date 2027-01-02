@@ -12,12 +12,13 @@ def WordAt (g : Values.Snapshot) (i : Nat) (xs : List Nat) : Prop :=
 
 private theorem slot (g : Values.Snapshot) (i : Nat) (xs : List Nat) :
     WordAt g i xs ↔ ∃ L, (languages (view g))[i]? = some L ∧ L (spelled xs) := by
-  simp only [WordAt,languages,view,List.getElem?_map,Array.getElem?_toList]
-  cases g.starts[i]? <;> simp
+  simp only [WordAt, languages, view, List.getElem?_map, Array.getElem?_toList]
+  cases g.starts[i]?
+  all_goals simp
 
 theorem transport {a b : Values.Snapshot} (words : languages (view a) = languages (view b))
     (i : Nat) (xs : List Nat) : WordAt a i xs ↔ WordAt b i xs := by
-  rw [slot,slot,words]
+  rw [slot, slot, words]
 
 /-- The derivation is identified before resolving conflicts. The virtual
     start and EOF are not part of the word or the user production. -/
@@ -31,11 +32,11 @@ theorem trees {a g : Values.Snapshot} (words : languages (view a) = languages (v
     WordAt a i xs ↔ ∃ log, TreeAt g i xs log := by
   rw [transport words]
   constructor
-  · rintro ⟨s,h,word⟩
-    obtain ⟨tr,tree⟩ := (postorder_iff plain s _).mp word
-    exact ⟨_,s,tr,h,tree,rfl⟩
-  · rintro ⟨_,s,_,h,tree,_⟩
-    exact ⟨_,h,tree.derives⟩
+  · rintro ⟨s, h, word⟩
+    obtain ⟨tr, tree⟩ := (postorder_iff plain s (spelled xs)).mp word
+    exact ⟨_, s, tr, h, tree, rfl⟩
+  · rintro ⟨_, s, _, h, tree, _⟩
+    exact ⟨s, h, tree.derives⟩
 
 /-- For each complete derivation, independently of ambiguity, the exact
     postorder succeeds or encounters a veto at the first missing move.
@@ -61,43 +62,43 @@ theorem sound {a g : Values.Snapshot} {p : Encoding.Payload} {b : LR.Builder} {r
     (handles : Handles.Valid g p.source b.raw)
     (complete : Completeness.Valid g p.source b)
     (compiled : route.Compiled p b.raw.states) : Valid a g p b := by
-  obtain ⟨m,rows,logical,decoded,all⟩ := compiled
-  obtain ⟨_,⟨vs,sites,covered⟩,full⟩ := complete
-  refine ⟨m,rows,vs,logical,decoded,sites,?_⟩
+  obtain ⟨m, rows, logical, decoded, all⟩ := compiled
+  obtain ⟨_, ⟨vs, sites, covered⟩, full⟩ := complete
+  refine ⟨m, rows, vs, logical, decoded, sites, ?_⟩
   intro i xs start valid
   rw [starts] at start
   unfold ValidTokens at valid
   rw [tokens] at valid
-  obtain ⟨first,accept⟩ := handles i xs start valid
-  obtain ⟨_,_,raw,parser,_⟩ := all _ _ _ first
+  obtain ⟨first, accept⟩ := handles i xs start valid
+  obtain ⟨_, _, raw, parser, _⟩ := all i (ordinary g xs) (Handles.framed g p.source i xs) first
   have toRaw := parser.trans raw.symm
   let c := Handles.framed g p.source i xs
   let t := control p.source b.raw.states
   let veto := Blocked t (.ofList vs) c
   have arb : ∀ log, TreeAt g i xs log → Explained t (.ofList vs) c log := by
-    rintro _ ⟨s,tr,slot,tree,rfl⟩
+    rintro _ ⟨s, tr, slot, tree, rfl⟩
     exact covered.2 i s xs tr slot tree
   have run : ∀ log, Exec t c log ↔ TreeAt g i xs log ∧ ¬veto log := by
     intro log
-    exact ⟨fun h => ⟨accept _ h,fun bad => bad.excludes h⟩,fun ⟨tree,no⟩ =>
+    exact ⟨fun h => ⟨accept log h, fun bad => bad.excludes h⟩, fun ⟨tree, no⟩ =>
       (arb log tree).resolve_right no⟩
   have yes : Succeeds (machine p.source rows) c ↔ ∃ log, TreeAt g i xs log ∧ ¬veto log :=
     toRaw.trans (succeeds_iff.trans (exists_congr run))
   have no : ¬Succeeds (machine p.source rows) c ↔ ∀ log, TreeAt g i xs log → veto log := by
     constructor
     · intro dead log tree
-      exact (arb _ tree).resolve_left fun exec => dead (toRaw.mpr exec.succeeds)
+      exact (arb log tree).resolve_left fun exec => dead (toRaw.mpr exec.succeeds)
     · rintro blocked live
-      obtain ⟨log,tree,pass⟩ := yes.mp live
+      obtain ⟨log, tree, pass⟩ := yes.mp live
       exact pass (blocked log tree)
   have shape := trees words covered.1 i xs
   have back : Succeeds (machine p.source rows) c → WordAt a i xs := by
     intro live
-    obtain ⟨log,tree,_⟩ := yes.mp live
-    exact shape.mpr ⟨log,tree⟩
-  refine ⟨first,shape,run,yes,no,back,fun none => ⟨back,?_⟩⟩
+    obtain ⟨log, tree, _⟩ := yes.mp live
+    exact shape.mpr ⟨log, tree⟩
+  refine ⟨first, shape, run, yes, no, back, fun none => ⟨back, ?_⟩⟩
   intro word
-  obtain ⟨s,chosen,deriv⟩ := (transport words _ _).mp word
+  obtain ⟨s, chosen, deriv⟩ := (transport words i xs).mp word
   exact toRaw.mpr (full none i s xs chosen deriv)
 
 end RustyLR.Recognition

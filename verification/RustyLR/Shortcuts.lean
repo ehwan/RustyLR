@@ -1,7 +1,7 @@
 import RustyLR.Semantics
 import RustyLR.Encoding
 
-/- Local reference operations for reductions moved onto an incoming edge.
+/-! Local reference operations for reductions moved onto an incoming edge.
    Factor control (enabled lookaheads) from the payload and extent. -/
 namespace RustyLR.Shortcuts
 open Semantics
@@ -23,11 +23,14 @@ def unitPush (action : String) : Option Bool :=
 theorem unit_sound (loc : Locations L) {action : String} {push : Bool}
     (h : unitPush action = some push) (v : Option V) (span : Option L) :
     (unit action v, extent loc [span]) = (some (if push then v else none), span) := by
-  have single : extent loc [span] = span := by cases span <;> rfl
+  have single : extent loc [span] = span := by
+    cases span
+    all_goals rfl
   rw [single]
   unfold unitPush at h
   unfold unit
-  split <;> simp_all
+  split
+  all_goals simp_all
 
 inductive Op where
   | init | optional | append | emptyInit | emptyAppend
@@ -36,7 +39,7 @@ inductive Op where
 def action : Op → Nat → String
   | .init, _ => "VecInit(0)"
   | .optional, _ => "OptionSome(0)"
-  | .append, extra => "VecPush { vec_idx: 0, elem_idx: " ++ toString (extra+1) ++ " }"
+  | .append, extra => "VecPush { vec_idx: 0, elem_idx: " ++ toString (extra + 1) ++ " }"
   | _, _ => "None"
 
 def tag : Op → Nat
@@ -72,8 +75,9 @@ theorem fold_sound {op : Op} {body : String} {id extra : Nat} {word : Encoding.W
     (ok : matchesFold op body id extra word = true) (xs : List V) (x : V) :
     fused word body xs x = some (pattern op xs x) ∧ word[1]? = some id ∧ word[2]? = some extra := by
   simp [matchesFold] at ok
-  obtain ⟨rfl,rfl⟩ := ok
-  cases op <;> simp [pattern, fused, tag, action, List.concat_eq_append]
+  obtain ⟨rfl, rfl⟩ := ok
+  cases op
+  all_goals simp [pattern, fused, tag, action, List.concat_eq_append]
 
 /-- Folding one more item into a list preserves the source interval,
     including every popped separator and a shifted zero-width token. -/
