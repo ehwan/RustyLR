@@ -14,7 +14,9 @@ rustylr-check --stack-depth parser.json
 rustylr --verify-certificate parser.json parser.rustylr parser.rs
 ```
 
-The CLI prefers the companion over `PATH`. A Cargo build script can use `PATH`.
+The CLI prefers the companion over the user installation and `PATH`.
+Cargo build scripts look for a compatible user installation before `PATH`.
+Run `rustylr checker status` to see the user installation and the CLI selection.
 An absolute `RUSTYLR_CHECKER` overrides discovery for both. The checker receives
 your grammar and action text. Only select executables you trust. A missing checker
 normally produces a warning. Use `--require-verification` to require it.

@@ -1,8 +1,10 @@
 """Exercise the two installed files outside the checkout, without Lean on PATH."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -31,7 +33,8 @@ def check_bundle(generator, verifier):
         (project / checker.name).write_bytes(b"invalid executable")
         (other / checker.name).write_bytes(b"invalid executable")
         env = {k: v for k, v in os.environ.items()
-               if k.upper() in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME")}
+               if k.upper() in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR")}
+        env["HOME"] = env["USERPROFILE"] = str(root)
         env["PATH"] = str(other)
 
         def run(*cmd, status=0, data=b"", contains=b""):
@@ -81,6 +84,24 @@ def check_bundle(generator, verifier):
         del env["RUSTYLR_CHECKER"]
         checker.rmdir()
         env["PATH"] = os.pathsep.join(("", ".", "../other"))
+        # Exercise user discovery with the real native checker on both release
+        # hosts, without depending on a release which has yet to be published.
+        managed = root / ".rustylr" / "checker"
+        managed.mkdir(parents=True)
+        binary = managed / checker.name
+        shutil.copy2(other / checker.name, binary)
+        cargo = Path(__file__).resolve().parents[1] / "rusty_lr" / "Cargo.toml"
+        version = re.search(r'^version = "([^"]+)"', cargo.read_text(), re.MULTILINE)[1]
+        (managed / "install.json").write_text(json.dumps({
+            "tag": f"v{version}", "certificate_version": dict(records)["version"],
+            "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        }))
+        if b"CLI selection" not in run(cli, "checker", "status").stdout:
+            raise RuntimeError("The CLI did not select the user installation")
+        run(*required)
+        run(cli, "checker", "uninstall")
+        if managed.exists() or not (other / checker.name).is_file():
+            raise RuntimeError("Unexpected files removed or retained by checker uninstall")
         url = b"https://github.com/ehwan/RustyLR/releases"
         warning = run(*generate, contains=url).stderr
         if warning.count(b"RustyLR skipped verification") != 1 or b"together" not in warning:
