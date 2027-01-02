@@ -196,9 +196,13 @@ pub trait StartExtractor<Data: SemanticValue>: Sized {
     fn extract(value: Data) -> Option<Self::StartType>;
 }
 
-/// Storage for generated token repetitions observed only through their length.
+/// Storage for generated repetitions observed only through their length.
 #[doc(hidden)]
 pub mod count {
+    use super::super::allocation::{AllocResult, copy_list};
+    use alloc::alloc::Allocator;
+    use alloc::vec::Vec;
+
     // The generator sees a concrete Rust type but cannot inspect its trait
     // implementations. At the use site the inherent constant takes precedence
     // over the fallback trait only if the concrete type implements Copy.
@@ -211,28 +215,77 @@ pub mod count {
         pub const IS_COPY: bool = true;
     }
 
-    pub struct Select<const COPY: bool>;
-    pub trait Storage<T, A: alloc::alloc::Allocator> {
+    // In the probe alone, a consuming method such as len<R: Default>
+    // loses the expected result type of the action. Method lookup on
+    // QueryResult<R, usize> tries the inherent method first, inferring
+    // R = usize when possible. A different concrete R uses the fallback.
+    // Neither method runs. The original action still gets its own context.
+    pub struct QueryResult<R, Hint>(pub R, pub Hint);
+    impl<T> QueryResult<T, T> {
+        pub fn __rustylr_hint(self) {}
+    }
+    pub trait InferOutput: Sized {
+        fn __rustylr_hint(self) {}
+    }
+    impl<R, Hint> InferOutput for QueryResult<R, Hint> {}
+
+    // Rust tries by-value trait methods before auto-borrowing for Vec::len
+    // and Vec::is_empty. The generated probe type-checks the same call in
+    // a closure. A closure owning a Vec needs drop, one borrowing it does
+    // not. A conservative true from needs_drop only loses the optimization.
+    pub const fn borrows<X, F>(_: fn(X, bool, core::convert::Infallible) -> Option<F>) -> bool {
+        !core::mem::needs_drop::<F>()
+    }
+
+    pub struct Select<const COUNT: bool>;
+    pub trait Storage<T, A: Allocator> {
         type List;
     }
-    impl<T, A: alloc::alloc::Allocator> Storage<T, A> for Select<false> {
-        type List = alloc::vec::Vec<T, A>;
+    impl<T, A: Allocator> Storage<T, A> for Select<false> {
+        type List = Vec<T, A>;
     }
-    impl<T: Copy, A: alloc::alloc::Allocator> Storage<T, A> for Select<true> {
+    impl<T: Copy, A: Allocator> Storage<T, A> for Select<true> {
         type List = Count;
     }
 
-    #[derive(Default, Clone)]
+    #[derive(Default, Clone, Copy)]
     pub struct Count(usize);
     impl Count {
         #[inline]
-        pub fn push_value<T: Copy>(&mut self, _: T) -> super::super::allocation::AllocResult<()> {
+        pub fn push_value<T: Copy>(&mut self, _: T) -> AllocResult<()> {
             self.0 += 1;
             Ok(())
         }
+        // By-value receivers win even against blanket trait methods.
         #[inline]
-        pub fn len(&self) -> usize {
+        pub fn len(self) -> usize {
             self.0
+        }
+        #[inline]
+        pub fn is_empty(self) -> bool {
+            self.0 == 0
+        }
+    }
+
+    // The generator cannot see the selected representation. Select the
+    // count update at compile time, before looking at the stack. A real
+    // Vec must still consume every element and needs a fallible branch copy.
+    pub trait Repetition<T>: Sized {
+        const COUNTER: Option<fn(&mut Self) -> &mut usize>;
+        fn copy(&self, item: impl FnMut(&T) -> AllocResult<T>) -> AllocResult<Self>;
+    }
+    impl<T> Repetition<T> for Count {
+        const COUNTER: Option<fn(&mut Self) -> &mut usize> = Some(|count| &mut count.0);
+        #[inline]
+        fn copy(&self, _: impl FnMut(&T) -> AllocResult<T>) -> AllocResult<Self> {
+            Ok(*self)
+        }
+    }
+    impl<T, A: Allocator + Copy> Repetition<T> for Vec<T, A> {
+        const COUNTER: Option<fn(&mut Self) -> &mut usize> = None;
+        #[inline]
+        fn copy(&self, item: impl FnMut(&T) -> AllocResult<T>) -> AllocResult<Self> {
+            copy_list(self, item)
         }
     }
 }

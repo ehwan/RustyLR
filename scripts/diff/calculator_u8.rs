@@ -396,7 +396,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
@@ -420,23 +420,23 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut Digit = Self::__take__variant3::<false>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<i32, ::rusty_lr::DefaultReduceActionError> {
@@ -457,7 +457,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
@@ -482,33 +482,33 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 3usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 4usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.truncate(Vec::len(__location_stack) - 5);
         }
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(Vec::len(__data_stack) - 2);
         let mut E = Self::__take__variant2::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = E;
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
@@ -525,24 +525,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut right = Self::__take__variant2::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut left = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<f32, ::rusty_lr::DefaultReduceActionError> {
@@ -563,24 +563,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut right = Self::__take__variant2::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         let mut left = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<f32, ::rusty_lr::DefaultReduceActionError> {
@@ -601,24 +601,24 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 2usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.truncate(Vec::len(__location_stack) - 3);
         }
         let mut E = Self::__take__variant2::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
+        __data_stack.truncate(Vec::len(__data_stack) - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<f32, ::rusty_lr::DefaultReduceActionError> {
             Ok({ -E })
@@ -638,7 +638,7 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
@@ -663,17 +663,17 @@ impl<
         #[cfg(debug_assertions)]
         {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                matches!(__data_stack.get(Vec::len(__data_stack) - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 2);
+            __location_stack.truncate(Vec::len(__location_stack) - 2);
         }
         let mut A = Self::__take__terminals::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
@@ -790,7 +790,7 @@ impl<
                 ::core::option::Option::None,
             );
             if let Err(e) = Self::reduce_action(values, loc, true, 14usize, &reduced) {
-                let base = states[states.len() - 3].into_usize();
+                let base = states[Vec::len(states) - 3].into_usize();
                 *look = Some((term, l, class));
                 return Err(e.at(base));
             }
@@ -816,7 +816,7 @@ impl<
                                 break;
                             }
                             2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
+                                let depth = Vec::len(states) - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32775usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -845,7 +845,7 @@ impl<
                     2usize => {
                         match class {
                             3usize | 7usize | 8usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
@@ -911,7 +911,7 @@ impl<
                                 break;
                             }
                             2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
+                                let depth = Vec::len(states) - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32775usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -940,7 +940,7 @@ impl<
                     5usize => {
                         match class {
                             3usize | 7usize | 8usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
@@ -974,15 +974,15 @@ impl<
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                states.truncate(states.len() - 0u8 as usize);
-                                values.truncate(values.len() - 0u8 as usize);
+                                states.truncate(Vec::len(states) - 0u8 as usize);
+                                values.truncate(Vec::len(values) - 0u8 as usize);
                                 *consumed += Self::skip_ignored(6usize, input);
                                 state = 6usize;
                                 break;
                             }
                             2usize | 3usize | 4usize | 5usize | 6usize | 7usize
                             | 8usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 5usize]
                                     as usize;
@@ -1067,7 +1067,7 @@ impl<
                                 break;
                             }
                             2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
+                                let depth = Vec::len(states) - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32775usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1150,11 +1150,12 @@ impl<
                                     12usize,
                                     &reduced,
                                 ) {
-                                    let origin = states[states.len() - 0usize - 1].into_usize();
+                                    let origin = states[Vec::len(states) - 0usize - 1]
+                                        .into_usize();
                                     *look = Some((term, l, class));
                                     return Err(e.at(origin));
                                 }
-                                let depth = states.len() - 4usize;
+                                let depth = Vec::len(states) - 4usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
@@ -1185,7 +1186,7 @@ impl<
                     11usize => {
                         match class {
                             3usize | 7usize | 8usize => {
-                                let depth = states.len() - 5usize;
+                                let depth = Vec::len(states) - 5usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
@@ -1225,7 +1226,7 @@ impl<
                                 break;
                             }
                             2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
+                                let depth = Vec::len(states) - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32775usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1263,7 +1264,7 @@ impl<
                                 break;
                             }
                             3usize | 8usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
@@ -1303,7 +1304,7 @@ impl<
                                 break;
                             }
                             2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
+                                let depth = Vec::len(states) - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32775usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1332,7 +1333,7 @@ impl<
                     15usize => {
                         match class {
                             3usize | 7usize | 8usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
@@ -1363,7 +1364,7 @@ impl<
                     16usize => {
                         match class {
                             0usize | 3usize | 5usize | 6usize | 7usize | 8usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 7usize {
                                     32785usize
@@ -1397,7 +1398,7 @@ impl<
                     17usize => {
                         match class {
                             0usize | 3usize | 5usize | 6usize | 7usize | 8usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32786usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1447,7 +1448,7 @@ impl<
                                         .push_value(Self::new_terminal(t, *values.allocator())?)?;
                                     *consumed += 1;
                                     let term = ::rusty_lr::TerminalSymbol::Terminal(next);
-                                    let base = states[states.len() - 2].into_usize();
+                                    let base = states[Vec::len(states) - 2].into_usize();
                                     let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
                                         ::core::option::Option::None,
                                     );
@@ -1470,7 +1471,7 @@ impl<
                                 break;
                             }
                             0usize | 3usize | 7usize | 8usize => {
-                                let depth = states.len() - 1usize;
+                                let depth = Vec::len(states) - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32788usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1500,7 +1501,7 @@ impl<
                     19usize => {
                         match class {
                             0usize | 3usize | 5usize | 6usize | 7usize | 8usize => {
-                                let depth = states.len() - 2usize;
+                                let depth = Vec::len(states) - 2usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32786usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1549,11 +1550,12 @@ impl<
                                     12usize,
                                     &reduced,
                                 ) {
-                                    let origin = states[states.len() - 0usize - 1].into_usize();
+                                    let origin = states[Vec::len(states) - 0usize - 1]
+                                        .into_usize();
                                     *look = Some((term, l, class));
                                     return Err(e.at(origin));
                                 }
-                                let depth = states.len() - 2usize;
+                                let depth = Vec::len(states) - 2usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32770usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1593,11 +1595,12 @@ impl<
                                     2usize,
                                     &reduced,
                                 ) {
-                                    let origin = states[states.len() - 3usize - 1].into_usize();
+                                    let origin = states[Vec::len(states) - 3usize - 1]
+                                        .into_usize();
                                     *look = Some((term, l, class));
                                     return Err(e.at(origin));
                                 }
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
@@ -1637,7 +1640,7 @@ impl<
                                 break;
                             }
                             2usize | 4usize | 5usize | 6usize => {
-                                let depth = states.len() - 0usize;
+                                let depth = Vec::len(states) - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32775usize;
                                 let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
@@ -1675,7 +1678,7 @@ impl<
                                 break;
                             }
                             8usize => {
-                                let depth = states.len() - 3usize;
+                                let depth = Vec::len(states) - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
@@ -1833,7 +1836,7 @@ impl<
                     _ => unreachable!(),
                 };
                 if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
+                    let new_len = Vec::len(data_stack) - pop_extra;
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {

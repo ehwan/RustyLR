@@ -1,9 +1,12 @@
 //! Replace a private repetition with a scalar only when every use agrees.
 //! The LR productions, item actions, locations and fold schedule stay intact.
 
+mod queries;
+
 use super::Grammar;
-use crate::nonterminal_info::{ReduceAction, Rule};
+use crate::nonterminal_info::{CustomReduceAction, ReduceAction, Rule};
 use proc_macro2::{Ident, TokenStream};
+use queries::Queries;
 use quote::{format_ident, quote};
 use rusty_lr_core::Symbol;
 use rusty_lr_core::parser::nonterminal::NonTerminalType::{Group, Optional, Plus, PlusLeft, Star};
@@ -19,14 +22,45 @@ pub(super) struct Accumulator {
     step: Option<syn::ExprClosure>,
     item: Type,
     token_count: bool,
+    queries: Queries,
 }
 
 impl Accumulator {
+    fn count(item: Type, queries: Queries) -> Self {
+        Self {
+            token_count: !primitive_item(&item),
+            item,
+            queries,
+            // The whole group selects one representation after all uses agree.
+            ty: TokenStream::new(),
+            seed: TokenStream::new(),
+            forwards_first: false,
+            step: None,
+        }
+    }
+
+    pub(super) fn copy_count(&self, prefix: &TokenStream, optional: bool) -> Option<TokenStream> {
+        if self.step.is_some() {
+            return None;
+        }
+        let item = &self.item;
+        let copy = quote!(
+            #prefix::parser::semantic_value::count::Repetition::<#item>::copy(__value, |__item| {
+                (&#prefix::parser::allocation::Leaf(__item)).copy_value()
+            })?
+        );
+        Some(if optional {
+            quote!(match __value {Some(__value) => Some(#copy), None => None})
+        } else {
+            copy
+        })
+    }
+
     pub(super) fn description(&self) -> &'static str {
         if self.token_count {
-            "count for Copy tokens, Vec otherwise"
+            "count for Copy tokens when queries borrow, Vec otherwise"
         } else if self.scalar_count() {
-            "count only"
+            "count only when queries borrow, Vec otherwise"
         } else {
             "integer fold"
         }
@@ -49,7 +83,7 @@ impl Accumulator {
 
     // Both ordinary reductions and fused shifts must use the same operation.
     pub fn update(&self, slot: TokenStream, elem: TokenStream) -> TokenStream {
-        if self.token_count {
+        if self.step.is_none() {
             return quote!(#slot.push_value(#elem)?);
         }
         let next = self.append(quote!(*#slot), elem);
@@ -58,23 +92,17 @@ impl Accumulator {
 
     pub fn append(&self, acc: TokenStream, elem: TokenStream) -> TokenStream {
         let item = &self.item;
-        if self.token_count {
-            let ty = &self.ty;
-            quote! {{
-                let mut __list: #ty = #acc;
-                __list.push_value(#elem)?;
-                __list
-            }}
-        } else if let Some(step) = &self.step {
-            let ty = &self.ty;
+        let ty = &self.ty;
+        if let Some(step) = &self.step {
             quote! {{
                 let __step: fn(#ty, #item) -> #ty = #step;
                 __step(#acc, #elem)
             }}
         } else {
             quote! {{
-                let _: #item = #elem;
-                #acc + 1usize
+                let mut __list: #ty = #acc;
+                (&mut __list).push_value(#elem)?;
+                __list
             }}
         }
     }
@@ -82,9 +110,19 @@ impl Accumulator {
 
 #[derive(Default)]
 pub(super) struct Lists {
+    // A guard is part of the storage type. Reuse it so equivalent lists
+    // still share one enum variant and one payload column.
+    guards: BTreeMap<(String, bool, bool), Guard>,
     pub storage: BTreeMap<usize, Accumulator>,
     pub chains: BTreeMap<usize, (TokenStream, TokenStream)>,
     pub actions: BTreeMap<(usize, usize), TokenStream>,
+    pub specialized: std::collections::BTreeSet<usize>,
+}
+
+struct Guard {
+    name: Ident,
+    item: Type,
+    queries: Queries,
 }
 
 pub(super) fn integer(name: &str) -> bool {
@@ -111,6 +149,22 @@ pub(super) fn primitive(n: &str) -> bool {
 pub(super) fn name(ty: &Type) -> Option<&Ident> {
     let Type::Path(p) = ty else { return None };
     p.path.get_ident()
+}
+
+fn primitive_item(ty: &Type) -> bool {
+    if let Some(id) = name(ty) {
+        return primitive(&id.to_string());
+    }
+    // Literal inference emits fully qualified primitive paths. Do not
+    // interpret a user type such as module::u8 as a primitive.
+    let Type::Path(p) = ty else { return false };
+    p.qself.is_none()
+        && p.path.leading_colon.is_some()
+        && p.path.segments.len() == 3
+        && p.path.segments[0].ident == "core"
+        && p.path.segments[1].ident == "primitive"
+        && p.path.segments.iter().all(|s| s.arguments.is_none())
+        && primitive(&p.path.segments[2].ident.to_string())
 }
 
 fn inner_type(ty: &Type, container: &str) -> Option<Type> {
@@ -183,7 +237,8 @@ fn optional_consumer(expr: &Expr, id: &Ident, item: Type) -> Option<(Accumulator
         return None;
     }
     let default = &call.args[0];
-    if !matches!(default, Expr::Lit(l) if l.attrs.is_empty() && matches!(l.lit, syn::Lit::Int(_))) {
+    if !matches!(default, Expr::Lit(l) if l.attrs.is_empty() && matches!(l.lit, syn::Lit::Int(_) | syn::Lit::Bool(_)))
+    {
         return None;
     }
     let Expr::Closure(map) = &call.args[1] else {
@@ -203,12 +258,16 @@ fn optional_consumer(expr: &Expr, id: &Ident, item: Type) -> Option<(Accumulator
         return None;
     }
     let arg = &param.ident;
+    if let Some(queries) = Queries::in_map(&map.body, arg, id) {
+        return Some((Accumulator::count(item, queries), quote!(#expr)));
+    }
     let (acc, finish) = scalar(&map.body, arg, item, |_, _| false)?;
     Some((acc, quote!(#id.map_or(#default, |#arg| #finish))))
 }
 
 fn consumer(
-    body: &TokenStream,
+    action: &CustomReduceAction,
+    rewritten: Option<&TokenStream>,
     id: &Ident,
     item: Type,
     optional: bool,
@@ -221,11 +280,34 @@ fn consumer(
             scalar(expr, id, item, |e, t| allow_sibling && seed_is_item(e, t))
         }
     };
-    let block = syn::parse2::<syn::Block>(body.clone()).ok()?;
+    // Reparse only if a different list's fold changed this action.
+    let parsed;
+    let block = if let Some(tokens) = rewritten {
+        parsed = syn::parse2::<syn::Block>(tokens.clone()).ok()?;
+        &parsed
+    } else {
+        action.block()?
+    };
+    if !optional && let Some(queries) = Queries::in_block(block, id) {
+        return Some((
+            Accumulator::count(item, queries),
+            rewritten.unwrap_or(&action.body).clone(),
+        ));
+    }
     if let [Stmt::Expr(expr, None)] = block.stmts.as_slice() {
         if let Some(result) = parse(expr, item.clone(), true) {
             return Some(result);
         }
+    }
+    // A use item anywhere in the block (even after the let) can change
+    // method lookup inside map_or. The module-level guard cannot see it.
+    if block.stmts.iter().any(|stmt| {
+        matches!(
+            stmt,
+            Stmt::Item(_) | Stmt::Macro(_) | Stmt::Expr(Expr::Macro(_), _)
+        )
+    }) {
+        return None;
     }
     // Only replace the initializer. The local binding, surrounding actions
     // and final expression must still execute at the consuming reduction.
@@ -246,45 +328,7 @@ fn consumer(
         }
         return Some((acc, quote!({ #(#before)* let #pat = #value; #(#after)* })));
     }
-    // Token count storage preserves the len() method. Leave the entire
-    // receiver chain in place, including the cast and its argument evaluation.
-    if let (false, [Stmt::Expr(expr, None)]) = (optional, block.stmts.as_slice()) {
-        let mut base = expr;
-        while let Expr::MethodCall(call) = base {
-            let args = &call.args;
-            if !call.attrs.is_empty() || call.turbofish.is_some() || !independent(quote!(#args), id)
-            {
-                break;
-            }
-            base = &call.receiver;
-        }
-        if let Expr::Paren(p) = base {
-            if p.attrs.is_empty() {
-                if let Some((acc, _)) = scalar(&p.expr, id, item.clone(), |_, _| false) {
-                    if acc.token_count {
-                        return Some((acc, body.clone()));
-                    }
-                }
-            }
-        }
-    }
-    // A final method argument can consume a count without a separate
-    // local. Require the other expressions to be independent of the list.
-    let (Stmt::Expr(Expr::MethodCall(call), None), before) = block.stmts.split_last()? else {
-        return None;
-    };
-    if optional || call.args.len() != 1 || !call.attrs.is_empty() || call.turbofish.is_some() {
-        return None;
-    }
-    let receiver = &call.receiver;
-    let method = &call.method;
-    if !independent(quote!(#(#before)* #receiver), id) {
-        return None;
-    }
-    let (acc, value) = scalar(&call.args[0], id, item, |_, _| false)?;
-    acc.step
-        .is_none()
-        .then(|| (acc, quote!({#(#before)* #receiver.#method(#value)})))
+    None
 }
 
 // A second use can observe Vec-specific properties or mutate the list.
@@ -331,26 +375,6 @@ fn scalar(
     // Leave the final cast at the original reduction, including when unit
     // elimination has threaded it into a longer chain of actions.
     let finish = quote!({ #id #cast });
-    if call.method == "len" && call.args.is_empty() && binding(&call.receiver, id) {
-        let n = name(&item)?.to_string();
-        let token_count = !primitive(&n);
-        let finish = if token_count {
-            quote!({ #id.len() #cast })
-        } else {
-            finish
-        };
-        return Some((
-            Accumulator {
-                token_count,
-                ty: quote!(usize),
-                seed: quote!(0usize),
-                forwards_first: false,
-                step: None,
-                item,
-            },
-            finish,
-        ));
-    }
     if call.method != "fold" || call.args.len() != 2 || !integer(&name(&item)?.to_string()) {
         return None;
     }
@@ -427,6 +451,7 @@ fn scalar(
             forwards_first,
             step: Some(step.clone()),
             token_count: false,
+            queries: Queries::default(),
             item,
         },
         finish,
@@ -483,6 +508,15 @@ fn compatible_seed(g: &Grammar, rule: &Rule, pos: usize, seed: &Expr, item: &Typ
 }
 
 impl Lists {
+    // A later list can supply an expected method result that an earlier
+    // call inside a larger expression lacked. Emit only after all groups.
+    pub fn guards(&self, prefix: &TokenStream) -> TokenStream {
+        self.guards
+            .values()
+            .map(|g| g.queries.guard(prefix, &g.item, &g.name))
+            .collect()
+    }
+
     pub fn analyze(g: &Grammar, mut skipped: impl FnMut(usize, &'static str)) -> Self {
         let mut result = Self::default();
         if !g.optimize || !g.merges.is_empty() {
@@ -531,8 +565,12 @@ impl Lists {
             .ok_or("unsupported list type")?;
         // Only tokens have a concrete user-defined type known to the emitted
         // parser without following arbitrary nonterminal action chains.
-        let n = name(&item).ok_or("unsupported item type")?.to_string();
-        if !primitive(&n)
+        // Keep compound types out of the module-level probe and the Leaf
+        // copy path. They can refer to $allocator or require nested copies.
+        if !primitive_item(&item) && name(&item).is_none() {
+            return Err("unsupported item type");
+        }
+        if !primitive_item(&item)
             && syn::parse2::<Type>(g.token_typename.clone()).as_ref().ok() != Some(&item)
         {
             return Err("item is neither a supported primitive nor the token type");
@@ -541,6 +579,7 @@ impl Lists {
         // Record edits locally until every use has been checked. Never
         // expose an accumulator to a consumer that expects the original Vec.
         let mut actions = BTreeMap::new();
+        let mut specialized = Vec::new();
         let mut chains = Vec::new();
         let mut plan: Option<Accumulator> = None;
         let mut next = 0;
@@ -571,18 +610,19 @@ impl Lists {
                         .input_type
                         .as_ref()
                         .ok_or("action chain discards its input")?;
-                    let (acc, finish) = consumer(
-                        &action.body.body,
+                    let (mut acc, finish) = consumer(
+                        &action.body,
+                        None,
                         &format_ident!("{}", arg),
                         item.clone(),
                         optional,
                         |_, _| false,
                     )
                     .ok_or("action chain is not a supported count or integer fold")?;
-                    if acc.token_count {
-                        return Err("token count inside an action chain");
-                    }
-                    chains.push((chain, (acc.storage_type(optional), finish)));
+                    acc.queries
+                        .context(g, &action.body, &format_ident!("{}", arg), optional);
+                    specialized.extend(action.body.check_id);
+                    chains.push((chain, optional, finish));
                     acc
                 } else {
                     match &rule.reduce_action {
@@ -616,53 +656,65 @@ impl Lists {
                             continue;
                         }
                         Some(ReduceAction::Custom(custom)) => {
-                            if t.mapto.is_some()
-                                && rule
-                                    .reduce_action_contains_ident(&format!("__rustylr_data_{pos}"))
+                            let mut binding = rule.token_binding_ident(pos);
+                            if let Some(mapto) = &t.mapto
+                                && custom.contains_ident(&format!("__rustylr_data_{pos}"))
                             {
-                                return Err("action also uses the positional binding");
+                                if custom.contains_ident(mapto.value()) {
+                                    return Err("action also uses the positional binding");
+                                }
+                                binding = format_ident!("__rustylr_data_{pos}");
                             }
                             // Multiple independent lists can feed the same action.
                             let key = (lhs, local);
-                            let body = actions
-                                .get(&key)
-                                .or_else(|| self.actions.get(&key))
-                                .unwrap_or(&custom.body);
-                            let (acc, finish) = consumer(
+                            let body = actions.get(&key).or_else(|| self.actions.get(&key));
+                            let (mut acc, finish) = consumer(
+                                custom,
                                 body,
-                                &rule.token_binding_ident(pos),
+                                &binding,
                                 item.clone(),
                                 optional,
                                 |seed, ty| compatible_seed(g, rule, pos, seed, ty),
                             )
                             .ok_or("action is not a supported count or integer fold")?;
-                            actions.insert(key, finish);
+                            acc.queries.context(g, custom, &binding, optional);
+                            specialized.extend(custom.check_id);
+                            if acc.step.is_some() {
+                                actions.insert(key, finish);
+                            }
                             acc
                         }
                         _ => return Err("another rule requires the list value"),
                     }
                 };
-                if let Some(old) = &plan {
+                if let Some(old) = &mut plan {
                     if candidate.step != old.step
                         || candidate.seed.to_string() != old.seed.to_string()
                     {
                         return Err("list uses require different accumulators");
                     }
+                    old.queries.merge(&candidate.queries);
+                } else {
+                    plan = Some(candidate);
                 }
-                plan = Some(candidate);
             }
         }
         let mut plan = plan.ok_or("no count or integer fold consumes the list")?;
-        if plan.token_count {
-            // Retain the real elements for non-Copy tokens, including their
-            // clone and drop behavior. Both storage types support push and len.
+        if plan.step.is_none() {
             let prefix = &g.module_prefix;
             let count = quote!(#prefix::parser::semantic_value::count);
-            plan.ty = quote!(<#count::Select<{
-                #[allow(unused_imports)]
-                use #count::Fallback as _;
-                #count::Probe::<#item>::IS_COPY
-            }> as #count::Storage<#item,__RustyLRAllocator>>::List);
+            let guard = &self
+                .guards
+                .entry(plan.queries.key(&item))
+                .and_modify(|g| g.queries.merge(&plan.queries))
+                .or_insert_with(|| Guard {
+                    name: format_ident!("__RUSTYLR_COUNT_{}", root),
+                    item: item.clone(),
+                    queries: plan.queries.clone(),
+                })
+                .name;
+            plan.ty =
+                quote!(<#count::Select<#guard> as #count::Storage<#item,__RustyLRAllocator>>::List);
             let ty = &plan.ty;
             plan.seed = quote!(<#ty as #prefix::parser::semantic_value::Column<_>>::empty_in(__rustylr_allocator));
         }
@@ -672,7 +724,11 @@ impl Lists {
             self.storage.insert(n, storage);
         }
         self.actions.extend(actions);
-        self.chains.extend(chains);
+        self.specialized.extend(specialized);
+        for (chain, optional, finish) in chains {
+            self.chains
+                .insert(chain, (plan.storage_type(optional), finish));
+        }
         Ok(())
     }
 }

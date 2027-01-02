@@ -228,6 +228,139 @@ mod inferred {
     }
 }
 
+mod recursive_query {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Count;
+        Count(usize): xs='a'+ {
+            let n = xs.len();
+            if n > 1 { CountContext::new().parse("a").unwrap() } else { n }
+        };
+    }
+
+    #[test]
+    fn layout_does_not_depend_on_the_parser_used_in_an_action() {
+        assert_eq!(CountContext::new().parse("aaa").unwrap(), 1);
+    }
+}
+
+mod blanket_query {
+    // The parser also stores states, locations and values in vectors.
+    // Only the user's expressions may dispatch to the extension trait.
+    trait Score {
+        fn len(self) -> usize;
+    }
+
+    impl<T, A: std::alloc::Allocator> Score for Vec<T, A> {
+        fn len(self) -> usize {
+            100 + Vec::len(&self)
+        }
+    }
+
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start ScoreInput;
+        ScoreInput(usize): xs=[b'a'-b'z']+ b'!' { xs.len() };
+    }
+
+    #[test]
+    fn consuming_queries_do_not_apply_to_internal_stacks() {
+        let mut ctx = ScoreInputContext::new();
+        assert_eq!(ctx.parse(&b"alphabet!"[..]).unwrap(), 108);
+    }
+}
+
+mod queries {
+    use std::ops::Range;
+
+    // A count is Copy. Its inherent by-value methods must still win over
+    // extension methods that were never applicable to an owned Vec.
+    #[allow(dead_code)]
+    trait CopyQueries: Sized {
+        fn len(self) -> usize {
+            999
+        }
+        fn is_empty(self) -> bool {
+            true
+        }
+    }
+    impl<T: Copy> CopyQueries for T {}
+
+    // The generated actions are generic over the allocator. A trait
+    // limited to Global must not participate in their method lookup.
+    #[allow(dead_code)]
+    trait GlobalOnly {
+        fn len(self, other: usize) -> usize;
+    }
+    impl GlobalOnly for Vec<char> {
+        fn len(self, other: usize) -> usize {
+            other
+        }
+    }
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location Range<usize>;
+        %error &'static str;
+        %start Stats;
+        %start Decision;
+        %start Counts;
+        %start Multiple;
+        %allow shift_reduce_conflict('a');
+        Stats(_): xs='a'* ',' ys='b'+ {
+            let n = r#xs.len();
+            (n, xs.is_empty(), ys.len(), @ys)
+        };
+        Decision(usize): xs='a'+ c=['b' 'c' 'd'] {
+            if c == 'c' { return Err("before"); }
+            let n = xs.len();
+            check(c)?;
+            n + xs.len()
+        };
+        Counts((usize,usize)): first='a'+? second='a'+ {
+            if first.len() == 2 { return Err("skip one split"); }
+            (first.len(), second.len())
+        };
+        Multiple(_): xs=('('! 'z'+ ')'!)? ';' {
+            xs.map_or(false, |v| !v.is_empty() && v.len() != 1)
+        };
+    }
+
+    fn check(c: char) -> Result<(), &'static str> {
+        if c == 'd' { Err("after") } else { Ok(()) }
+    }
+
+    #[test]
+    fn optional_queries_keep_the_tag_and_boolean_operators() {
+        for (input, expected) in [(";", false), ("(z);", false), ("(zz);", true)] {
+            assert_eq!(MultipleContext::new().parse(input).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn queries_preserve_locations_rejection_and_result_order() {
+        let fields = StatsContext::new()
+            .parse_with_locations([(',', 0..1), ('b', 1..2), ('b', 3..4)])
+            .unwrap();
+        assert_eq!(fields, (0, true, 2, 1..4));
+        assert_eq!(DecisionContext::new().parse("aaab").unwrap(), 6);
+        for (s, reason) in [("ac", "before"), ("ad", "after")] {
+            let e = DecisionContext::new().parse(s).unwrap_err();
+            assert_eq!(
+                e.as_syntax().unwrap().branch_errors[0].reduce_action_error(),
+                Some(&reason)
+            );
+        }
+        assert_eq!(CountsContext::new().parse("aaaaa").unwrap(), (1, 4));
+        let results: Vec<_> = CountsContext::new()
+            .parse_all("aaaaa")
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(results, [(1, 4), (3, 2), (4, 1)]);
+    }
+}
+
 mod discarded {
     macro_rules! reject_x {
         ($value:expr) => {

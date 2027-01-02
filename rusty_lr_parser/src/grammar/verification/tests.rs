@@ -238,9 +238,13 @@ fn tagged_stack_plans_require_both_plain_and_rewritten_list_consumers() {
     let (_, report) = g.emit_compiletime_with_stack_plans();
     let entries = report["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 2);
+    // The element type and method resolution are checked by Rust. The
+    // certified stack must use the selected projection, not assume usize.
+    let count = &report["accumulators"][0][1];
+    assert!(count.as_str().unwrap().contains("count :: Select"));
     assert_eq!(
         entries[1]["plan"]["data"][0]["bind"][1],
-        json!(["usize", false])
+        json!([count, false])
     );
     let reject = |change: fn(&mut Value), reason: &str| {
         let mut changed = report.clone();
@@ -283,6 +287,10 @@ fn tagged_stack_plans_require_both_plain_and_rewritten_list_consumers() {
         "invalid stack plan 1",
     );
     reject(|r| r["accumulators"] = json!([]), "invalid stack plan 1");
+    reject(
+        |r| r["entries"][1]["plan"]["data"][0]["bind"][1] = json!(["usize", false]),
+        "invalid stack plan 1",
+    );
     reject(
         |r| r["accumulators"] = json!([[0, "usize"]]),
         "invalid accumulator",

@@ -1861,15 +1861,19 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
     };
     let code = emit(fold.clone());
     assert!(code.contains("__step"));
-    assert!(!code.contains("Vec < u8 , __RustyLRAllocator >"));
-    assert!(emit(quote!(%optimize none; #fold)).contains("Vec < u8 , __RustyLRAllocator >"));
-    assert!(
-        !emit(quote! {
-            Root(usize): b'[' Size b']' { Size };
-            Size(usize): xs=b'a'* { xs.len() };
-        })
-        .contains("Vec < u8 , __RustyLRAllocator >")
-    );
+    // Keep the source iterator and Vec input in a separate type check.
+    assert_eq!(code.matches("__check_action_").count(), 1);
+    assert!(code.contains("Vec < u8 , __RustyLRAllocator >"));
+    assert!(code.contains("xs . into_iter () . fold"));
+    let plain = emit(quote!(%optimize none; #fold));
+    assert!(plain.contains("Vec < u8 , __RustyLRAllocator >"));
+    assert!(!plain.contains("__check_action_") && !plain.contains("__step"));
+    let chain = emit(quote! {
+        Root(usize): b'[' Size b']' { Size };
+        Size(usize): xs=b'a'* { xs.len() };
+    });
+    assert!(chain.contains("__RUSTYLR_COUNT_"));
+    assert_eq!(chain.matches("__check_action_").count(), 1);
     for body in [
         quote! { Root(u8): xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a+b)}; },
         quote! { Root(u8): xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a.wrapping_add(data.value))}; },
@@ -1885,7 +1889,9 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
     ] {
         let code = emit(body.clone());
         assert!(
-            code.contains("Vec < u8 , __RustyLRAllocator >") && !code.contains("__step"),
+            code.contains("Vec < u8 , __RustyLRAllocator >")
+                && !code.contains("__step")
+                && !code.contains("__RUSTYLR_COUNT_"),
             "{body}"
         );
     }
@@ -1896,6 +1902,64 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
         })
         .contains("Vec < String , __RustyLRAllocator >")
     );
+}
+
+#[test]
+fn count_queries_cover_the_entire_action_or_retain_the_list() {
+    let emit = |rules| {
+        let g = build_full(quote! { %tokentype char; %start S; #rules });
+        g.emit_compiletime().to_string()
+    };
+    for rules in [
+        quote!(S(_): xs='a'+ { ((xs)).len() };),
+        quote!(S(_): xs='a'+ { (xs.len(), r#xs.len(), xs.is_empty()) };),
+        quote!(S(_): xs='a'* ys='b'+ { (xs.is_empty(), ys.len(), xs.len()) };),
+        quote!(S(usize): xs='a'* { check()?; if xs.is_empty() { 7 } else { 2 * xs.len() } };),
+        quote!(S(usize): xs='a'+ { let n=xs.len(); sum(n, xs.len()) };),
+        quote!(S(usize): 'a'+ { $1.len() + $1.len() };),
+        quote!(S(usize): named='a'+ { $1.len() + $1.len() };),
+        quote!(S(usize): xs=Byte+ { xs.len() }; Byte(_): 'a' { 0u8 };),
+        quote!(S(usize): x='x' xs='a'+ {
+            let Some(n) = value(x) else { unreachable!() };
+            n.wrapping_add(xs.len())
+        };),
+        quote!(S(usize): '<' x=Span '>' { x }; Span(usize): xs='a'+ { xs.len() + xs.len() };),
+    ] {
+        let code = emit(rules.clone());
+        assert!(code.contains("__RUSTYLR_COUNT_"), "{rules}");
+    }
+    let both = emit(quote! {
+        S(usize): 'x' a='a'+ { a.len() } | 'y' b='a'+ { b.is_empty() as usize };
+    });
+    assert!(both.contains("__xs . len ()") && both.contains("__xs . is_empty ()"));
+    let independent = emit(quote! {
+        S(_): xs='a'+ ys='b'+ { (xs.len(), ys.len()) };
+    });
+    assert_eq!(independent.matches("const __RUSTYLR_COUNT_").count(), 1);
+
+    for rules in [
+        quote!(S(usize): xs=Item+ {xs.len()}; Item(Vec<u8,$allocator>): 'a' {make()};),
+        quote!(S((usize,usize)): xs='a'+ { (xs.len(), xs.capacity()) };),
+        quote!(S((usize,usize)): xs='a'+ { (xs.len(), r#xs.capacity()) };),
+        quote!(S((usize,String)): xs='a'+ { (xs.len(), format!("{xs:?}")) };),
+        quote!(S(usize): xs='a'+ { println!("{xs:?}"); xs.len() };),
+        quote!(S(usize): xs='a'+ { let n=dbg!(xs.len()); n+xs.len() };),
+        quote!(S((usize,Vec<char,$allocator>)): xs='a'+ { (xs.len(), xs) };),
+        quote!(S((usize,usize)): xs='a'+ { (xs.len(), $1.len()) };),
+        quote!(S(usize): xs='a'+ { xs.push('a'); xs.len() };),
+        quote!(S(usize): xs='a'+ { let f=move || xs.len(); f() };),
+        quote!(S(usize): xs='a'+ { use my::Ext; xs.len() };),
+        quote!(S(usize): xs='a'+ { use_ext!(); xs.len() };),
+        quote!(S(usize): xs='a'+ { let Some(n) = read() else { inspect!(xs) }; n + xs.len() };),
+        quote!(S(usize): xs='a'+ { let Some(n) = read() else { panic!("{xs:?}") }; n + xs.len() };),
+        quote!(S(usize): xs='a'+ { let Some(xs) = read() else { unreachable!() }; xs.len() };),
+        quote!(S(usize): xs='a'+ { let n=xs.len(); let xs=make(); n + xs.len() };),
+        quote!(S(usize): xs='a'+ { #[cfg(foo)] xs.clear(); xs.len() };),
+        quote!(S(usize): xs='a'+ { xs.len() } | 'q' ys='a'+ { ys.capacity() };),
+        quote!(S(usize): xs='a'+ { xs.len() } | 'q' ys='a'+ { ys.into_iter().fold(0usize, |a,b| a.wrapping_add(b as usize)) };),
+    ] {
+        assert!(!emit(rules.clone()).contains("__RUSTYLR_COUNT_"), "{rules}");
+    }
 }
 
 #[test]
@@ -1915,10 +1979,9 @@ fn scalar_consumers_compose_and_preserve_their_seeds() {
         let g = build_full(quote! { %tokentype u8; %start Root; #body });
         let code = g.emit_compiletime();
         syn::parse2::<syn::File>(code.clone()).unwrap();
-        assert!(
-            !code.to_string().contains("Vec < u8 , __RustyLRAllocator >"),
-            "{body}"
-        );
+        let report = g.explain_optimization();
+        assert!(!report.contains("recursion, Vec"), "{body}\n{report}");
+        assert_eq!(code.to_string().matches("__check_action_").count(), 1);
     }
 }
 
@@ -1937,21 +2000,51 @@ fn optional_fold_seed_requires_an_unmodified_optional_and_literal_fallback() {
             Item(u8): x=b'0' {x};
         });
         let code = g.emit_compiletime().to_string();
-        assert_eq!(
-            !code.contains("Vec < u8 , __RustyLRAllocator >"),
-            scalar,
-            "{seed}"
-        );
-        if scalar {
-            assert!(code.contains("__step"));
-        }
+        assert_eq!(code.contains("__step"), scalar, "{seed}");
     }
 }
 
 #[test]
 fn grouped_optional_accumulators_require_compatible_consumers() {
     for (body, scalar) in [
+        (quote!(xs.map_or(false, |v| !v.is_empty())), true),
+        (quote!(xs.map_or(false, |v| v.len() != 1)), true),
+        (quote!(xs.map_or(false, |xs| !(xs.len() == 1))), true),
+        (
+            quote!(xs.map_or(false, |v| v.len() != 1 && r#xs.is_some())),
+            false,
+        ),
+        (quote!(xs.map_or(false, |v| check!(v.len()))), false),
+        (
+            quote!(xs.map_or(false, |v| {
+                let Some(n) = read() else { inspect!(xs) };
+                v.len() == n
+            })),
+            false,
+        ),
+    ] {
+        let g = build_full(quote! {
+            %tokentype char; %start S;
+            S(bool): xs=('('! 'a'+ ')'!)? ';' { #body };
+        });
+        let code = g.emit_compiletime().to_string();
+        assert_eq!(code.contains("__RUSTYLR_COUNT_"), scalar, "{body}");
+    }
+    for (body, scalar) in [
         (quote! {xs.map_or(9usize,|v|v.len())}, true),
+        (quote! {let n = xs.map_or(9usize, |v| v.len()); n}, true),
+        (
+            quote! {let n = xs.map_or(9usize, |v| v.len()); use my::Take; n},
+            false,
+        ),
+        (
+            quote! {use_ext!(); let n = xs.map_or(9usize, |v| v.len()); n},
+            false,
+        ),
+        (
+            quote! {xs.map_or(0usize, |v| { use my::Take; v.len() })},
+            false,
+        ),
         (quote! {xs.map_or(9usize,|v|v.capacity())}, false),
         (quote! {xs.map_or(data.seed,|v|v.len())}, false),
         (
@@ -1967,10 +2060,9 @@ fn grouped_optional_accumulators_require_compatible_consumers() {
             %tokentype u8; %start S;
             S(usize): xs=(b'('! b'a'+ b')'!)? b';' { #body };
         });
+        let code = g.emit_compiletime().to_string();
         assert_eq!(
-            !g.emit_compiletime()
-                .to_string()
-                .contains("Vec < u8 , __RustyLRAllocator >"),
+            code.contains("__RUSTYLR_COUNT_") || code.contains("__step"),
             scalar,
             "{body}"
         );
@@ -1980,9 +2072,9 @@ fn grouped_optional_accumulators_require_compatible_consumers() {
         S(usize): xs=(b'a'+ | b'b'+) b';' { xs.len() };
     });
     assert!(
-        g.emit_compiletime()
+        !g.emit_compiletime()
             .to_string()
-            .contains("Vec < u8 , __RustyLRAllocator >")
+            .contains("__RUSTYLR_COUNT_")
     );
 }
 
@@ -2025,7 +2117,7 @@ fn scalar_run_requires_an_action_free_append() {
             Unit(u8): c=[b'a'-b'z'] { #action } | b'\\' escaped=b'n' {escaped};
         });
         let source = g.emit_compiletime().to_string();
-        source.contains("count += __n")
+        source.contains(":: COUNTER") && source.contains(") += __n")
     };
     assert!(small(quote!(c)));
     assert!(!small(quote!(check()?; c)));
@@ -2209,7 +2301,7 @@ fn explanation_distinguishes_repetition_barriers_and_storage() {
     assert!(
         token
             .explain_optimization()
-            .contains("count for Copy tokens, Vec otherwise")
+            .contains("count for Copy tokens when queries borrow, Vec otherwise")
     );
 }
 

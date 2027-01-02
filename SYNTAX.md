@@ -372,7 +372,7 @@ The generator follows value dependencies backwards from the start results, merge
 
 RustyLR recognizes simple value construction such as tuples, arrays and struct literals. Calls, macros, overloaded operators and unfamiliar syntax keep the action. Pass the names of required bindings to macros explicitly. RustyLR recognizes captures such as `format!("{value}")`, but cannot see names synthesized during macro expansion.
 
-Rust still checks the types of discarded value expressions. For example, `Item(i32): 'x' { "wrong" };` fails Rust type checking even if the only occurrence is `Item!`. The generator can put the expression in an uncalled function with the original binding types. Run `cargo check` on the generated parser for these diagnostics. Grammar analysis alone does not invoke rustc.
+Rust still checks the types of discarded value expressions. For example, `Item(i32): 'x' { "wrong" };` fails Rust type checking even if the only occurrence is `Item!`. The generator can put the expression in an uncalled function with the original binding and result types. It also does this when a [repetition](#memory-use-for-repetitions) uses a count or a fold internally, so Rust checks the original vector operations. Run `cargo check` on the generated parser for these diagnostics. Grammar analysis alone does not invoke rustc.
 
 Keep parsing decisions independent of logging, side effects of implicit conversions and the lifetime of intermediate values. Optimization can change when or whether a value is built, cloned or dropped. Return required information through a semantic value.
 
@@ -1027,8 +1027,19 @@ When a list reduction immediately follows an item reduction, RustyLR can combine
 
 Both optimizations are disabled with [`%optimize none;`](#optimization-levels). Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
+A private left-recursive repetition can also avoid allocating a vector when all consumers of the shared pattern agree. For example, the following action only needs counts. It can read each list several times, test a condition, return an error or use a [location](#location-tracking). These expressions stay at the consuming reduction.
 
-A repetition can also avoid allocating a vector when every use of the same pattern needs only a count or the same simple integer fold. For example, with `%tokentype u8;` and a `Digit(u8)` production, RustyLR can keep a running value for either of these actions in separate grammars.
+```rustylr
+Parts(_): left='a'* ',' right='b'+ {
+    (left.len(), right.len(), left.is_empty())
+};
+```
+
+The generator recognizes direct `len()` and `is_empty()` calls on eligible lists of primitive values or tokens. It keeps a vector if any consumer needs its elements, mutates it, inspects its capacity, captures it in a closure or uses it through a macro. An optional list can use `map_or` with a literal fallback, as in `xs.map_or(true, |v| v.is_empty())`.
+
+The generated code asks Rust whether the item implements `Copy` and whether the method calls borrow the vector. When either check fails, the parser retains the vector. This preserves non-`Copy` tokens and user-defined methods that consume `self`. A generic trait method can require more type information than the check sees, for example when another function determines its result type. Use an explicit trait call or `%optimize none;` for that method. Write `Vec::len(&xs)` to request the standard vector method explicitly.
+
+With `%tokentype u8;` and a `Digit(u8)` production, RustyLR can keep a running value for either of these actions in separate grammars.
 
 ```rustylr
 Width(usize): ds=Digit+ { ds.len() };
@@ -1040,7 +1051,7 @@ Number(u64): ds=Digit+ {
 };
 ```
 
-A count or fold can be the entire action or the initializer of a local binding. The list must have no other uses. A final cast is allowed. For example, the following action sums digits as they are parsed and adds a constant when the production reduces.
+A fold can be the entire action or the initializer of a local binding. The list must have no other uses. A final cast is allowed. For example, the following action sums digits as they are parsed and adds a constant when the production reduces.
 
 ```rustylr
 Score(u8): ds=Digit* {
@@ -1066,9 +1077,7 @@ Score(u8): ds=(b'('! $sep(Digit, b',', *) b')'!)? b';' {
 };
 ```
 
-For token lists used only for their length, RustyLR can store a count when the token implements `Copy`. Tokens without `Copy` stay in the vector so that cloning and dropping a context preserve their lifetimes. The length can also be the sole argument of the final method call in the action, as in `base.wrapping_add(xs.len() as u64)`.
-
-Empty lists produce the seed. The fold preserves item order, [observable action effects](#discarding-values) and [source spans](#location-tracking). RustyLR keeps the vector for other uses, including actions that return it or capture other values in the closure. This optimization is disabled by `%optimize none;` and `%merge`.
+Empty lists produce the seed. The fold preserves item order, [observable action effects](#discarding-values) and [source spans](#location-tracking). RustyLR keeps the vector for other uses, including actions that return it or capture other values in the fold closure. Both count and fold storage are disabled by `%optimize none;` and `%merge`.
 
 ### Memory optimization with `box`
 

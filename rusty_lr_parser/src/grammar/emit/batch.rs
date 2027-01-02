@@ -486,7 +486,7 @@ impl Grammar {
     pub(super) fn emit_compiled_batch(
         &self,
         appends: &std::collections::BTreeMap<usize, TokenStream>,
-        counts: &std::collections::BTreeMap<usize, TokenStream>,
+        counts: &std::collections::BTreeMap<usize, (TokenStream, TokenStream)>,
         byte_runs: bool,
     ) -> TokenStream {
         use rusty_lr_core::{TerminalSymbol::Terminal, parser::table::FoldAction};
@@ -817,22 +817,22 @@ impl Grammar {
                     {
                         let apply = &appends[&(rule as usize)];
                         quote! {
-                            states.truncate(states.len()-#pop_extra as usize);
-                            values.truncate(values.len()-#pop_extra as usize);
+                            states.truncate(Vec::len(states)-#pop_extra as usize);
+                            values.truncate(Vec::len(values)-#pop_extra as usize);
                             #apply
                         }
                     }
                     FoldAction::AppendLoop { rule, pop_extra } => {
                         quote! {
                             #store
-                            states.truncate(states.len() - #pop_extra as usize);
+                            states.truncate(Vec::len(states) - #pop_extra as usize);
                             Self::fold_append(values, #rule as usize, #pop_extra as usize)?;
                         }
                     }
                     FoldAction::AppendEmptyLoop { pop_extra, .. } => {
                         quote! {
-                            states.truncate(states.len() - #pop_extra as usize);
-                            values.truncate(values.len() - #pop_extra as usize);
+                            states.truncate(Vec::len(states) - #pop_extra as usize);
+                            values.truncate(Vec::len(values) - #pop_extra as usize);
                         }
                     }
                 };
@@ -971,7 +971,7 @@ impl Grammar {
                                             let reduced = <Self::Location as #m::Location>::empty_after(::core::option::Option::None);
                                             if let Err(e) = Self::reduce_action(values, loc, true, #rule, &reduced) {
                                                 // Both RHS states are present, unlike in the run below.
-                                                let base = states[states.len() - 3].into_usize();
+                                                let base = states[Vec::len(states) - 3].into_usize();
                                                 *look = Some((term, l, class));
                                                 return Err(e.at(base));
                                             }
@@ -988,36 +988,44 @@ impl Grammar {
                                     quote!(::core::str::from_utf8(__bytes).unwrap().chars())
                                 };
 
-                                // A private scalar length accumulator does not observe
-                                // the element. Each matched lookahead commits its
-                                // predecessor. Keep the last token pending as usual.
-                                if let Some(count) = counts.get(&rule).filter(|_| push) {
-                                    cycle = Some(quote! {
-                                        let mut t=t;
-                                        let (__bytes,__n)=input.take_run(#ranges,None);
-                                        if let Some(last)=#iter.next_back() {
-                                            #count
-                                            *consumed+=__n;
-                                            t=last;
+                                let ordinary = quote! {
+                                    let (__bytes, _) = input.take_run(#ranges, None);
+                                    for next in #iter {
+                                        #store
+                                        *consumed += 1;
+                                        let term = #m::TerminalSymbol::Terminal(next);
+                                        let base = states[Vec::len(states) - 2].into_usize();
+                                        let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
+                                        if let Err(e)=Self::reduce_action(values,loc,true,#rule,&reduced){
+                                            *look=Some((term,l,class));return Err(e.at(base));
                                         }
-                                    });
-                                } else {
-                                    cycle = Some(quote! {
-                                        let mut t = t;
-                                        let (__bytes, _) = input.take_run(#ranges, None);
-                                        for next in #iter {
-                                            #store
-                                            *consumed += 1;
-                                            let term = #m::TerminalSymbol::Terminal(next);
-                                            let base = states[states.len() - 2].into_usize();
-                                            let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
-                                            if let Err(e)=Self::reduce_action(values,loc,true,#rule,&reduced){
-                                                *look=Some((term,l,class));return Err(e.at(base));
+                                        t = next;
+                                    }
+                                };
+                                // Only a scalar may skip elements. Select the path
+                                // before taking the run. Both keep the last token
+                                // pending and commit each predecessor in order.
+                                // Delay accessing the stack until a new token
+                                // actually commits a predecessor.
+                                let run = if let Some((accessor, slot)) =
+                                    counts.get(&rule).filter(|_| push)
+                                {
+                                    quote! {
+                                        if let Some(counter) = #accessor {
+                                            let (__bytes,__n)=input.take_run(#ranges,None);
+                                            if let Some(last)=#iter.next_back() {
+                                                *counter(#slot) += __n;
+                                                *consumed+=__n;
+                                                t=last;
                                             }
-                                            t = next;
+                                        } else {
+                                            #ordinary
                                         }
-                                    });
-                                }
+                                    }
+                                } else {
+                                    ordinary
+                                };
+                                cycle = Some(quote! { let mut t = t; #run });
                             }
                         }
                     }
@@ -1096,7 +1104,7 @@ impl Grammar {
                         // the continuation from this effective depth.
                         cases.extend(quote! {
                             #(#keys)|* => {
-                                let mut depth = states.len() - 1;
+                                let mut depth = Vec::len(states) - 1;
                                 while matches!(states[depth-1].into_usize(),#(#suffix)|*) {
                                     depth -= 1;
                                 }
@@ -1193,7 +1201,7 @@ impl Grammar {
                             prefix = quote! {
                                 let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
                                 if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,&reduced){
-                                    let origin=states[states.len()-#len-1].into_usize();
+                                    let origin=states[Vec::len(states)-#len-1].into_usize();
                                     *look=Some((term,l,class));return Err(e.at(origin));
                                 }
                             };
@@ -1256,7 +1264,7 @@ impl Grammar {
                 cases.extend(quote!{
                     #(#keys)|* =>{
                         #prefix
-                        let depth=states.len()-#len;
+                        let depth=Vec::len(states)-#len;
                         let base=states[depth-1].into_usize();
                         #guards
                         let cell=#goto;
@@ -1298,7 +1306,7 @@ impl Grammar {
                         .collect::<Vec<_>>();
                     if !from.is_empty() {
                         fallback = quote! {
-                            if states.len()>=2 && matches!(states[states.len()-2].into_usize(),#(#from)|*) {
+                            if Vec::len(states)>=2 && matches!(states[Vec::len(states)-2].into_usize(),#(#from)|*) {
                                 *values.last_mut().unwrap()=Self::new_empty();
                                 break;
                             }
@@ -1369,7 +1377,7 @@ impl Grammar {
                 #[allow(unused_macros)]
                 macro_rules! __reduce {
                     ($rule:expr,$len:expr,$base:ident,$cell:expr) => {{
-                        let depth=states.len()-$len;
+                        let depth=Vec::len(states)-$len;
                         let $base=states[depth-1].into_usize();
                         let cell=$cell;
                         let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
