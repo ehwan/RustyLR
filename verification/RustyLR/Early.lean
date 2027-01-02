@@ -1,7 +1,7 @@
 import RustyLR.Shortcuts
 import RustyLR.Normalization
 
-/- Check transitions before pruning. Derive a path of single reductions
+/-! Check transitions before pruning. Derive a path of single reductions
    from the original row, never from a destination already rewritten by
    the Rust optimizer. Tables after these steps retain the same row IDs. -/
 namespace RustyLR.Early
@@ -23,22 +23,22 @@ structure Evidence where
 def contexts (raw : Raw) : Contexts :=
   ⟨raw.states.zipWith (fun s items =>
      ⟨items, s.shifts.map fun a => (a.term, a.dst), s.gotos.map fun a => (a.nt, a.dst),
-       s.reductions.map fun r => (r.term,r.rules.qsort (· < ·))⟩) raw.items,
+       s.reductions.map fun r => (r.term, r.rules.qsort (· < ·))⟩) raw.items,
    raw.resolved⟩
 
 abbrev Key := String × Bool
 
 def storage (g : Values.Snapshot) (sym : Symbol) : Option Key := do
-  let (ty,boxed) ← match sym with
-    | (0,i) => do
+  let (ty, boxed) ← match sym with
+    | (0, i) => do
       guard (g.terminals[i]? == some true)
       pure (g.tokenType, g.tokenBoxed)
-    | (4,i) => do
+    | (4, i) => do
       let n ← g.ir.nts[i]?
       pure (← n.ty, n.boxed)
     | _ => none
   let key := if ty.contains '"' || ty.contains '!' then ty else ty.replace "> ," ">,"
-  return (key,boxed)
+  return (key, boxed)
 
 def keys (s : State) : Array Symbol :=
   s.shifts.map (·.term) ++ s.reductions.map (·.term)
@@ -56,10 +56,10 @@ theorem permits_sound {r next : State} {id : Nat} (ok : permits r next id = true
     (∃ a ∈ r.reductions, a.term = t) ∧ (∀ a ∈ r.reductions, a.rules = #[id]) := by
   simp only [permits, Bool.and_eq_true, Array.all_eq_true, Array.any_eq_true, beq_iff_eq] at ok
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp enabled
-  obtain ⟨j,hj,eq⟩ := ok.2 i hi
+  obtain ⟨j, hj, eq⟩ := ok.2 i hi
   refine ⟨ok.1.1.1.1, ⟨_, Array.getElem_mem hj, eq⟩, ?_⟩
   intro a ha
-  obtain ⟨k,hk,rfl⟩ := Array.mem_iff_getElem.mp ha
+  obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.mp ha
   exact ok.1.2 k hk
 
 def forced (r next : State) : Except String Nat := do
@@ -74,13 +74,14 @@ theorem continuation_sound {r next : State} {id : Nat} (ok : permits r next id =
     ((r.reductions.any (fun a => a.term == t && a.rules == #[id])) &&
       (keys next).contains t) = (keys next).contains t := by
   cases h : (keys next).contains t with
-  | false => simp
+  | false =>
+    simp
   | true =>
-    obtain ⟨_,⟨a,ha,eq⟩,all⟩ := permits_sound ok (Array.contains_iff_mem.mp h)
+    obtain ⟨_, ⟨a, ha, eq⟩, all⟩ := permits_sound ok (Array.contains_iff_mem.mp h)
     have witnessed := all a ha
-    obtain ⟨i,hi,rfl⟩ := Array.mem_iff_getElem.mp ha
+    obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp ha
     simp only [Bool.and_true, Array.any_eq_true, Bool.and_eq_true, beq_iff_eq]
-    exact ⟨i,hi,eq,witnessed⟩
+    exact ⟨i, hi, eq, witnessed⟩
 
 private def reads (g : Values.Snapshot) (p : Production) (i : Nat) (x : Item) : Bool :=
   match x.steps[0]? with
@@ -91,13 +92,13 @@ private def reads (g : Values.Snapshot) (p : Production) (i : Nat) (x : Item) : 
       p.inputs.any fun k => (p.rhs[k]?.bind (·.binding)) == x.binding)
 
 def shiftPush (g : Values.Snapshot) (opt : Bool) (rs : Rules) (items : Items) (t : Symbol) : Bool :=
-  t.1 != 0 || (g.terminals[t.2]? == some true && (!opt || items.any fun (r,i) =>
+  t.1 != 0 || (g.terminals[t.2]? == some true && (!opt || items.any fun (r, i) =>
     let p := rs[r]!.2
     match p.rhs[i]? with
     | some x => tagged x.sym == t && reads g p i x
     | none => false))
 
-def noFold : Words := #[0,0,0]
+def noFold : Words := #[0, 0, 0]
 
 def merges (g : Values.Snapshot) (symbol : Symbol) : Bool :=
   symbol.1 == 4 && (g.ir.nts[symbol.2]?.bind (·.merge)).isSome
@@ -109,14 +110,14 @@ def bypass (g : Values.Snapshot) (rs : Rules) (rows : Array State) (opt : Bool)
   let mut atRow := dst
   let mut value := push
   let mut x := symbol
-  for _ in [:rows.size+1] do
+  for _ in [:rows.size + 1] do
     if atRow == target then
       unless keep == value do throw s!"push mismatch at {symbol} to {target}, expected {value}"
       return
-    unless opt && symbol != (1,0) do throw "disabled or recovery bypass"
+    unless opt && symbol != (1, 0) do throw "disabled or recovery bypass"
     let some r := rows[atRow]? | throw "invalid bypass source"
     let id ← forced r next
-    let some (lhs,p) := rs[id]? | throw "bypass production"
+    let some (lhs, p) := rs[id]? | throw "bypass production"
     let #[child] := p.rhs | throw "non-unit bypass"
     let n := g.ir.nts[lhs]!
     unless plain p && p.order.isNone && tagged child.sym == x && !merges g x && n.merge.isNone do
@@ -127,12 +128,12 @@ def bypass (g : Values.Snapshot) (rs : Rules) (rows : Array State) (opt : Bool)
       unless n.ty.isNone && n.pattern != some "PlusLeft" do throw "lost base or value"
       value := false
     else
-      let key := storage g (4,lhs)
+      let key := storage g (4, lhs)
       unless value && key.isSome && key == storage g x do
         throw s!"invalid identity bypass at {id}"
       value := step.push
     atRow := step.dst
-    x := (4,lhs)
+    x := (4, lhs)
   throw "bypass cycle"
 
 def checkBypass (g : Values.Snapshot) (rs : Rules) (opt : Bool) (e : Evidence) : Check := do
@@ -150,7 +151,7 @@ def checkBypass (g : Values.Snapshot) (rs : Rules) (opt : Bool) (e : Evidence) :
     for a in old.gotos, b in new.gotos do
       unless a.nt == b.nt && a.fold == noFold && b.fold == noFold && a.push do
         throw "invalid input goto"
-      bypass g rs rows opt old (4,a.nt) a.dst a.push b.dst b.push
+      bypass g rs rows opt old (4, a.nt) a.dst a.push b.dst b.push
 
 structure Incoming where
   src : Nat
@@ -164,9 +165,9 @@ def incoming (rows : Array State) : Array (Array Incoming) := Id.run do
   let mut pred := Array.replicate rows.size #[]
   for r in rows, i in [:rows.size] do
     for a in r.shifts do
-      pred := pred.modify a.dst (·.push ⟨i,a.term,a.push⟩)
+      pred := pred.modify a.dst (·.push ⟨i, a.term, a.push⟩)
     for a in r.gotos do
-      pred := pred.modify a.dst (·.push ⟨i,(4,a.nt),a.push⟩)
+      pred := pred.modify a.dst (·.push ⟨i, (4, a.nt), a.push⟩)
   return pred
 
 /-- From the shifted element, walk back over the separators to the
@@ -175,7 +176,7 @@ private def appendLoop (g : Values.Snapshot) (rows : Array State)
     (pred : Array (Array Incoming)) (src lhs : Nat) (p : Production)
     (a b : Shift) (valued : Bool) : Check := do
   let count := p.rhs.size - 2
-  unless count ≤ 255 && p.rhs[0]!.sym == 4*lhs && b.dst != 0 && b.dst != a.dst do
+  unless count ≤ 255 && p.rhs[0]!.sym == 4 * lhs && b.dst != 0 && b.dst != a.dst do
     throw "invalid repetition loop"
   let mut cur := src
   let mut visited := #[]
@@ -184,18 +185,18 @@ private def appendLoop (g : Values.Snapshot) (rows : Array State)
     if cur == 0 || cur == b.dst || visited.contains cur then throw "loop in separator"
     visited := visited.push cur
     let s := rows[cur]!
-    if (keys s).contains (1,0) && !loop.shifts.any (·.term == (1,0)) then
+    if (keys s).contains (1, 0) && !loop.shifts.any (·.term == (1, 0)) then
       throw "separator recovery point"
     let some edge := pred[cur]![0]? | throw "missing predecessor"
     unless pred[cur]!.all (fun e => e.src == edge.src &&
-        e.sym == tagged p.rhs[count-i]!.sym) do throw "ambiguous separator predecessor"
+        e.sym == tagged p.rhs[count - i]!.sym) do throw "ambiguous separator predecessor"
     cur := edge.src
   unless cur == b.dst && !pred[cur]!.isEmpty do throw "wrong list destination"
   for e in pred[cur]! do
     let some target := rows[e.src]!.gotos.find? (·.nt == lhs) | throw "missing list goto"
     unless target.dst == cur && (!valued || target.push) do throw "wrong list goto"
     if valued then
-      unless e.push && storage g e.sym == storage g (4,lhs) do throw "wrong list storage"
+      unless e.push && storage g e.sym == storage g (4, lhs) do throw "wrong list storage"
     else
       if e.push && (storage g e.sym).isSome then throw "unexpected list storage"
 
@@ -203,14 +204,14 @@ private def foldEdge (g : Values.Snapshot) (rs : Rules) (blocked : Array Bool)
     (rows : Array State) (pred : Array (Array Incoming)) (src : Nat) (a b : Shift) : Check := do
   let some target := rows[b.dst]? | throw "unknown fold target"
   let id ← forced rows[a.dst]! target
-  let (lhs,p) := rs[id]!
+  let (lhs, p) := rs[id]!
   let n := g.ir.nts[lhs]!
   let valued := n.ty.isSome
   let some x := p.rhs.back? | throw "empty fold"
   unless a.term == b.term && a.term.1 == 0 && a.term == tagged x.sym &&
       !blocked[lhs]! && !n.root && n.merge.isNone && plain p && p.order.isNone &&
       (n.pattern == some "PlusLeft" || n.pattern == some "Optional") &&
-      n.rules.all (fun r => r.rhs.all fun y => y.sym % 4 == 1 || y.sym == 4*lhs) &&
+      n.rules.all (fun r => r.rhs.all fun y => y.sym % 4 == 1 || y.sym == 4 * lhs) &&
       id < 65536 && b.push == valued && (!valued || (a.push && (storage g a.term).isSome)) do
     throw s!"unsafe fold of {id} in row {src}"
   if p.rhs.size == 1 then
@@ -256,7 +257,7 @@ def finish (g final : Values.Snapshot) (optimized : Bool)
   let used ← usage rs.size pruned
   unless used == marked do throw "changed production usage"
   let mut keep := Array.replicate g.ir.helpers.size (!optimized)
-  for (_,p) in rs, live in used do
+  for (_, p) in rs, live in used do
     if live then
       for x in p.rhs do
         for h in x.steps do keep := keep.set! h true
@@ -295,7 +296,8 @@ theorem priority_agreement {ps : Array Nat} (ok : samePriority ps = true)
     {x y : Nat} (hx : x ∈ ps) (hy : y ∈ ps) : x = y := by
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hx
   obtain ⟨j, hj, rfl⟩ := Array.mem_iff_getElem.mp hy
-  have h : 0 < ps.size := by omega
+  have h : 0 < ps.size := by
+    omega
   simp only [samePriority, Array.all_eq_true, getElem?_pos ps 0 h,
     Option.getD_some, beq_iff_eq] at ok
   exact (ok i hi).symm.trans (ok j hj)

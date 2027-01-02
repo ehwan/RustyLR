@@ -28,13 +28,13 @@ private def actions (t : Table) : Actions := Id.run do
   let mut groups : HashMap Nat (Array Task) := {}
   for e in t.entries do
     if let some edge := e.cell.edge then
-      if edge.append.isNone then shifts := shifts.push (e.src,edge.target)
+      if edge.append.isNone then shifts := shifts.push (e.src, edge.target)
     for id in e.cell.plan.rules do
-      let some (lhs,n) := t.rule id | continue
-      let task : Task := ⟨e.src,lhs,n⟩
+      let some (lhs, n) := t.rule id | continue
+      let task : Task := ⟨e.src, lhs, n⟩
       reductions := reductions.insert task
       groups := groups.alter e.term fun prev => some ((prev.getD #[]).push task)
-  return ⟨shifts,reductions,groups⟩
+  return ⟨shifts, reductions, groups⟩
 
 /-- Symbolically represent a signed weight as either B - cost or -cost.
     B is chosen after solving. An edge obtainable without consuming input
@@ -53,12 +53,12 @@ private def tighter (p old : Price) : Bool :=
 private def bases (graph : Graph) (task : Task) (price : Arc → Price) :
     HashMap Position Price := Id.run do
   let mut layer : HashMap Position Price := {}
-  layer := layer.insert task.src ⟨false,1⟩
+  layer := layer.insert task.src ⟨false, 1⟩
   for _ in [:task.len] do
     let mut next : HashMap Position Price := {}
-    for (q,prev) in layer do
+    for (q, prev) in layer do
       for b in graph.getD q [] do
-        let edge := price (b,q)
+        let edge := price (b, q)
         if prev.material && edge.material then continue
         let p : Price := ⟨prev.material || edge.material, prev.cost + edge.cost⟩
         if tighter p (next.getD b {}) then next := next.insert b p
@@ -67,7 +67,7 @@ private def bases (graph : Graph) (task : Task) (price : Arc → Price) :
   return layer
 
 private def live (graph : Graph) (q : Position) : Bool :=
-  q == (0,0) || graph.contains q
+  q == (0, 0) || graph.contains q
 
 /-- Saturate from the root. A goto for an unproductive symbol may exist
     under %optimize none even though no reduction can ever push it. -/
@@ -75,15 +75,15 @@ private def predecessors (t : Table) (act : Actions) (gotoCount : Nat) : Graph :
   let mut graph : Graph := {}
   for _ in [:act.shifts.size + gotoCount + 1] do
     let mut changed := false
-    for (b,d) in act.shifts do
+    for (b, d) in act.shifts do
       if live graph b && !(graph.getD d []).contains b then
         graph := graph.alter d fun old => some (b :: old.getD [])
         changed := true
     for task in act.reductions do
       unless live graph task.src do continue
-      for (b,_) in bases graph task (fun _ => ⟨false,0⟩) do
+      for (b, _) in bases graph task (fun _ => ⟨false, 0⟩) do
         let some dst := t.goto b.1 task.lhs | continue
-        let d := (dst,0)
+        let d := (dst, 0)
         unless (graph.getD d []).contains b do
           graph := graph.alter d fun old => some (b :: old.getD [])
           changed := true
@@ -95,7 +95,7 @@ private def predecessors (t : Table) (act : Actions) (gotoCount : Nat) : Graph :
     checked separately in Alignment. -/
 def reachability (t : Table) (gotoCount : Nat) : Ranking :=
   let graph := predecessors t (actions t) gotoCount
-  ⟨fun q => graph.getD q [],fun _ _ => 0,fun _ _ _ => 0⟩
+  ⟨fun q => graph.getD q [], fun _ _ => 0, fun _ _ _ => 0⟩
 
 private abbrev Prices := HashMap Arc Price
 
@@ -110,9 +110,9 @@ private def relax (t : Table) (graph : Graph) (tasks : Array Task) (gotoCount : 
     let mut changed := false
     for task in tasks do
       unless live graph task.src do continue
-      for (b,p) in bases graph task (prices.getD · {}) do
+      for (b, p) in bases graph task (prices.getD · {}) do
         let some dst := t.goto b.1 task.lhs | continue
-        let arc := (b,(dst,0))
+        let arc := (b, (dst, 0))
         if tighter p (next.getD arc {}) then
           next := next.insert arc p
           changed := true
@@ -135,12 +135,12 @@ private def solve (t : Table) (g : Graph) (tasks : Array Task) (count : Nat) : S
   let mut heights : HashMap Position Nat := {}
   let mut largest := 0
   let mut negative := #[]
-  for ((b,d),price) in prices do
+  for ((b, d), price) in prices do
     largest := max largest price.cost
-    if !price.material then negative := negative.push (b,d,price.cost)
+    if !price.material then negative := negative.push (b, d, price.cost)
   for _ in [:negative.size] do
     let mut changed := false
-    for (b,d,cost) in negative do
+    for (b, d, cost) in negative do
       let h := heights.getD d 0 + cost
       if heights.getD b 0 < h then
         heights := heights.insert b h
@@ -148,10 +148,10 @@ private def solve (t : Table) (g : Graph) (tasks : Array Task) (count : Nat) : S
     unless changed do break
   let width := tasks.foldl (fun n task => max n task.len) 0
   let reserve := (1 + largest) * (2 + width + negative.size)
-  return ⟨prices,heights,reserve⟩
+  return ⟨prices, heights, reserve⟩
 
 private def Solution.charge (s : Solution) (b d : Position) : Nat :=
-  let p := s.prices.getD (b,d) {}
+  let p := s.prices.getD (b, d) {}
   let base := if p.material then s.reserve else 0
   base + s.heights.getD b 0 - (s.heights.getD d 0 + p.cost)
 
@@ -161,7 +161,7 @@ def synthesize (t : Table) (gotoCount : Nat) : Ranking := Id.run do
   let act := actions t
   let graph := predecessors t act gotoCount
   let mut ranks : HashMap Nat Solution := {}
-  for (a,tasks) in act.groups do
+  for (a, tasks) in act.groups do
     ranks := ranks.insert a (solve t graph tasks gotoCount)
   return {
     pred := fun q => graph.getD q []
