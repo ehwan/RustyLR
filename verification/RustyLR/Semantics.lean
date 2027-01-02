@@ -22,7 +22,10 @@ def cover (loc : Locations L) : Option L → Option L → Option L
 
 theorem cover_assoc (loc : Locations L) (a b c : Option L) :
     cover loc (cover loc a b) c = cover loc a (cover loc b c) := by
-  cases a <;> cases b <;> cases c <;> simp [cover, loc.assoc]
+  cases a
+  all_goals cases b
+  all_goals cases c
+  all_goals simp [cover, loc.assoc]
 
 def extent (loc : Locations L) (spans : List (Option L)) : Option L :=
   spans.foldr (cover loc) none
@@ -30,7 +33,8 @@ def extent (loc : Locations L) (spans : List (Option L)) : Option L :=
 theorem extent_append (loc : Locations L) (xs ys : List (Option L)) :
     extent loc (xs ++ ys) = cover loc (extent loc xs) (extent loc ys) := by
   induction xs with
-  | nil => rfl
+  | nil =>
+    rfl
   | cons x xs ih =>
     change cover loc x (extent loc (xs ++ ys)) = _
     rw [ih, ← cover_assoc]
@@ -78,14 +82,18 @@ def gather (x : Except E V) (pos : L) (xs : Except E (List (Child L V))) :
 mutual
   inductive Derives (loc : Locations L) (g : Nat → Option (Rule L V E)) :
       Sum Nat Nat → Option L → List (Token L V) → Except E V → Prop
-    | token (prev) (t : Token L V) : Derives loc g (.inr t.terminal) prev [t] (.ok t.value)
-    | node {id r prev ts xs} : g id = some r →
+    | token (prev : Option L) (t : Token L V) :
+        Derives loc g (.inr t.terminal) prev [t] (.ok t.value)
+    | node {id : Nat} {r : Rule L V E} {prev : Option L} {ts : List (Token L V)}
+        {xs : Except E (List (Child L V))} : g id = some r →
         Children loc g r.rhs prev ts xs →
         Derives loc g (.inl r.lhs) prev ts (reduce r.action (span loc prev ts) xs)
   inductive Children (loc : Locations L) (g : Nat → Option (Rule L V E)) :
       List (Sum Nat Nat) → Option L → List (Token L V) → Except E (List (Child L V)) → Prop
-    | nil (prev) : Children loc g [] prev [] (.ok [])
-    | cons {s ss prev ts us x xs} : Derives loc g s prev ts x →
+    | nil (prev : Option L) : Children loc g [] prev [] (.ok [])
+    | cons {s : Nat ⊕ Nat} {ss : List (Nat ⊕ Nat)} {prev : Option L}
+        {ts us : List (Token L V)} {x : Except E V} {xs : Except E (List (Child L V))} :
+        Derives loc g s prev ts x →
         Children loc g ss (advance prev ts) us xs →
         Children loc g (s :: ss) prev (ts ++ us) (gather x (span loc prev ts) xs)
 end
@@ -95,7 +103,8 @@ end
     This direction alone says nothing about additional parses. -/
 theorem embed {loc : Locations L} {g h : Nat → Option (Rule L V E)}
     (keep : ∀ i r, g i = some r → ∃ j, h j = some r)
-    {s prev ts result} (d : Derives loc g s prev ts result) :
+    {s : Nat ⊕ Nat} {prev : Option L} {ts : List (Token L V)} {result : Except E V}
+    (d : Derives loc g s prev ts result) :
     Derives loc h s prev ts result := by
   refine Derives.rec (motive_1 := fun s p t x _ => Derives loc h s p t x)
     (motive_2 := fun ss p t xs _ => Children loc h ss p t xs) ?_ ?_ ?_ ?_ d
@@ -127,10 +136,13 @@ def Equivalent (fixed : Bool) : List (List V) → List (List V) → Prop
 theorem fixed_order {xs ys : List (List V)} (h : Equivalent true xs ys) :
     xs.flatten = ys.flatten := by
   induction xs generalizing ys with
-  | nil => cases ys <;> simp_all [Equivalent]
+  | nil =>
+    cases ys
+    all_goals simp_all [Equivalent]
   | cons x xs ih =>
     cases ys with
-    | nil => simp [Equivalent] at h
+    | nil =>
+      simp [Equivalent] at h
     | cons y ys =>
       simp [Equivalent] at h
       simp [h.1, ih h.2]
@@ -140,14 +152,18 @@ theorem fixed_order {xs ys : List (List V)} (h : Equivalent true xs ys) :
 theorem same_results {fixed : Bool} {xs ys : List (List V)} (h : Equivalent fixed xs ys) :
     xs.flatten.Perm ys.flatten := by
   induction xs generalizing ys with
-  | nil => cases ys <;> simp_all [Equivalent]
+  | nil =>
+    cases ys
+    all_goals simp_all [Equivalent]
   | cons x xs ih =>
     cases ys with
-    | nil => simp [Equivalent] at h
+    | nil =>
+      simp [Equivalent] at h
     | cons y ys =>
       rw [Equivalent] at h
       have head : x.Perm y := by
-        cases fixed <;> simp_all
+        cases fixed
+        all_goals simp_all
       exact head.append (ih h.2)
 
 end RustyLR.Semantics

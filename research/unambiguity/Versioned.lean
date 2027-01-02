@@ -10,7 +10,7 @@ structure Earlier where
   deriving FromJson, ToJson
 
 def verifyLine (line : String) : Except String Unit := do
-  let (records,v) ← decode (α := Records × Json) (← Json.parse line)
+  let (records, v) ← decode (α := Records × Json) (← Json.parse line)
   let i ← load records
   if let .ok c := decode (α := Earlier) v then certify records i c.beforeMerge true
   else certify records i (← decode v) false
@@ -23,10 +23,10 @@ def candidate (line : String) : Except String Json := do
   let m ← expandSource out.payload.source
   let c := propose m true
   if !replay m c then
-    if let .ok (w,_) := mergeImage records then
+    if let .ok (w, _) := mergeImage records then
       let prior := {m with states := w.input}
-      if supported prior then return toJson (records,Earlier.mk (propose prior true))
-  return toJson (records,c)
+      if supported prior then return toJson (records, Earlier.mk (propose prior true))
+  return toJson (records, c)
 
 -- Read each batch once, keeping unknown results in the original order.
 #eval show IO Unit from do
@@ -36,13 +36,13 @@ def candidate (line : String) : Except String Json := do
   | some path, none =>
     for line in (← IO.FS.lines path) do
       let result := match verifyLine line with
-        | .ok () => Json.mkObj [("status","Certified")]
-        | .error e => Json.mkObj [("status","Unknown"),("reason",toJson e)]
+        | .ok () => Json.mkObj [("status", "Certified")]
+        | .error e => Json.mkObj [("status", "Unknown"), ("reason", toJson e)]
       IO.println result.compress
   | none, some path =>
     for line in (← IO.FS.lines path) do
       match candidate line with
       | .ok result => IO.println result.compress
-      | .error e => IO.println (Json.mkObj [("status","Unknown"),("reason",toJson e)]).compress
+      | .error e => IO.println (Json.mkObj [("status", "Unknown"), ("reason", toJson e)]).compress
 
 end RustyLR.Suffix

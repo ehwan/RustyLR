@@ -18,7 +18,7 @@ def label (s : Session) (i : Input) (p : SourceTree.Plan) (fuel : Nat)
   let w := a.witness i
   let e ← expand s i w fuel
   let body ← SourceTree.derive s i p fuel e.before
-  return ⟨w,e.after,SourceTree.make s i body⟩
+  return ⟨w, e.after, SourceTree.make s i body⟩
 
 def all (s : Session) (i : Input) (fuel : Nat) : Except String (List Entry) := do
   let p ← SourceTree.prepare s i
@@ -32,48 +32,59 @@ structure Complete (s : Session) (i : Input) (fuel : Nat) (xs : List Entry) : Pr
   checked : ∀ x ∈ xs, Occurrence s.table.machine (i.root s.emission) x.path.slots x.trace ∧
     SourceTree.output s i x.path fuel = .ok x.tree
 
-private theorem labels {records i s p fuel as xs} (loaded : load records i = .ok s)
+private theorem labels {records : Generator.Records} {i : Input} {s : Session}
+    {p : SourceTree.Plan} {fuel : Nat} {as : List Enumeration.Answer} {xs : List Entry}
+    (loaded : load records i = .ok s)
     (ready : SourceTree.prepare s i = .ok p)
     (ok : List.mapM (label s i p fuel) as = .ok xs) :
     xs.map Entry.path = as.map (Enumeration.Answer.witness i) ∧
     ∀ x ∈ xs, Occurrence s.table.machine (i.root s.emission) x.path.slots x.trace ∧
       SourceTree.output s i x.path fuel = .ok x.tree := by
   induction as generalizing xs with
-  | nil => cases ok; simp
+  | nil =>
+    cases ok
+    simp
   | cons a as ih =>
     rw [List.mapM_cons] at ok
-    simp only [bind,Except.bind,label] at ok
-    split at ok <;> try contradiction
+    simp only [bind, Except.bind, label] at ok
+    split at ok
+    · contradiction
     rename_i item result
-    split at ok <;> try contradiction
+    split at ok
+    · contradiction
     rename_i rest tail
-    split at result <;> try contradiction
+    split at result
+    · contradiction
     rename_i e expanded
-    split at result <;> try contradiction
+    split at result
+    · contradiction
     rename_i body restored
     cases result
     cases ok
-    obtain ⟨eq,each⟩ := ih tail
-    refine ⟨by simp [eq],?_⟩
+    obtain ⟨eq, each⟩ := ih tail
+    refine ⟨by simp [eq], ?_⟩
     intro x hx
     rcases List.mem_cons.mp hx with rfl | mem
-    · refine ⟨(expand_sound loaded expanded).decoded,?_⟩
-      simp [SourceTree.output,expanded,ready,restored,bind,Except.bind,pure,Except.pure]
+    · refine ⟨(expand_sound loaded expanded).decoded, ?_⟩
+      simp [SourceTree.output, expanded, ready, restored, bind, Except.bind, pure, Except.pure]
     · exact each x mem
 
-theorem all_sound {records i s fuel xs} (loaded : load records i = .ok s)
+theorem all_sound {records : Generator.Records} {i : Input} {s : Session} {fuel : Nat}
+    {xs : List Entry} (loaded : load records i = .ok s)
     (ok : all s i fuel = .ok xs) : Complete s i fuel xs := by
   unfold all at ok
-  simp only [bind,Except.bind] at ok
-  split at ok <;> try contradiction
+  simp only [bind, Except.bind] at ok
+  split at ok
+  · contradiction
   rename_i p ready
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
   rename_i as search
-  obtain ⟨n,bound,eq⟩ := Enumeration.enumerate_sound loaded search
-  obtain ⟨paths,checked⟩ := labels loaded ready ok
+  obtain ⟨n, bound, eq⟩ := Enumeration.enumerate_sound loaded search
+  obtain ⟨paths, checked⟩ := labels loaded ready ok
   simp [Enumeration.want] at eq
   subst as
-  exact ⟨⟨n,bound,paths⟩,checked⟩
+  exact ⟨⟨n, bound, paths⟩, checked⟩
 
 structure Pair where
   left : Entry
@@ -83,112 +94,137 @@ structure Pair where
 /-- The first different *move* must be two distinct reductions after
     a common execution prefix. Shift/reduce reversals never pass this test. -/
 def tied : Trace → Trace → Bool
-  | m::ms, n::ns => if m = n then tied ms ns else
-    match m,n with
+  | m :: ms, n :: ns => if m = n then tied ms ns else
+    match m, n with
     | .reduce _, .reduce _ => true
-    | _,_ => false
-  | _,_ => false
+    | _, _ => false
+  | _, _ => false
 
 def Siblings (x y : Trace) : Prop :=
   ∃ pre a b xs ys, a ≠ b ∧ x = pre ++ .reduce a :: xs ∧ y = pre ++ .reduce b :: ys
 
-theorem tied_sound {x y} (ok : tied x y = true) : Siblings x y := by
+theorem tied_sound {x y : Trace} (ok : tied x y = true) : Siblings x y := by
   induction x generalizing y with
-  | nil => contradiction
+  | nil =>
+    contradiction
   | cons m ms ih =>
     cases y with
-    | nil => contradiction
+    | nil =>
+      contradiction
     | cons n ns =>
       rw [tied.eq_def] at ok
       simp only at ok
       split at ok
       · rename_i eq
         subst n
-        obtain ⟨pre,a,b,xs,ys,diff,rfl,rfl⟩ := ih ok
-        exact ⟨m::pre,a,b,xs,ys,diff,rfl,rfl⟩
+        obtain ⟨pre, a, b, xs, ys, diff, rfl, rfl⟩ := ih ok
+        exact ⟨m :: pre, a, b, xs, ys, diff, rfl, rfl⟩
       · rename_i diff
-        cases m <;> cases n <;> try contradiction
+        cases m
+        all_goals cases n
+        all_goals try contradiction
         rename_i a b
-        exact ⟨[],a,b,ms,ns,fun h => diff (by rw [h]),rfl,rfl⟩
+        exact ⟨[], a, b, ms, ns, fun h => diff (by rw [h]), rfl, rfl⟩
 
 inductive Extract (ties : Bool) : List Pair → Pair → List Pair → Prop
-  | here {x xs} : Extract ties (x::xs) x xs
-  | pass {x y xs ys} : ties = true → Siblings x.left.trace y.left.trace →
+  | here {x : Pair} {xs : List Pair} : Extract ties (x :: xs) x xs
+  | pass {x y : Pair} {xs ys : List Pair} : ties = true → Siblings x.left.trace y.left.trace →
       Siblings x.right.trace y.right.trace → Extract ties xs y ys →
-      Extract ties (x::xs) y (x::ys)
+      Extract ties (x :: xs) y (x :: ys)
 
 inductive Ordered (ties : Bool) : List Pair → List Entry → Prop
   | nil : Ordered ties [] []
-  | cons {xs x rest ys} : Extract ties xs x rest → Ordered ties rest ys →
-      Ordered ties xs (x.right::ys)
+  | cons {xs : List Pair} {x : Pair} {rest : List Pair} {ys : List Entry} :
+      Extract ties xs x rest → Ordered ties rest ys →
+      Ordered ties xs (x.right :: ys)
 
-theorem Extract.perm {ties xs x rest} (ok : Extract ties xs x rest) :
-    xs.Perm (x::rest) := by
+theorem Extract.perm {ties : Bool} {xs : List Pair} {x : Pair} {rest : List Pair}
+    (ok : Extract ties xs x rest) :
+    xs.Perm (x :: rest) := by
   induction ok with
-  | here => exact .refl _
-  | pass _ _ _ _ ih => exact (ih.cons _).trans (.swap ..)
+  | here =>
+    apply List.Perm.refl
+  | pass _ _ _ _ ih =>
+    exact (ih.cons _).trans (.swap ..)
 
-theorem Ordered.perm {ties xs ys} (ok : Ordered ties xs ys) :
+theorem Ordered.perm {ties : Bool} {xs : List Pair} {ys : List Entry} (ok : Ordered ties xs ys) :
     (xs.map Pair.right).Perm ys := by
   induction ok with
-  | nil => exact .nil
-  | cons moved _ ih => exact (moved.perm.map _).trans (ih.cons _)
+  | nil =>
+    exact .nil
+  | cons moved _ ih =>
+    exact (moved.perm.map Pair.right).trans (ih.cons _)
 
-theorem Ordered.strict {xs ys} (ok : Ordered false xs ys) : xs.map Pair.right = ys := by
+theorem Ordered.strict {xs : List Pair} {ys : List Entry} (ok : Ordered false xs ys) :
+    xs.map Pair.right = ys := by
   induction ok with
-  | nil => rfl
+  | nil =>
+    rfl
   | cons step _ ih =>
     cases step with
-    | here => simp [ih]
-    | pass bad => contradiction
+    | here =>
+      simp [ih]
+    | pass bad =>
+      contradiction
 
 def extract (ties : Bool) (wanted : Entry) : List Pair → Option (Pair × List Pair)
   | [] => none
-  | x::xs =>
-    if x.right = wanted then some (x,xs)
+  | x :: xs =>
+    if x.right = wanted then some (x, xs)
     else if ties then do
-      let (y,ys) ← extract ties wanted xs
+      let (y, ys) ← extract ties wanted xs
       if tied x.left.trace y.left.trace && tied x.right.trace y.right.trace then
-        some (y,x::ys)
+        some (y, x :: ys)
       else none
     else none
 
-theorem extract_sound {ties wanted xs x rest}
-    (ok : extract ties wanted xs = some (x,rest)) :
+theorem extract_sound {ties : Bool} {wanted : Entry} {xs : List Pair} {x : Pair} {rest : List Pair}
+    (ok : extract ties wanted xs = some (x, rest)) :
     wanted = x.right ∧ Extract ties xs x rest := by
   induction xs generalizing rest with
-  | nil => contradiction
+  | nil =>
+    contradiction
   | cons a as ih =>
     rw [extract] at ok
     split at ok
     · cases ok
-      exact ⟨by symm; assumption,.here⟩
-    · split at ok <;> try contradiction
+      exact ⟨by
+          symm
+          assumption, .here⟩
+    · split at ok
+      case isFalse =>
+        contradiction
       rename_i enabled
       cases h : extract ties wanted as with
-      | none => simp [h] at ok
-      | some ans =>
-        obtain ⟨y,ys⟩ := ans
+      | none =>
         simp [h] at ok
-        obtain ⟨⟨l,r⟩,rfl,rfl⟩ := ok
-        obtain ⟨eq,sub⟩ := ih h
-        exact ⟨eq,.pass enabled (tied_sound l) (tied_sound r) sub⟩
+      | some ans =>
+        obtain ⟨y, ys⟩ := ans
+        simp [h] at ok
+        obtain ⟨⟨l, r⟩, rfl, rfl⟩ := ok
+        obtain ⟨eq, sub⟩ := ih h
+        exact ⟨eq, .pass enabled (tied_sound l) (tied_sound r) sub⟩
 
 def ordered (ties : Bool) : List Entry → List Pair → Bool
   | [], xs => xs.isEmpty
-  | y::ys, xs =>
+  | y :: ys, xs =>
     match extract ties y xs with
     | none => false
-    | some (_,rest) => ordered ties ys rest
+    | some (_, rest) => ordered ties ys rest
 
-theorem ordered_sound {ties ys xs} (ok : ordered ties ys xs = true) : Ordered ties xs ys := by
+theorem ordered_sound {ties : Bool} {ys : List Entry} {xs : List Pair}
+    (ok : ordered ties ys xs = true) : Ordered ties xs ys := by
   induction ys generalizing xs with
-  | nil => simp [ordered] at ok; subst xs; exact .nil
+  | nil =>
+    simp [ordered] at ok
+    subst xs
+    exact .nil
   | cons y ys ih =>
     rw [ordered] at ok
-    split at ok <;> try contradiction
+    split at ok
+    · contradiction
     rename_i x rest found
-    obtain ⟨rfl,move⟩ := extract_sound found
+    obtain ⟨rfl, move⟩ := extract_sound found
     exact .cons move (ih ok)
 
 structure Link where
@@ -203,7 +239,7 @@ structure Report where
   deriving FromJson, ToJson, DecidableEq
 
 def report (pairs : List Pair) : Report :=
-  ⟨1,pairs.map fun p => ⟨p.left.path,p.right.path,p.left.tree⟩⟩
+  ⟨1, pairs.map fun p => ⟨p.left.path, p.right.path, p.left.tree⟩⟩
 
 /-- Proposal construction has no authority. Match equal keys in stable
     order, then validate the two projections and all crossed positions. -/
@@ -217,7 +253,7 @@ def propose (xs ys : List Entry) : List Pair := Id.run do
   let mut out := []
   for x in xs do
     let k := x.tree.postorder
-    let y::rest := groups.getD k [] | return []
+    let y :: rest := groups.getD k [] | return []
     groups := groups.insert k rest
     out := Pair.mk x y :: out
   return out.reverse
@@ -247,28 +283,36 @@ structure Certified (s r : Session) (i : Input) (fuel : Nat) (ties : Bool)
     Complete r i fuel right ∧ (∀ p ∈ pairs, p.left.tree = p.right.tree) ∧ Ordered ties pairs right ∧
     (pairs.map Pair.right).Perm right
 
-theorem verify_sound {a b i s r fuel ties v} (left : load a i = .ok s) (right : load b i = .ok r)
+theorem verify_sound {a b : Generator.Records} {i : Input} {s r : Session} {fuel : Nat}
+    {ties : Bool} {v : Report} (left : load a i = .ok s) (right : load b i = .ok r)
     (ok : verify s r i fuel ties = .ok v) : Certified s r i fuel ties v := by
   unfold verify at ok
-  simp only [bind,Except.bind] at ok
-  split at ok <;> try contradiction
+  simp only [bind, Except.bind] at ok
+  split at ok
+  case isFalse =>
+    contradiction
   rename_i same
   simp [common] at same
-  obtain ⟨⟨⟨grammar,policy⟩,ranges⟩,word⟩ := same
-  simp only [pure,Except.pure] at ok
-  split at ok <;> try contradiction
+  obtain ⟨⟨⟨grammar, policy⟩, ranges⟩, word⟩ := same
+  simp only [pure, Except.pure] at ok
+  split at ok
+  · contradiction
   rename_i xs first
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
   rename_i ys second
-  split at ok <;> try contradiction
+  split at ok
+  case isFalse =>
+    contradiction
   rename_i accepted
-  simp only [Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at accepted
-  obtain ⟨⟨projection,trees⟩,order⟩ := accepted
-  have h := ordered_sound order
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at accepted
+  obtain ⟨⟨projection, trees⟩, order⟩ := accepted
+  have ordered_run := ordered_sound order
   cases ok
-  exact ⟨grammar,policy,ranges,word,propose xs ys,ys,rfl,
-    by rw [projection]; exact all_sound left first,
-    all_sound right second,trees,h,h.perm⟩
+  refine ⟨grammar, policy, ranges, word, propose xs ys, ys, rfl, ?_,
+    all_sound right second, trees, ordered_run, ordered_run.perm⟩
+  rw [projection]
+  exact all_sound left first
 
 def check (s r : Session) (i : Input) (fuel : Nat) (ties : Bool) (expected : Report) :
     Except String Unit :=
@@ -276,11 +320,14 @@ def check (s r : Session) (i : Input) (fuel : Nat) (ties : Bool) (expected : Rep
   | .error e => .error e
   | .ok got => if got = expected then .ok () else .error "different correspondence"
 
-theorem check_sound {s r i fuel ties expected}
+theorem check_sound {s r : Session} {i : Input} {fuel : Nat} {ties : Bool} {expected : Report}
     (ok : check s r i fuel ties expected = .ok ()) : verify s r i fuel ties = .ok expected := by
   unfold check at ok
-  split at ok <;> try contradiction
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
+  split at ok
+  case isFalse =>
+    contradiction
   subst expected
   assumption
 

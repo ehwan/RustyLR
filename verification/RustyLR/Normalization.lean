@@ -1,6 +1,6 @@
 import RustyLR.Choices
 
-/- Replay mandatory optional expansion, then the optional rotation of
+/-! Replay mandatory optional expansion, then the optional rotation of
    nonempty repetitions. LR construction is an input here. We independently
    derive the conflict and recovery barriers from the two sets of LR items. -/
 namespace RustyLR.Normalization
@@ -37,13 +37,14 @@ def maySplit (p : Production) (opt : Nat) : Bool := Id.run do
 def expansionSize (s : Snapshot) (idx : Nat) : Nat :=
   s.nts.foldl (fun total n => total + if n.pattern == some "Optional" then n.rules.size
     else n.rules.foldl (fun count p =>
-      let uses := p.rhs.countP (·.sym == 4*idx)
-      count + if uses > 0 && maySplit p (4*idx) then 2^uses else 1) 0) 0
+      let uses := p.rhs.countP (·.sym == 4 * idx)
+      count + if uses > 0 && maySplit p (4 * idx) then 2^uses else 1) 0) 0
 
 /-- Expand each occurrence independently, including equal alternatives.
     Reindex named dependencies at the new positions. Bound the size by the
     submitted target since only the helper definitions can later disappear. -/
-private def variants (p : Production) (opt : Nat) (item : Item) (marker : Option Item) (limit : Nat) :
+private def variants (p : Production) (opt : Nat) (item : Item) (marker : Option Item)
+    (limit : Nat) :
     Except String (Array Production) := do
   unless p.rhs.any (·.sym == opt) && maySplit p opt do return #[p]
   let mut ps := #[{p with rhs := #[], inputs := #[]}]
@@ -62,9 +63,9 @@ private def variants (p : Production) (opt : Nat) (item : Item) (marker : Option
 def optionalCycle (plain : Snapshot) (rows : Contexts) : Option Nat := Id.run do
   let rs := productions plain
   for c in rows.cells, row in [:rows.cells.size] do
-    for (_,ids) in c.reductions do
+    for (_, ids) in c.reductions do
       for id in ids do
-        let (i,p) := rs[id]!
+        let (i, p) := rs[id]!
         let n := plain.nts[i]!
         if p.rhs.isEmpty && n.pattern == some "Optional" && !n.root && c.goto i == some row then
           return some i
@@ -90,11 +91,12 @@ theorem marker_choice {order flipped : String}
     (order = "ShiftFirst" ∧ flipped = "ReduceFirst") ∨
     (order = "ReduceFirst" ∧ flipped = "ShiftFirst") := by
   unfold markerOrder at ok
-  split at ok <;> simp_all
+  split at ok
+  all_goals simp_all
 
 def expandOptional (s : Snapshot) (idx limit : Nat) : Except String Snapshot := do
   let some n := s.nts[idx]? | throw "unknown optional"
-  let #[present,absent] := n.rules | throw "optional alternatives"
+  let #[present, absent] := n.rules | throw "optional alternatives"
   let #[item] := present.rhs | throw "optional child"
   unless n.pattern == some "Optional" && !n.root && n.merge.isNone &&
       absent.rhs.isEmpty && absent.prec.isNone && absent.dprec.isNone &&
@@ -106,7 +108,7 @@ def expandOptional (s : Snapshot) (idx limit : Nat) : Except String Snapshot := 
   unless item.steps.isEmpty do throw "delayed helper in optional"
   let some order := markerOrder absent.order | throw "missing optional preference"
   let marker : Option Item := if canTake s idx item.sym then
-      some ⟨4*s.nts.size, none, #[]⟩ else none
+      some ⟨4 * s.nts.size, none, #[]⟩ else none
   let mut name := s!"__RustyLRTake{s.nts.size}"
   for _ in [:s.nts.size] do
     if !s.nts.any (·.name == name) then break
@@ -122,12 +124,12 @@ def expandOptional (s : Snapshot) (idx limit : Nat) : Except String Snapshot := 
     if m.pattern == some "Optional" then continue
     let mut rules := #[]
     for p in m.rules do
-      let out ← variants p (4*idx) item marker limit
+      let out ← variants p (4 * idx) item marker limit
       if out.size > 1 then changed := true
       rules := rules ++ out
     nts := nts.set! i {m with rules}
   if !changed then throw "no optional occurrence expanded"
-  unless nts.any (fun m => m.rules.any fun p => p.rhs.any (·.sym == 4*idx)) do
+  unless nts.any (fun m => m.rules.any fun p => p.rhs.any (·.sym == 4 * idx)) do
     nts := nts.set! idx {n with rules := #[]}
   return {s with nts}
 
@@ -139,7 +141,7 @@ private def rotate (s : Values.Snapshot) (i : Nat) (nullable : Array Bool) :
   unless n.pattern == some "PlusRight" && !n.root && n.merge.isNone && n.ty.isNone &&
       plain base && plain step && base.action == "None" && step.action == "None" &&
       (step.rhs.size == 2 || (step.rhs.size == 3 && step.rhs[1]!.sym % 4 == 1)) &&
-      step.rhs[0]!.sym == x.sym && step.rhs.back!.sym == 4*i do
+      step.rhs[0]!.sym == x.sym && step.rhs.back!.sym == 4 * i do
     throw s!"invalid rotation of {n.name}"
   if x.sym % 4 != 1 then
     let j := x.sym / 4
@@ -177,7 +179,7 @@ def check (optimized : Bool) (t : Trace) (after : Contexts) : Except String Stag
   for trial in t.expanded do
     let idx ← trigger s.ir initial trial
     s := {s with ir := ← expandOptional s.ir idx limit}
-    expansions := expansions.push (idx,s.ir)
+    expansions := expansions.push (idx, s.ir)
   let ir ← selectTakes s.ir initial t.choices ((t.prior.map (·.rows)).getD after)
   unless ir.nts.size == count do throw "normalization domain"
   s := {s with ir, localMerge := s.localMerge ++ Array.replicate (count - initial) false}
@@ -199,6 +201,6 @@ def check (optimized : Bool) (t : Trace) (after : Contexts) : Except String Stag
     s := {s with ir := {s.ir with nts}}
   unless s == target do throw "normalization result mismatch"
   if hasCycle target.ir after then throw "reduction cycle"
-  return ⟨blocked,expansions,ir⟩
+  return ⟨blocked, expansions, ir⟩
 
 end RustyLR.Normalization

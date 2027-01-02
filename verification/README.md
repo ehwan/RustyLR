@@ -589,6 +589,8 @@ Arbitrary Rust callbacks and shared-state effects remain subject to the [action]
 
 ## Development checks
 
+The [Lean style guide](STYLE.md) gives examples of how to organize proofs and choose useful helper lemmas.
+
 ```sh
 sh verification/recovery/check.sh
 (cd verification && lake env lean Audit.lean && lake env lean ChoiceTests.lean)

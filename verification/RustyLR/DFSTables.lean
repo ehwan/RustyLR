@@ -14,30 +14,30 @@ abbrev Program := Array (Array (Nat × Cell))
 def shiftCell (dst fold : Nat) : Cell :=
   let kind := fold / 16777216
   let pop := if kind == 2 || kind == 3 then some (fold / 65536 % 256) else none
-  ⟨{shift := true}, some ⟨(dst,0),pop⟩⟩
+  ⟨{shift := true}, some ⟨(dst, 0), pop⟩⟩
 
 def referenceCell : Action → Cell
-  | .shift e => ⟨{shift := true}, some ⟨(e.dst,0),e.append⟩⟩
+  | .shift e => ⟨{shift := true}, some ⟨(e.dst, 0), e.append⟩⟩
   | .reduce rs => ⟨{rules := rs.toList}, none⟩
   -- Encoding.logical rejects a fold on any competing shift.
-  | .conflict e rs first => ⟨⟨rs.toList,true,first⟩, some ⟨(e.dst,0),none⟩⟩
+  | .conflict e rs first => ⟨⟨rs.toList, true, first⟩, some ⟨(e.dst, 0), none⟩⟩
   | .goto _ => {}
 
 def reference (m : Logical) : Program :=
-  m.terms.map fun row => row.map fun (k,a) => (k,referenceCell a)
+  m.terms.map fun row => row.map fun (k, a) => (k, referenceCell a)
 
 /-- The final boolean distinguishes the two orders even with exactly
     one reduction. Keep the entire list on reduce/reduce conflicts. -/
 def flatPlan (folds : Array Words) (words : Words) : Option Cell := do
   match words.toList with
-  | [_,1,d,_] => return shiftCell d 0
-  | [_,2,i] =>
-    let [d,_,fold] := (← folds[i]?).toList | none
+  | [_, 1, d, _] => return shiftCell d 0
+  | [_, 2, i] =>
+    let [d, _, fold] := (← folds[i]?).toList | none
     return shiftCell d fold
-  | _ :: 3 :: r :: rs => return ⟨{rules := r::rs}, none⟩
+  | _ :: 3 :: r :: rs => return ⟨{rules := r :: rs}, none⟩
   | _ :: tag :: d :: _ :: r :: rs =>
     guard (tag == 4 || tag == 5)
-    return ⟨⟨r::rs,true,tag == 4⟩, some ⟨(d,0),none⟩⟩
+    return ⟨⟨r :: rs, true, tag == 4⟩, some ⟨(d, 0), none⟩⟩
   | _ => none
 
 /-- Shared direct cells are available only on deterministic tables. -/
@@ -47,7 +47,7 @@ def directPlan (folds : Words) (word : Nat) : Option Cell := do
   else
     let tag := word / 65536
     guard (tag > 0)
-    let fold ← if tag == 1 then some 0 else folds[tag-1]?
+    let fold ← if tag == 1 then some 0 else folds[tag - 1]?
     return shiftCell (word % 32768) fold
 
 /-- Every reduction ID survives in order, including repetitions. This
@@ -58,7 +58,7 @@ theorem flat_reductions {folds : Array Words} {cap slot : Nat} {rs words : Words
     flatPlan folds words = some (referenceCell (.reduce rs)) := by
   simp only [flatCell, Bool.and_eq_true, beq_iff_eq] at ok
   rw [ok.2]
-  rcases rs with ⟨_ | ⟨r,more⟩⟩
+  rcases rs with ⟨_ | ⟨r, more⟩⟩
   · contradiction
   · unfold flatPlan
     rw [Array.toList_append]
@@ -70,11 +70,12 @@ theorem flat_conflict {folds : Array Words} {cap slot : Nat} {rs words : Words}
     flatPlan folds words = some (referenceCell (.conflict edge rs first)) := by
   simp only [flatCell, Bool.and_eq_true, beq_iff_eq] at ok
   rw [ok.2]
-  rcases rs with ⟨_ | ⟨r,more⟩⟩
+  rcases rs with ⟨_ | ⟨r, more⟩⟩
   · contradiction
   · unfold flatPlan
     rw [Array.toList_append]
-    cases first <;> rfl
+    cases first
+    all_goals rfl
 
 theorem flat_shift {folds : Array Words} {cap slot : Nat} {words : Words} {e : Edge}
     (ok : flatCell folds cap slot (.shift e) words = true) :
@@ -87,39 +88,45 @@ theorem flat_shift {folds : Array Words} {cap slot : Nat} {words : Words} {e : E
   · split at ok
     · simp only [Bool.and_eq_true, beq_iff_eq] at ok
       rw [ok.1.1]
-      simp [flatPlan,ok.2]
+      simp [flatPlan, ok.2]
     · contradiction
 
 theorem direct_shift {folds : Words} {tag dst fold : Nat} (push : Bool)
     (pos : 0 < tag) (ht : tag < 32768) (hd : dst < 32768)
-    (fetch : (if tag == 1 then some 0 else folds[tag-1]?) = some fold) :
+    (fetch : (if tag == 1 then some 0 else folds[tag - 1]?) = some fold) :
     directPlan folds (shiftWord tag dst push) = some (shiftCell dst fold) := by
-  obtain ⟨limit,code,target,_⟩ := shift_fields push ht hd
-  have notZero : shiftWord tag dst push ≠ 0 := by omega
-  have shift : ¬shiftWord tag dst push ≥ 2147483648 := by omega
-  simp [directPlan,notZero,shift,code,target,guard,pos]
-  by_cases one : tag = 1 <;> simp [one] at fetch ⊢ <;> simp [fetch]
+  obtain ⟨limit, code, target, _⟩ := shift_fields push ht hd
+  have notZero : shiftWord tag dst push ≠ 0 := by
+    omega
+  have shift : ¬shiftWord tag dst push ≥ 2147483648 := by
+    omega
+  simp [directPlan, notZero, shift, code, target, guard, pos]
+  by_cases one : tag = 1
+  all_goals simp [one] at fetch ⊢
+  all_goals simp [fetch]
 
 theorem direct_reduction (folds : Words) {lhs len rule : Nat}
     (hn : lhs < 1024) (hl : len < 512) (hr : rule < 4096) :
     directPlan folds (reduceWord lhs len rule) = some (referenceCell (.reduce #[rule])) := by
-  obtain ⟨tag,_,_,id⟩ := reduction_fields hn hl hr
-  have ge : reduceWord lhs len rule ≥ 2147483648 := by omega
-  have ne : reduceWord lhs len rule ≠ 0 := by omega
-  simp [directPlan,referenceCell,ge,ne,id]
+  obtain ⟨tag, _, _, id⟩ := reduction_fields hn hl hr
+  have ge : reduceWord lhs len rule ≥ 2147483648 := by
+    omega
+  have ne : reduceWord lhs len rule ≠ 0 := by
+    omega
+  simp [directPlan, referenceCell, ge, ne, id]
 
 def decodeProgram (p : Payload) (m : Logical) : Check Program := do
   let mut rows := #[]
   let mut atCell := 0
   for row in m.terms do
     let mut cells := #[]
-    for (k,_) in row do
+    for (k, _) in row do
       let action := match p.flat, p.direct with
         | some f, _ => f.terms.cells[atCell]?.bind (flatPlan f.folds)
-        | none, some d => d.actions[atCell]?.bind fun (_,word) => directPlan d.folds word
+        | none, some d => d.actions[atCell]?.bind fun (_, word) => directPlan d.folds word
         | none, none => none
       let some cell := action | throw s!"invalid DFS action at state {rows.size}/{k}"
-      cells := cells.push (k,cell)
+      cells := cells.push (k, cell)
       atCell := atCell + 1
     rows := rows.push cells
   return rows
@@ -130,9 +137,9 @@ def table (s : Source) (rows : Program) : Table where
   entries := (s.states.mapIdx fun i state =>
     match state.chain with
     | some chain => chain.steps.mapIdx fun offset step =>
-      let dst := if offset+1 < chain.steps.size then (i,offset+1) else (chain.dst,0)
-      ⟨(i,offset), step.1.2, ⟨{shift := true}, some ⟨dst,none⟩⟩⟩
-    | none => (rows[i]?.getD #[]).map fun (a,cell) => ⟨(i,0),a,cell⟩).flatten
+      let dst := if offset + 1 < chain.steps.size then (i, offset + 1) else (chain.dst, 0)
+      ⟨(i, offset), step.1.2, ⟨{shift := true}, some ⟨dst, none⟩⟩⟩
+    | none => (rows[i]?.getD #[]).map fun (a, cell) => ⟨(i, 0), a, cell⟩).flatten
   rule id := s.rules[id]?
   goto i lhs := do
     let row ← s.states[i]?
@@ -145,7 +152,7 @@ def machine (s : Source) (rows : Program) := (table s rows).machine
     a virtual start or a premature EOF into the ordinary token sequence. -/
 def initial (s : Source) (branch : Nat) (tokens : List Nat) : Option Config :=
   if branch < s.starts && tokens.all (· < s.terminals) then
-    some ⟨[(0,0)], (s.terminals + 2 + branch) :: (tokens ++ [s.terminals+1]), []⟩
+    some ⟨[(0, 0)], (s.terminals + 2 + branch) :: (tokens ++ [s.terminals + 1]), []⟩
   else none
 
 def finalRow (r : State) : Bool :=
@@ -153,8 +160,8 @@ def finalRow (r : State) : Bool :=
 
 def eofTargets (rows : Array State) : Bool :=
   rows.all fun r => r.shifts.all fun e =>
-    if e.term = (2,0) then
-      e.fold == #[0,0,0] && (rows[e.dst]?).map finalRow == some true
+    if e.term = (2, 0) then
+      e.fold == #[0, 0, 0] && (rows[e.dst]?).map finalRow == some true
     else true
 
 def validRoot (s : Source) : Bool :=
@@ -162,7 +169,7 @@ def validRoot (s : Source) : Bool :=
   | none => false
   | some root =>
     root.chain.isNone && root.reductions.isEmpty && root.gotos.isEmpty &&
-      root.shifts.size == s.starts && root.shifts.all (fun e => e.term.1 == 3 && e.fold == #[0,0,0]) &&
+      root.shifts.size == s.starts && root.shifts.all (fun e => e.term.1 == 3 && e.fold == #[0, 0, 0]) &&
       (root.shifts.map (·.term.2)).qsort (· < ·) == Array.range s.starts
 
 /-- Bind the scheduler to the same logical cells used for layout
@@ -212,20 +219,24 @@ theorem verifyWith_erase {α : Type} (p : Payload) (report : Table → Ranking �
     (verifyWith p report).map (fun _ => ()) = verify p := by
   unfold verify verifyWith verifyRowsWith
   cases hm : logical p with
-  | error => rfl
+  | error =>
+    rfl
   | ok m =>
     simp only [bind, Except.bind]
     cases verifyLayout p m with
-    | error => rfl
+    | error =>
+      rfl
     | ok =>
       simp only
       cases check p m with
-      | error => rfl
+      | error =>
+        rfl
       | ok =>
         simp only [checkProgressWith]
-        split <;> rfl
+        split
+        all_goals rfl
 
-theorem check_sound {p : Payload} {m : Logical} {rows} (ok : check p m = .ok rows) :
+theorem check_sound {p : Payload} {m : Logical} {rows : Program} (ok : check p m = .ok rows) :
     rows = reference m ∧
     validRoot p.source = true ∧ eofTargets p.source.states = true ∧
     decodeProgram p m = .ok (reference m) := by
@@ -240,7 +251,7 @@ theorem check_sound {p : Payload} {m : Logical} {rows} (ok : check p m = .ok row
   · simp_all
   · contradiction
 
-theorem verifyWith_sound {p : Payload} {α : Type} {report : Table → Ranking → α} {x}
+theorem verifyWith_sound {p : Payload} {α : Type} {report : Table → Ranking → α} {x : α}
     (ok : verifyWith p report = .ok x) :
     ∃ m, logical p = .ok m ∧ verifyLayout p m = .ok () ∧ check p m = .ok (reference m) ∧
       checkProgress p.source (reference m) = .ok () ∧
@@ -248,37 +259,40 @@ theorem verifyWith_sound {p : Payload} {α : Type} {report : Table → Ranking �
         x = report (table p.source (reference m)) r := by
   unfold verifyWith verifyRowsWith at ok
   cases hm : logical p with
-  | error e => simp [hm,bind,Except.bind] at ok
+  | error e =>
+    simp [hm, bind, Except.bind] at ok
   | ok m =>
     cases hl : verifyLayout p m with
-    | error e => simp [hm,hl,bind,Except.bind] at ok
+    | error e =>
+      simp [hm, hl, bind, Except.bind] at ok
     | ok u =>
       cases hc : check p m with
-      | error e => simp [hm,hl,hc,bind,Except.bind] at ok
+      | error e =>
+        simp [hm, hl, hc, bind, Except.bind] at ok
       | ok rows =>
         obtain rfl := (check_sound hc).1.symm
-        refine ⟨m,rfl,hl,hc,?_⟩
-        simp only [hm,hl,hc,bind,Except.bind,checkProgressWith] at ok
+        refine ⟨m, rfl, hl, hc, ?_⟩
+        simp only [hm, hl, hc, bind, Except.bind, checkProgressWith] at ok
         split at ok
         · rename_i checked
-          exact ⟨by simp [checkProgress,checkProgressWith,checked],_,checked,(Except.ok.inj ok).symm⟩
+          exact ⟨by simp [checkProgress, checkProgressWith, checked], _, checked, (Except.ok.inj ok).symm⟩
         · contradiction
 
 theorem verify_sound {p : Payload} (ok : verify p = .ok ()) :
     ∃ m, logical p = .ok m ∧ verifyLayout p m = .ok () ∧ check p m = .ok (reference m) ∧
       checkProgress p.source (reference m) = .ok () := by
-  obtain ⟨m,hm,hl,hc,h,_⟩ := verifyWith_sound ok
-  exact ⟨m,hm,hl,hc,h⟩
+  obtain ⟨m, hm, hl, hc, h, _⟩ := verifyWith_sound ok
+  exact ⟨m, hm, hl, hc, h⟩
 
 /-- An EOF shift may finish a search immediately. Require a plain
     transition into a sink, even if that row is never reached in tests. -/
 theorem eof_target {p : Payload} (ok : verify p = .ok ())
     (i : Nat) (hi : i < p.source.states.size)
     (j : Nat) (hj : j < p.source.states[i].shifts.size)
-    (eof : p.source.states[i].shifts[j].term = (2,0)) :
+    (eof : p.source.states[i].shifts[j].term = (2, 0)) :
     let e := p.source.states[i].shifts[j]
-    e.fold = #[0,0,0] ∧ ∃ r, p.source.states[e.dst]? = some r ∧ finalRow r = true := by
-  obtain ⟨_,_,_,h,_⟩ := verify_sound ok
+    e.fold = #[0, 0, 0] ∧ ∃ r, p.source.states[e.dst]? = some r ∧ finalRow r = true := by
+  obtain ⟨_, _, _, h, _⟩ := verify_sound ok
   have targets := (check_sound h).2.2.1
   have valid := Array.all_eq_true.mp (Array.all_eq_true.mp targets i hi) j hj
   simp only [eof, ite_true, Bool.and_eq_true, beq_iff_eq] at valid
@@ -287,7 +301,7 @@ theorem eof_target {p : Payload} (ok : verify p = .ok ())
 /-- The caller supplies only the start and input. The depth bound follows
     from the generated table, including all skipped alternatives. -/
 theorem progress {s : Source} {rows : Program} (ok : checkProgress s rows = .ok ())
-    {branch tokens c} (start : initial s branch tokens = some c) :
+    {branch : Nat} {tokens : List Nat} {c : Config} (start : initial s branch tokens = some c) :
     ∀ input, ∃ n, covered (machine s rows) n {c with input} = true := by
   intro input
   unfold checkProgress checkProgressWith at ok
@@ -318,13 +332,23 @@ def Ordered (p : Payload) : Prop :=
          Chunks.Online parser w c
 
 theorem verified_prefix {p : Payload} (ok : verify p = .ok ()) : Ordered p := by
-  obtain ⟨m,hm,layout,h,safe⟩ := verify_sound ok
+  -- The decoded program is the reference program, so the same depth
+  -- bound applies to both ways of feeding the parser.
+  obtain ⟨m, hm, layout, h, safe⟩ := verify_sound ok
   refine ⟨m, reference m, hm, layout, (check_sound h).2.2.2, ?_⟩
   intro _ _ c start
-  obtain ⟨n,finite⟩ := progress safe start c.input
-  refine ⟨n,finite,fun _ => paths_stable finite,?_⟩
+  obtain ⟨n, finite⟩ := progress safe start c.input
+  refine ⟨n, finite, fun _ => paths_stable finite, ?_⟩
+
+  -- Every preview window preserves the result order, even when the
+  -- caller stops early or provides the input one chunk at a time.
   intro w
-  exact ⟨⟨fun _ _ _ => early_prefix _ w c n finite, ordered_prefix _ w c n finite⟩,
-    Chunks.ordered _ w c n finite, Chunks.online _ w c (progress safe start)⟩
+  let parser := machine p.source (reference m)
+  refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
+  · intro fuel k result
+    exact early_prefix parser w c n finite
+  · exact ordered_prefix parser w c n finite
+  · exact Chunks.ordered parser w c n finite
+  · exact Chunks.online parser w c (progress safe start)
 
 end RustyLR.DFS

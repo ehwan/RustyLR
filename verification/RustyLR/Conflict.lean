@@ -22,19 +22,22 @@ structure Witness where
 
 def source (b : LR.Builder) : Encoding.Source :=
   let g := b.trace.target
-  ⟨g.ir.classes.size,g.starts.size,g.ir.nts.size,b.raw.states,
-    b.raw.rules.map fun r => (r.lhs,r.rhs.size)⟩
+  ⟨g.ir.classes.size, g.starts.size, g.ir.nts.size, b.raw.states,
+    b.raw.rules.map fun r => (r.lhs, r.rhs.size)⟩
 
 -- DFS.child alone does not check that a reduction is offered on this token.
 def follow (t : Machine) : Config → Trace → Option Config
   | c, [] => some c
-  | c, m::ms => if m ∈ order (moves t c) then follow t (child t c m) ms else none
+  | c, m :: ms => if m ∈ order (moves t c) then follow t (child t c m) ms else none
 
 def AtSite (s : Encoding.Source) (p : Site) (c : Config) (x y : Trace) : Prop :=
-  c.stack.head? = some (p.state,0) ∧ c.input.head?.map (symbol s) = some p.term ∧
+  c.stack.head? = some (p.state, 0) ∧ c.input.head?.map (symbol s) = some p.term ∧
   moveOf p.a ≠ moveOf p.b ∧ x.head? = some (moveOf p.a) ∧ y.head? = some (moveOf p.b)
 
-instance (s p c x y) : Decidable (AtSite s p c x y) := by unfold AtSite; infer_instance
+instance (s : Encoding.Source) (p : Site) (c : Config) (x y : Trace) :
+    Decidable (AtSite s p c x y) := by
+  unfold AtSite
+  infer_instance
 
 -- One framed word supplies the virtual start and the only EOF. A reduction
 -- in the shared history leaves the lookahead in place for both branches.
@@ -50,13 +53,13 @@ abbrev Evidence := List Site × List Witness
 
 def check (b : LR.Builder) : Option Evidence → Except String Unit
   | none => .ok ()
-  | some (sites,runs) =>
+  | some (sites, runs) =>
     let s := source b
     let t := control s s.states
     if sites.length ≠ runs.length then
       .error s!"incomplete ambiguity evidence (reported {sites.length}, completed {runs.length})"
     else if !sites.isEmpty && decide sites.Nodup &&
-        (sites.zip runs).all (fun (p,w) => replay s t p w) then .ok ()
+        (sites.zip runs).all (fun (p, w) => replay s t p w) then .ok ()
     else .error "invalid ambiguity evidence"
 
 variable {t : Machine} {c d : Config} {xs ys : Trace}
@@ -64,7 +67,10 @@ variable {t : Machine} {c d : Config} {xs ys : Trace}
 private theorem prepend (h : follow t c xs = some d) (run : Exec t d ys) :
     Exec t c (xs ++ ys) := by
   induction xs generalizing c with
-  | nil => simp [follow] at h; subst c; exact run
+  | nil =>
+    simp [follow] at h
+    subst c
+    exact run
   | cons m ms ih =>
     simp only [follow] at h
     split at h
@@ -73,9 +79,11 @@ private theorem prepend (h : follow t c xs = some d) (run : Exec t d ys) :
 
 private theorem finish (ok : (follow t c xs).any accepted = true) : Exec t c xs := by
   cases h : follow t c xs with
-  | none => simp [h] at ok
+  | none =>
+    simp [h] at ok
   | some d =>
-    have done : accepted d = true := by simpa [h] using ok
+    have done : accepted d = true := by
+      simpa [h] using ok
     simpa using prepend h (.done done)
 
 /-- The two complete traces on the original machine are distinct and
@@ -89,20 +97,23 @@ def Valid (s : Encoding.Source) (p : Site) (w : Witness) : Prop :=
     AtSite s p fork x y ∧ Exec t fork x ∧ Exec t fork y ∧
     h ++ x ≠ h ++ y ∧ Exec t root (h ++ x) ∧ Exec t root (h ++ y)
 
-theorem replay_sound {s p w} (ok : replay s (control s s.states) p w = true) : Valid s p w := by
+theorem replay_sound {s : Encoding.Source} {p : Site} {w : Witness}
+    (ok : replay s (control s s.states) p w = true) : Valid s p w := by
   unfold replay at ok
   cases st : initial s w.start w.tokens with
-  | none => simp [st] at ok
+  | none =>
+    simp [st] at ok
   | some root =>
     cases h : follow (control s s.states) root (w.history.map moveOf) with
-    | none => simp [st,h] at ok
+    | none =>
+      simp [st, h] at ok
     | some fork =>
-      simp only [st,Option.bind_some,h,Bool.and_eq_true,decide_eq_true_eq] at ok
-      obtain ⟨⟨site,x⟩,y⟩ := ok
+      simp only [st, Option.bind_some, h, Bool.and_eq_true, decide_eq_true_eq] at ok
+      obtain ⟨⟨site, x⟩, y⟩ := ok
       have left := finish x
       have right := finish y
-      refine ⟨_,_,st,h,site,left,right,?_,prepend h left,prepend h right⟩
-      obtain ⟨_,_,diff,a,b⟩ := site
+      refine ⟨root, fork, st, h, site, left, right, ?_, prepend h left, prepend h right⟩
+      obtain ⟨_, _, diff, a, b⟩ := site
       intro eq
       have heads := congrArg List.head? (List.append_cancel_left eq)
       exact diff (Option.some.inj (a.symm.trans (heads.trans b)))
@@ -111,16 +122,22 @@ def Certified (b : LR.Builder) (claims : Option Evidence) : Prop :=
   ∀ e ∈ claims, e.1 ≠ [] ∧ e.1.Nodup ∧ e.1.length = e.2.length ∧
     ∀ pair ∈ e.1.zip e.2, Valid (source b) pair.1 pair.2
 
-theorem check_sound {b claims} (ok : check b claims = .ok ()) : Certified b claims := by
-  intro ⟨sites,runs⟩ mem
+theorem check_sound {b : LR.Builder} {claims : Option Evidence} (ok : check b claims = .ok ()) :
+    Certified b claims := by
+  intro ⟨sites, runs⟩ mem
   obtain rfl := Option.mem_def.mp mem
   simp only [check] at ok
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
   rename_i lengths
-  split at ok <;> try contradiction
+  split at ok
+  case isFalse =>
+    contradiction
   rename_i all
-  simp only [Bool.and_eq_true,Bool.not_eq_true',decide_eq_true_eq,List.all_eq_true] at all
-  have ne : sites ≠ [] := by rintro rfl; simp at all
-  exact ⟨ne,all.1.2,Decidable.of_not_not lengths,fun ⟨_,_⟩ h => replay_sound (all.2 _ h)⟩
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, List.all_eq_true] at all
+  have ne : sites ≠ [] := by
+    rintro rfl
+    simp at all
+  exact ⟨ne, all.1.2, Decidable.of_not_not lengths, fun pair h => replay_sound (all.2 pair h)⟩
 
 end RustyLR.Conflict

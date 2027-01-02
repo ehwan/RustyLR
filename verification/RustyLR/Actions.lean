@@ -1,5 +1,8 @@
 import RustyLR.Cycles
 
+/-! Compare two trials along common derivations. Keep callers waiting
+    until a child can finish on the required lookahead. Report differences
+    in reachable actions and check for reduction cycles. -/
 namespace RustyLR.Normalization
 open GrammarEvidence
 open Encoding (Symbol)
@@ -43,7 +46,7 @@ private def Search.add (s : Search) (c : Cursor) : Search :=
 
 private def Search.enter (s : Search) (call : Call) (rules : Array (Array Nat)) : Search :=
   rules[call.nt]!.foldl (fun st id =>
-    st.add ⟨call,id,0,call.left,call.right,call.input⟩) s
+    st.add ⟨call, id, 0, call.left, call.right, call.input⟩) s
 
 private def Search.report (s : Search) (d : Difference) : Search :=
   {s with changes := s.changes.push d}
@@ -77,7 +80,7 @@ def differences (g : Snapshot) (initial : Nat) (plain trial : Contexts) :
   let mut rules : Array (Array Nat) := Array.replicate g.nts.size #[]
   for r in rs, id in [:rs.size] do
     if live r then rules := rules.modify r.1 (·.push id)
-  let mut s := Search.enter {} ⟨0,0,root,none,none⟩ rules
+  let mut s := Search.enter {} ⟨0, 0, root, none, none⟩ rules
   -- Every cursor is scheduled once. Bound the number of pairs of rows,
   -- nonterminals, token constraints and dotted productions explicitly.
   let dots := rs.foldl (fun n p => n + p.2.rhs.size + 1) 0
@@ -128,7 +131,7 @@ def differences (g : Snapshot) (initial : Nat) (plain trial : Contexts) :
     for t in look do
       if let some input := c.input then
         unless fs[n]!.contains input || (nullable[n]! && input == t) do continue
-      let child : Call := ⟨c.left,c.right,n,c.input,some t⟩
+      let child : Call := ⟨c.left, c.right, n, c.input, some t⟩
       s := s.wait child {next with left := l, right := r, input := some t} rules
   unless s.pending.isEmpty do throw "incomplete context walk"
   if hasCycle g trial then s := s.report .cycle

@@ -51,22 +51,22 @@ private def mutations (cell : Encoding.Words) : Array Encoding.Words := Id.run d
   let tag := cell[1]!
   if tag == 2 then return #[cell.set! 2 (cell[2]! + 65536)]
   if tag != 3 then changes := changes.push (cell.set! 2 (cell[2]! + 1))
-  if tag == 4 || tag == 5 then changes := changes.push (cell.set! 1 (9-tag))
+  if tag == 4 || tag == 5 then changes := changes.push (cell.set! 1 (9 - tag))
   if tag >= 3 then
     let start := if tag == 3 then 2 else 4
     for i in [start:cell.size] do
       changes := changes.push (cell.set! i (cell[i]! + 1))
       changes := changes.push (cell.eraseIdx! i)
-      if start < i && cell[i-1]! != cell[i]! then
-        changes := changes.push (cell.swapIfInBounds (i-1) i)
-        changes := changes.push (cell.set! i cell[i-1]!)
+      if start < i && cell[i - 1]! != cell[i]! then
+        changes := changes.push (cell.swapIfInBounds (i - 1) i)
+        changes := changes.push (cell.set! i cell[i - 1]!)
   return changes
 
 private def flatMutations (m : Encoding.Logical) (f : Encoding.Flat) : Except String Nat := do
   let mut count := 0
   let mut index := 0
   for row in m.terms do
-    for (_,action) in row do
+    for (_, action) in row do
       let cell := f.terms.cells[index]!
       for bad in mutations cell do
         if Encoding.flatCell f.folds f.cap cell[0]! action bad ||
@@ -76,10 +76,10 @@ private def flatMutations (m : Encoding.Logical) (f : Encoding.Flat) : Except St
       index := index + 1
   index := 0
   for row in m.gotos do
-    for (_,action) in row do
+    for (_, action) in row do
       let cell := f.gotos.cells[index]!
       -- Every goto has a slot, a destination and an independent push bit.
-      for i in [0,2,3] do
+      for i in [0, 2, 3] do
         let bad := cell.set! i (cell[i]! ^^^ 1)
         if Encoding.flatCell f.folds f.cap cell[0]! action bad then
           throw s!"missed flat goto mutation {index}/{i}"
@@ -90,10 +90,10 @@ private def flatMutations (m : Encoding.Logical) (f : Encoding.Flat) : Except St
 private def corruptPackedCell (slot word : Nat) (push : Bool) : Except String Nat := do
   -- The same checker consumes action and goto pairs. Exercise omission,
   -- an incorrect slot, a destination or rule change and the push flag.
-  let mut corrupt := [some (slot,word ^^^ 1)]
-  if push then corrupt := some (slot,word ^^^ 32768) :: corrupt
-  if word != 0 then corrupt := none :: some (slot+1,word) :: corrupt
-  else corrupt := some (slot,0) :: corrupt
+  let mut corrupt := [some (slot, word ^^^ 1)]
+  if push then corrupt := some (slot, word ^^^ 32768) :: corrupt
+  if word != 0 then corrupt := none :: some (slot + 1, word) :: corrupt
+  else corrupt := some (slot, 0) :: corrupt
   for changed in corrupt do
     if Encoding.packedCell slot word changed then throw s!"missed packed change at {slot}"
   return corrupt.length
@@ -102,16 +102,16 @@ private def corruptPackedCell (slot word : Nat) (push : Bool) : Except String Na
     and a spurious pair inserted in order at a real hole. -/
 private def streamMutations (pairs : Array (Nat × Nat)) (width : Nat) :
     Array (Array (Nat × Nat)) := Id.run do
-  let mut changes := #[pairs.push (width,1)]
+  let mut changes := #[pairs.push (width, 1)]
   if let some head := pairs[0]? then
     changes := (changes.push pairs.pop).push (#[head] ++ pairs)
   if pairs.size > 1 then changes := changes.push (pairs.swapIfInBounds 0 1)
   let mut hole := 0
-  for (slot,_) in pairs do
+  for (slot, _) in pairs do
     if slot != hole then break
     hole := hole + 1
   if hole < width then
-    changes := changes.push (pairs.extract 0 hole ++ #[(hole,1)] ++ pairs.extract hole pairs.size)
+    changes := changes.push (pairs.extract 0 hole ++ #[(hole, 1)] ++ pairs.extract hole pairs.size)
   return changes
 
 /-- Separate packed tables route conflicts back to DFS with a zero word.
@@ -128,7 +128,7 @@ private def directMutations (p : Encoding.Payload) (m : Encoding.Logical) (d : E
       throw "accepted malformed packed goto stream"
     count := count + 1
   for row in m.terms, i in [:m.terms.size] do
-    for (key,action) in row do
+    for (key, action) in row do
       let word ← Encoding.directWord p.source p.flat.isNone action
       let expected := match action with
         | .shift _ | .reduce #[_] => some (DFS.referenceCell action)
@@ -140,10 +140,10 @@ private def directMutations (p : Encoding.Payload) (m : Encoding.Logical) (d : E
       if DFS.directPlan d.folds word != expected || DFS.directPlan d.folds bad == expected then
         throw s!"invalid packed action or missed decoder mutation at {i}/{key}"
       if word == 0 then
-        if Encoding.packedCell slot word (some (slot,bad)) then throw "missed packed fallback"
+        if Encoding.packedCell slot word (some (slot, bad)) then throw "missed packed fallback"
         count := count + 1
   for row in m.gotos, i in [:m.gotos.size] do
-    for (key,action) in row do
+    for (key, action) in row do
       let .goto e := action | throw "unexpected nonterminal action"
       let word := Encoding.target e.dst e.push
       count := count + (← corruptPackedCell (i * p.ntWidth + key) word true)

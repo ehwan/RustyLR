@@ -22,7 +22,7 @@ structure Shift where
 /-- Appending keeps the existing list frame and removes only separators. -/
 def Shift.append (e : Shift) : Option Nat :=
   match e.fold with
-  | #[2,_,n] | #[3,_,n] => some n
+  | #[2, _, n] | #[3, _, n] => some n
   | _ => none
 
 structure Goto where
@@ -131,9 +131,9 @@ theorem fold_fields {kind rule pop : Nat} (hr : rule < 65536) (hp : pop < 256) :
   omega
 
 def foldWord (s : Source) (f : Words) : Check Nat := do
-  if f == #[0,0,0] then return 0
+  if f == #[0, 0, 0] then return 0
   let #[kind, rule, pop] := f | throw "invalid fold"
-  unless kind ∈ [1,2,3,4] && rule < s.rules.size && rule < 65536 && pop < 256 &&
+  unless kind ∈ [1, 2, 3, 4] && rule < s.rules.size && rule < 65536 && pop < 256 &&
       (pop == 0 || kind == 2 || kind == 3) do throw "invalid fold fields"
   return packFold kind rule pop
 
@@ -143,7 +143,9 @@ def target (dst : Nat) (push : Bool) : Nat := dst + 32768 * push.toNat
 
 theorem target_fields {dst : Nat} (push : Bool) (bound : dst < 32768) :
     target dst push % 32768 = dst ∧ target dst push / 32768 = push.toNat := by
-  cases push <;> simp [target] <;> omega
+  cases push
+  all_goals simp [target]
+  all_goals omega
 
 def shiftWord (tag dst : Nat) (push : Bool) : Nat :=
   tag * 65536 + target dst push
@@ -152,7 +154,9 @@ theorem shift_fields {tag dst : Nat} (push : Bool) (ht : tag < 32768) (hd : dst 
     let w := shiftWord tag dst push
     w < 2147483648 ∧ w / 65536 = tag ∧ w % 32768 = dst ∧
       w / 32768 % 2 = push.toNat := by
-  cases push <;> simp [shiftWord,target] <;> omega
+  cases push
+  all_goals simp [shiftWord, target]
+  all_goals omega
 
 def reduceWord (lhs len rule : Nat) : Nat :=
   2147483648 + len * 4194304 + lhs * 4096 + rule
@@ -214,7 +218,7 @@ def logical (p : Payload) : Check Logical := do
       if word != 0 then folds := (folds.push shiftIndex).push word
       let tag := if word == 0 then 1 else folds.size
       shiftIndex := shiftIndex + 1
-      row := row.insert key (.shift ⟨sh.dst,sh.push,word,tag,sh.append⟩)
+      row := row.insert key (.shift ⟨sh.dst, sh.push, word, tag, sh.append⟩)
     for r in state.reductions do
       let key ← discriminant s r.term
       unless key < 32768 && !r.rules.isEmpty &&
@@ -228,26 +232,26 @@ def logical (p : Payload) : Check Logical := do
     for g in state.gotos do
       unless g.nt < s.nonterms && g.nt < 32768 && g.dst < s.states.size &&
           g.dst < 65536 && !nts.contains g.nt &&
-          g.fold == #[0,0,0] do throw "invalid goto"
-      nts := nts.insert g.nt (.goto ⟨g.dst,g.push,0,0,none⟩)
+          g.fold == #[0, 0, 0] do throw "invalid goto"
+      nts := nts.insert g.nt (.goto ⟨g.dst, g.push, 0, 0, none⟩)
     if let some c := state.chain then
       unless row.isEmpty && nts.isEmpty && c.steps.size >= 2 && c.steps.size < 65536 &&
           c.dst < s.states.size && c.dst < 65536 && terms.size < 65536 do throw "invalid chain"
-      chains := chains ++ #[terms.size,c.dst,c.steps.size]
-      for (t,push) in c.steps do
+      chains := chains ++ #[terms.size, c.dst, c.steps.size]
+      for (t, push) in c.steps do
         let key ← discriminant s t
         unless t.1 == 0 && key < 32768 do throw "invalid chain terminal"
         steps := steps.push (target key push)
     terms := terms.push row.toArray
     gotos := gotos.push nts.toArray
   unless chains == p.chains && steps == p.steps do throw "chain mismatch"
-  return ⟨terms,gotos,folds⟩
+  return ⟨terms, gotos, folds⟩
 
 def directWord (s : Source) (shared : Bool) (a : Action) : Check Nat := do
   match a with
   | .shift e => return shiftWord e.tag e.dst e.push
   | .reduce #[rule] =>
-    let some (lhs,len) := s.rules[rule]? | throw "invalid packed rule"
+    let some (lhs, len) := s.rules[rule]? | throw "invalid packed rule"
     return reduceWord lhs len rule
   | .goto _ => throw "unexpected terminal goto"
   | _ => if shared then throw "shared table lost a conflict" else return 0
@@ -255,16 +259,16 @@ def directWord (s : Source) (shared : Bool) (a : Action) : Check Nat := do
 /-- Packed evidence omits zero words. Compare the next stored pair and
     advance only on a nonzero word. A final count excludes extra pairs. -/
 def packedCell (slot word : Nat) (next : Option (Nat × Nat)) : Bool :=
-  if word == 0 then next.map Prod.fst != some slot else next == some (slot,word)
+  if word == 0 then next.map Prod.fst != some slot else next == some (slot, word)
 
 theorem packedCell_sound {slot word : Nat} {next : Option (Nat × Nat)}
     (ok : packedCell slot word next = true) :
-    (word = 0 → ∀ w, next ≠ some (slot,w)) ∧ (word ≠ 0 → next = some (slot,word)) := by
+    (word = 0 → ∀ w, next ≠ some (slot, w)) ∧ (word ≠ 0 → next = some (slot, word)) := by
   constructor
   · intro zero w here
-    simp [packedCell,zero,here] at ok
+    simp [packedCell, zero, here] at ok
   · intro nz
-    simpa [packedCell,nz] using ok
+    simpa [packedCell, nz] using ok
 
 /-- Compare exactly the nonzero slots, so both spurious and missing actions
     fail without expanding a large dense table of misses. Zero at a conflict
@@ -277,12 +281,12 @@ def checkDirect (p : Payload) (m : Logical) (d : Direct) : Check Unit := do
   let mut actions := 0
   let mut gotos := 0
   for i in [:m.terms.size] do
-    for (k,a) in m.terms[i]! do
+    for (k, a) in m.terms[i]! do
       let w ← directWord p.source shared a
       unless packedCell (i * p.width + k) w d.actions[actions]? do
         throw s!"packed actions mismatch at {i}/{k}"
       if w != 0 then actions := actions + 1
-    for (k,a) in m.gotos[i]! do
+    for (k, a) in m.gotos[i]! do
       let .goto e := a | throw "unexpected nonterminal action"
       let w := target e.dst e.push
       -- Separate DFS tables retain membership. The direct interpreter
@@ -322,27 +326,27 @@ def checkClasses (p : Payload) (m : Logical) (c : Continuation)
   let mut used := 0
   let mut keys : Std.TreeMap Nat Unit := ∅
   for base in [:m.gotos.size] do
-    for (lhs,a) in m.gotos[base]! do
+    for (lhs, a) in m.gotos[base]! do
       let .goto e := a | throw "unexpected class goto"
       let g := target e.dst e.push
       unless g != 0 do throw "unrepresentable class goto"
-      columns := columns.modify lhs (·.push (base,g))
+      columns := columns.modify lhs (·.push (base, g))
       used := base + 1
-    for (k,a) in m.terms[base]! do
+    for (k, a) in m.terms[base]! do
       match a with
       | .shift _ => pure ()
       | .reduce #[r] =>
-        let some (lhs,_) := p.source.rules[r]? | throw "invalid class production"
+        let some (lhs, _) := p.source.rules[r]? | throw "invalid class production"
         keys := keys.insert (lhs * p.width + k) ()
       | _ => throw "class continuation conflict"
   unless used == stored do throw "wrong stored goto rows"
   unless recipe.map Prod.fst == keys.toArray.map Prod.fst do throw "class key coverage"
   let mut slots : Std.TreeMap Nat (Nat × Nat) := ∅
   let mut count := 0
-  for (key,d) in recipe do
+  for (key, d) in recipe do
     let some bases := columns[key / p.width]? | throw "invalid class lhs"
     unless !bases.isEmpty && d < 131072 do throw "invalid class displacement"
-    for (base,g) in bases do
+    for (base, g) in bases do
       let slot := base + d
       let pair := (key % p.width, g)
       if let some prev := slots.get? slot then
@@ -355,17 +359,17 @@ def checkClasses (p : Payload) (m : Logical) (c : Continuation)
     exactly the same value and reach the same destination. This suffices
     for every lookahead since each then indexes the same batch action row. -/
 def checkContinuation (p : Payload) (m : Logical) (c : Continuation) : Check Unit := do
-  if let some (stored,recipe) := c.byClass? then
+  if let some (stored, recipe) := c.byClass? then
     return ← checkClasses p m c stored recipe
   unless p.direct.isSome && c.offsets.size == p.ntWidth && c.offsets.all (· < 1024) &&
       c.count == c.sources.size * p.width && c.count > 0 &&
       c.sources.all (· < m.gotos.size * p.ntWidth) do throw "invalid continuation dimensions"
   let mut targets : Std.TreeMap Nat Nat := ∅
   for base in [:m.gotos.size] do
-    for (lhs,a) in m.gotos[base]! do
+    for (lhs, a) in m.gotos[base]! do
       let .goto e := a | throw "unexpected continuation action"
       targets := targets.insert (base * p.ntWidth + lhs) (target e.dst e.push)
-  for (index,word) in targets.toArray do
+  for (index, word) in targets.toArray do
     let base := index / p.ntWidth
     let offset := c.offsets[index % p.ntWidth]!
     let slot := if c.wide then offset ^^^ base else offset + base
@@ -383,28 +387,28 @@ def checkDefaults (width : Nat) (rows : Array Row) (rules masks : Words) : Check
     let mut rule := 0
     let mut mask := 0
     if let some (_, Action.reduce #[r]) := row[0]? then
-      if row.all (fun (_,a) => match a with
+      if row.all (fun (_, a) => match a with
           | .reduce #[r'] => r == r'
           | _ => false) then
         rule := r + 1
-        for (k,_) in row do mask := mask + 2^k
+        for (k, _) in row do mask := mask + 2^k
     unless rule == rules[i]! && rule < 65536 do throw s!"default rule at state {i}"
     for j in [:words] do
-      unless masks[i * words + j]! == (mask / 2^(64*j)) % 2^64 do
+      unless masks[i * words + j]! == (mask / 2^(64 * j)) % 2^64 do
         throw s!"default mask at state {i}"
 
 def flatCell (folds : Array Words) (cap slot : Nat) (a : Action) (cell : Words) : Bool :=
   match a with
-  | .goto e => cell == #[slot,0,e.dst,e.push.toNat]
+  | .goto e => cell == #[slot, 0, e.dst, e.push.toNat]
   | .shift e =>
-    if e.fold == 0 then cell == #[slot,1,e.dst,e.push.toNat]
+    if e.fold == 0 then cell == #[slot, 1, e.dst, e.push.toNat]
     else match cell[2]? with
-      | some id => cell == #[slot,2,id] && id < 65536 &&
-          folds[id]? == some #[e.dst,e.push.toNat,e.fold]
+      | some id => cell == #[slot, 2, id] && id < 65536 &&
+          folds[id]? == some #[e.dst, e.push.toNat, e.fold]
       | none => false
-  | .reduce rs => rs.size ≤ cap && cell == #[slot,3] ++ rs
+  | .reduce rs => rs.size ≤ cap && cell == #[slot, 3] ++ rs
   | .conflict e rs first => rs.size ≤ cap &&
-      cell == #[slot,if first then 4 else 5,e.dst,e.push.toNat] ++ rs
+      cell == #[slot, if first then 4 else 5, e.dst, e.push.toNat] ++ rs
 
 /-- A physical conflict cell accepted by the checker cannot change the
     choice between shifting first and reducing first. -/
@@ -415,7 +419,9 @@ theorem conflict_preference {folds : Array Words} {cap slot : Nat} {cell rs rs' 
     first = first' := by
   simp [flatCell] at h h'
   have same := congrArg (fun a : Words => a[1]?) (h.2.symm.trans h'.2)
-  cases first <;> cases first' <;> simp [Array.getElem?_append] at same ⊢
+  cases first
+  all_goals cases first'
+  all_goals simp [Array.getElem?_append] at same ⊢
 
 /-- Compare the canonical layout, including holes in dense rows and every
     miss sentinel in the optional sparse terminal rank index. -/
@@ -424,24 +430,24 @@ def checkRows (rows : Array Row) (actual : Rows) (f : Flat)
   unless (stride == 0 || (!f.sparse && stride == width)) &&
       actual.spans.size == (if stride == 0 then rows.size else 0) do
     throw "invalid stride or span count"
-  if let some (offsets,_) := ranks then
+  if let some (offsets, _) := ranks then
     unless f.sparse && offsets.size == rows.size && width ≤ 255 do throw "invalid rank index"
   let mut start := 0
   let mut count := 0
   for i in [:rows.size] do
     let row : Row := rows[i]!
-    let (first,len) :=
-      if stride != 0 then (0,stride)
-      else if f.sparse then (0,row.size)
-      else match row[0]?,row.back? with
-        | some (k,_), some (last,_) => (k,last + 1 - k)
-        | _,_ => (0,0)
+    let (first, len) :=
+      if stride != 0 then (0, stride)
+      else if f.sparse then (0, row.size)
+      else match row[0]?, row.back? with
+        | some (k, _), some (last, _) => (k, last + 1 - k)
+        | _, _ => (0, 0)
     if stride == 0 then
-      unless actual.spans[i]? == some #[start,first,len] && first < 65536 &&
+      unless actual.spans[i]? == some #[start, first, len] && first < 65536 &&
           len < 65536 && start < 4294967296 do throw s!"span at state {i}"
     let mut rank := 0
     let mut expected := if ranks.isSome then Array.replicate width 255 else #[]
-    for (k,a) in row do
+    for (k, a) in row do
       let slot := start + (if f.sparse then rank else k - first)
       if f.sparse then
         unless actual.keys[slot]? == some k && k < 65536 do throw s!"key at state {i}/{k}"
@@ -450,7 +456,7 @@ def checkRows (rows : Array Row) (actual : Rows) (f : Flat)
       unless flatCell f.folds f.cap slot a cell do throw s!"cell at state {i}/{k}"
       count := count + 1
       rank := rank + 1
-    if let some (offsets,bytes) := ranks then
+    if let some (offsets, bytes) := ranks then
       let offset := offsets[i]!
       unless offset < 65536 && bytes.extract offset (offset + width) == expected do
         throw s!"ranks at state {i}"
@@ -461,7 +467,7 @@ def checkRows (rows : Array Row) (actual : Rows) (f : Flat)
 /-- Replay every cell of the scanner's arithmetic entry dispatch.
     Unrecognized classes still use the regular state machine. -/
 def checkShiftBlock (p : Payload) (m : Logical) (block : Words) : Check Unit := do
-  let #[first,low,width] := block | throw "invalid shift block"
+  let #[first, low, width] := block | throw "invalid shift block"
   let n := m.terms.size
   unless 0 < first && first < n && 0 < width && low + width ≤ p.source.terminals &&
       (n - first) % width == 0 do throw "invalid shift block dimensions"
@@ -470,24 +476,24 @@ def checkShiftBlock (p : Payload) (m : Logical) (block : Words) : Check Unit := 
     -- The compiled arm replaces all shifts in these states. A smaller
     -- family of valid self-loops could otherwise hide a missing class.
     unless p.source.states[q]!.shifts.size == width do throw "incomplete shift block"
-    for k in [low:low+width] do
+    for k in [low:low + width] do
       let some (_, .shift e) := m.terms[q]!.find? (·.1 == k) | throw "missing block shift"
-      unless !e.push && e.fold == 0 && e.dst == q - (q-first) % width + (k-low) do
+      unless !e.push && e.fold == 0 && e.dst == q - (q - first) % width + (k - low) do
         throw "wrong block shift"
 
 def verifyLayout (p : Payload) (m : Logical) : Check Unit := do
   unless p.hasShiftBlock?.getD false == p.shiftBlock?.isSome do throw "shift block mismatch"
   if let some block := p.shiftBlock? then checkShiftBlock p m block
   let layout := (p.flat.isSome, p.direct.isSome)
-  unless (p.packing == "disabled" && layout == (true,false)) ||
-      (p.packing == "separate" && layout == (true,true)) ||
-      ((p.packing == "shared" || p.packing == "counted") && layout == (false,true)) do
+  unless (p.packing == "disabled" && layout == (true, false)) ||
+      (p.packing == "separate" && layout == (true, true)) ||
+      ((p.packing == "shared" || p.packing == "counted") && layout == (false, true)) do
     throw "missing or unexpected table"
   if let some d := p.direct then checkDirect p m d
   unless p.continuation.isSome == p.hasContinuation do throw "continuation presence mismatch"
   if let some c := p.continuation then checkContinuation p m c
   unless p.defaults.isSome == p.hasDefaults do throw "default table presence mismatch"
-  if let some (rules,masks) := p.defaults then checkDefaults p.width m.terms rules masks
+  if let some (rules, masks) := p.defaults then checkDefaults p.width m.terms rules masks
   if let some f := p.flat then
     unless f.cap > 0 && f.cap < 4294967296 do throw "invalid reduction capacity"
     unless f.ranks.isSome == f.ranked do throw "rank index presence mismatch"

@@ -1,5 +1,8 @@
 import RustyLR.Actions
 
+/-! Recover the choices available in each trial from its builder rows.
+    Check how the trials are connected and replay the search for the
+    preference markers retained by normalization. -/
 namespace RustyLR.Normalization
 open Lean GrammarEvidence
 
@@ -65,7 +68,7 @@ def validateTrial (s : Snapshot) (trial : Trial) : Except String (Array Bool) :=
   for c in trial.rows.cells do
     unless (c.shifts.map Prod.fst).toList.Nodup && (c.gotos.map Prod.fst).toList.Nodup &&
         (c.reductions.map Prod.fst).toList.Nodup do throw "duplicate LR action"
-    for (_,ids) in c.reductions do
+    for (_, ids) in c.reductions do
       unless ids.toList.Pairwise (· < ·) do throw "invalid trial reduction order"
   return blocked
 
@@ -87,10 +90,10 @@ def searchTakes (g plain : Snapshot) (initial : Nat) (original : Contexts)
     (run : Nat → Snapshot → Except String (Contexts × Array Difference)) :
     Except String (Snapshot × Nat × Contexts) := do
   let protectedSites := recoverySites plain original
-  let base := filterTakes g initial true fun _ id dot => !protectedSites.contains (id,dot)
-  let (first,changes) ← run 0 base
+  let base := filterTakes g initial true fun _ id dot => !protectedSites.contains (id, dot)
+  let (first, changes) ← run 0 base
   if changes.isEmpty then
-    return (base,1,first)
+    return (base, 1, first)
 
   let count := (productions base).foldl
     (fun acc r => acc + (r.2.rhs.filter (marker initial)).size) 0
@@ -105,20 +108,20 @@ def searchTakes (g plain : Snapshot) (initial : Nat) (original : Contexts)
       if hi - lo <= 1 then break
       let mid := lo + (hi - lo) / 2
       let candidate := filterTakes base initial false fun i _ _ => i < mid && enabled[i]!
-      let (_,observed) ← run index candidate
+      let (_, observed) ← run index candidate
       index := index + 1
       if observed.contains change then hi := mid else lo := mid
     unless hi == lo + 1 && enabled[lo]? == some true do throw "invalid optional removal"
     enabled := enabled.set! lo false
     let candidate := filterTakes base initial false fun i _ _ => enabled[i]!
-    let (_,observed) ← run index candidate
+    let (_, observed) ← run index candidate
     index := index + 1
     failures := observed
   unless failures.isEmpty do throw "no safe optional selection"
   let final := filterTakes base initial true fun i _ _ => enabled[i]!
-  let (last,changes) ← run index final
+  let (last, changes) ← run index final
   unless changes.isEmpty do throw "compacted selection changed an action"
-  return (final,index+1,last)
+  return (final, index + 1, last)
 
 def selectTakes (g : Snapshot) (initial : Nat) (evidence : Option Selection)
     (expected : Contexts) : Except String Snapshot := do
@@ -129,7 +132,7 @@ def selectTakes (g : Snapshot) (initial : Nat) (evidence : Option Selection)
   let plain := filterTakes g initial false (fun _ _ _ => false)
   let _ ← validateTrial plain evidence.plain
   let original := evidence.plain.rows
-  let (final,used,last) ← searchTakes g plain initial original fun idx candidate =>
+  let (final, used, last) ← searchTakes g plain initial original fun idx candidate =>
     probe evidence.trials idx candidate initial original
   connected evidence.trials used last expected
   return final

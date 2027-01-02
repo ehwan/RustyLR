@@ -8,6 +8,9 @@ import RustyLR.MergeContract
 import RustyLR.CountedPaths
 import RustyLR.Generation
 
+/-! Command-line entry point for rustylr-check. Each mode decodes its
+    own evidence and reports the claims it checked. The final dispatcher
+    handles generation, certificate replay and stack depth requests. -/
 open Lean RustyLR RustyLR.Generator
 
 private def document {α : Type} [FromJson α] [ToJson α] (file : String) : IO α := do
@@ -16,14 +19,18 @@ private def document {α : Type} [FromJson α] [ToJson α] (file : String) : IO 
 
 private def stepLimit : List String → Option Nat
   | [] => some 1000000
-  | ["--steps",n] => n.toNat?
+  | ["--steps", n] => n.toNat?
   | _ => none
 
 private def pathUsage := "--check-path CERT INPUT WITNESS [--steps N]"
 
 private def pathCheck (files : List String) : IO UInt32 := do
-  let cert :: input :: proof :: flags := files | do IO.eprintln pathUsage; return 2
-  let some fuel := stepLimit flags | do IO.eprintln pathUsage; return 2
+  let cert :: input :: proof :: flags := files | do
+    IO.eprintln pathUsage
+    return 2
+  let some fuel := stepLimit flags | do
+    IO.eprintln pathUsage
+    return 2
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
@@ -40,9 +47,13 @@ private def treeUsage := "  --emit-tree CERT INPUT WITNESS [--steps N]\n" ++
   "  --check-source-tree CERT INPUT WITNESS TREE [--steps N]"
 
 private def treeCheck (source verify : Bool) (files : List String) : IO UInt32 := do
-  let cert :: input :: proof :: rest := files | do IO.eprintln treeUsage; return 2
+  let cert :: input :: proof :: rest := files | do
+    IO.eprintln treeUsage
+    return 2
   let some fuel := stepLimit (if verify then rest.drop 1 else rest)
-    | do IO.eprintln treeUsage; return 2
+    | do
+      IO.eprintln treeUsage
+      return 2
   if verify && rest.isEmpty then
     IO.eprintln treeUsage
     return 2
@@ -72,14 +83,18 @@ private inductive OrderMode where
   | compare (req : Enumeration.Request) (one : Bool)
 
 private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := do
-  let cert :: input :: rest := files | do IO.eprintln orderUsage; return 2
-  let (file,flags) := match mode with
-    | .emit => ("",rest)
-    | _ => (rest.headD "",rest.drop 1)
+  let cert :: input :: rest := files | do
+    IO.eprintln orderUsage
+    return 2
+  let (file, flags) := match mode with
+    | .emit => ("", rest)
+    | _ => (rest.headD "", rest.drop 1)
   if file.isEmpty && !(match mode with | .emit => true | _ => false) then
     IO.eprintln orderUsage
     return 2
-  let some fuel := stepLimit flags | do IO.eprintln orderUsage; return 2
+  let some fuel := stepLimit flags | do
+    IO.eprintln orderUsage
+    return 2
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
@@ -104,7 +119,9 @@ private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := d
 private def contractUsage := "--check-action-contract CERT CONTRACT"
 
 private def contractCheck (files : List String) : IO UInt32 := do
-  let [cert,contract] := files | do IO.eprintln contractUsage; return 2
+  let [cert, contract] := files | do
+    IO.eprintln contractUsage
+    return 2
   try
     IO.ofExcept (MergeContract.verifyJson (← document cert) (← document contract))
     IO.println "Certified action contract"
@@ -125,7 +142,9 @@ private inductive ValueMode where
   | many (req : Enumeration.Request)
 
 private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := do
-  let cert :: input :: spec :: rest := files | do IO.eprintln valueUsage; return 2
+  let cert :: input :: spec :: rest := files | do
+    IO.eprintln valueUsage
+    return 2
   let need := match mode with
     | .one => 2
     | .emit => 0
@@ -133,7 +152,9 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
   if rest.length < need then
     IO.eprintln valueUsage
     return 2
-  let some fuel := stepLimit (rest.drop need) | do IO.eprintln valueUsage; return 2
+  let some fuel := stepLimit (rest.drop need) | do
+    IO.eprintln valueUsage
+    return 2
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
@@ -164,7 +185,9 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
 private def staticUsage := "  --check-path-equivalence CERT_A CERT_B"
 
 private def staticCheck (files : List String) : IO UInt32 := do
-  let [x,y] := files | do IO.eprintln staticUsage; return 2
+  let [x, y] := files | do
+    IO.eprintln staticUsage
+    return 2
   try
     IO.ofExcept (OrderedGraph.verify (← document x) (← document y))
     IO.println "Certified ordered syntax path equivalence for every input"
@@ -177,15 +200,19 @@ private def compareUsage := "  --compare-paths [--ties] CERT_A CERT_B INPUT [--s
   "  --check-correspondence [--ties] CERT_A CERT_B INPUT REPORT [--steps N]"
 
 private def compareCheck (verify : Bool) (files : List String) : IO UInt32 := do
-  let (ties,args) := match files with
-    | "--ties" :: rest => (true,rest)
-    | _ => (false,files)
-  let a :: b :: input :: rest := args | do IO.eprintln compareUsage; return 2
+  let (ties, args) := match files with
+    | "--ties" :: rest => (true, rest)
+    | _ => (false, files)
+  let a :: b :: input :: rest := args | do
+    IO.eprintln compareUsage
+    return 2
   if verify && rest.isEmpty then
     IO.eprintln compareUsage
     return 2
   let some fuel := stepLimit (if verify then rest.drop 1 else rest)
-    | do IO.eprintln compareUsage; return 2
+    | do
+      IO.eprintln compareUsage
+      return 2
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document a) i)
@@ -213,12 +240,16 @@ private def reportCheck {A R : Type} [FromJson A] [ToJson A] [FromJson R] [ToJso
     (usage label : String) (output : Path.Session → Path.Input → A → Nat → Except String R)
     (check : Path.Session → Path.Input → A → Nat → R → Except String Unit)
     (verify : Bool) (files : List String) : IO UInt32 := do
-  let cert :: input :: specs :: rest := files | do IO.eprintln usage; return 2
+  let cert :: input :: specs :: rest := files | do
+    IO.eprintln usage
+    return 2
   if verify && rest.isEmpty then
     IO.eprintln usage
     return 2
   let some fuel := stepLimit (if verify then rest.drop 1 else rest)
-    | do IO.eprintln usage; return 2
+    | do
+      IO.eprintln usage
+      return 2
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
@@ -250,12 +281,12 @@ private inductive Mode
 
 private def unique (files : List String) (mode : Mode) : IO UInt32 := do
   try
-    let (base,target) ← match mode, files with
+    let (base, target) ← match mode, files with
       | .requireUnique, [] =>
         let input ← (← IO.getStdin).readToEnd
         IO.ofExcept (decode (α := Records × Option Records) (← IO.ofExcept (Json.parse input)))
-      | _, [path] => pure (← document path,none)
-      | _, [path,opt] => pure (← document path,some (← document opt))
+      | _, [path] => pure (← document path, none)
+      | _, [path, opt] => pure (← document path, some (← document opt))
       | _, _ => throw (IO.userError "expected one generator certificate or a none/optimized pair")
     let supplied ← match mode with
       | .replay path => pure (some (← document (α := Suffix.Witness) path))
@@ -275,26 +306,26 @@ private def unique (files : List String) (mode : Mode) : IO UInt32 := do
 private def generation (frontend unique equivalent contract : Bool) : IO UInt32 := do
   try
     let json ← IO.ofExcept (Json.parse (← (← IO.getStdin).readToEnd))
-    let (json,policy) ← if contract then do
-        let (text,json) ← IO.ofExcept (decode (α := String × Json) json)
-        pure (json,some text)
-      else pure (json,none)
-    let (data,report) ← if frontend then do
-        let (r,data) ← IO.ofExcept (decode (α := Frontend.Report × Json) json)
-        pure (data,some r)
-      else pure (json,none)
-    let (base,target) ← if unique || equivalent then
+    let (json, policy) ← if contract then do
+        let (text, json) ← IO.ofExcept (decode (α := String × Json) json)
+        pure (json, some text)
+      else pure (json, none)
+    let (data, report) ← if frontend then do
+        let (r, data) ← IO.ofExcept (decode (α := Frontend.Report × Json) json)
+        pure (data, some r)
+      else pure (json, none)
+    let (base, target) ← if unique || equivalent then
         IO.ofExcept (decode (α := Records × Option Records) data)
-      else pure (← IO.ofExcept (decode (α := Records) data),none)
+      else pure (← IO.ofExcept (decode (α := Records) data), none)
     if let .error why := Generation.verify report base target unique equivalent policy then
       IO.eprintln why
       return 1
     let header := if frontend then "Certified grammar input and generation" else "Certified"
     let suffix := match unique, equivalent with
-      | true,true => " with path equivalence and uniqueness"
-      | false,true => " with path equivalence"
-      | true,false => " with path uniqueness"
-      | _,_ => ""
+      | true, true => " with path equivalence and uniqueness"
+      | false, true => " with path equivalence"
+      | true, false => " with path uniqueness"
+      | _, _ => ""
     let action := if contract then (if suffix.isEmpty then " with" else " and") ++ " action contract" else ""
     IO.println (header ++ suffix ++ action)
     return 0
@@ -330,17 +361,23 @@ private def request (args : List String) : Option (Request × Option String) := 
     | "--stack-depth" :: xs => pure (.depth, xs)
     | xs => pure (.ordinary, xs)
   match rest with
-  | [] => return (mode,none)
-  | ["--",file] => return (mode,some file)
-  | [file] => guard (!file.startsWith "-"); return (mode,some file)
+  | [] => return (mode, none)
+  | ["--", file] => return (mode, some file)
+  | [file] =>
+    guard (!file.startsWith "-")
+    return (mode, some file)
   | _ => none
 
 private def replay (mode : Request) (input : String) :
     Except String (Option DFS.StackDepth) := do
   let records ← decode (← Json.parse input)
   match mode with
-  | .ordinary | .generation => validate records; return none
-  | .fragment => fragment records; return none
+  | .ordinary | .generation =>
+    validate records
+    return none
+  | .fragment =>
+    fragment records
+    return none
   | .depth | .limit .. => return some (← validateDepth records)
 
 -- The generator emits flags in this order. A stale or duplicated option
@@ -351,15 +388,17 @@ private def generationFlags (contract : Bool) (flags : List String) : IO UInt32 
   | [] => generation frontend false false contract
   | ["--require-unique"] => generation frontend true false contract
   | ["--require-path-equivalence"] => generation frontend false true contract
-  | ["--require-unique","--require-path-equivalence"] => generation frontend true true contract
-  | _ => IO.eprintln usage; return 2
+  | ["--require-unique", "--require-path-equivalence"] => generation frontend true true contract
+  | _ =>
+    IO.eprintln usage
+    return 2
 
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--with-action-contract" :: flags => return ← generationFlags true flags
   | "--with-grammar-input" :: _ | ["--require-path-equivalence"]
-  | ["--require-unique","--require-path-equivalence"] => return ← generationFlags false args
-  | ["--check-bootstrap",cert,report] => return ← bootstrap cert report
+  | ["--require-unique", "--require-path-equivalence"] => return ← generationFlags false args
+  | ["--check-bootstrap", cert, report] => return ← bootstrap cert report
   | "--check-path" :: files => return ← pathCheck files
   | "--emit-counted" :: files => return ← countedCheck false files
   | "--check-counted" :: files => return ← countedCheck true files
@@ -377,9 +416,13 @@ def main (args : List String) : IO UInt32 := do
   | "--check-values" :: "--all" :: files => return ← valueCheck (.many .all) files
   | "--check-values" :: "--single" :: files => return ← valueCheck (.many .single) files
   | "--check-values" :: "--prefix" :: count :: files =>
-    let some k := count.toNat? | do IO.eprintln valueUsage; return 2
+    let some k := count.toNat? | do
+      IO.eprintln valueUsage
+      return 2
     return ← valueCheck (.many (.first k)) files
-  | "--check-values" :: _ => IO.eprintln valueUsage; return 2
+  | "--check-values" :: _ =>
+    IO.eprintln valueUsage
+    return 2
   | "--emit-tree" :: files => return ← treeCheck false false files
   | "--check-tree" :: files => return ← treeCheck false true files
   | "--emit-source-tree" :: files => return ← treeCheck true false files
@@ -390,12 +433,16 @@ def main (args : List String) : IO UInt32 := do
   | "--check-single" :: files => return ← orderCheck (.compare .single true) files
   | "--check-all" :: files => return ← orderCheck (.compare .all false) files
   | "--check-prefix" :: count :: files =>
-    let some k := count.toNat? | do IO.eprintln orderUsage; return 2
+    let some k := count.toNat? | do
+      IO.eprintln orderUsage
+      return 2
     return ← orderCheck (.compare (.first k) false) files
   | ["--require-unique"] => return ← unique [] .requireUnique
   | "--prove-unique" :: files => return ← unique files .prove
   | "--check-unique" :: proof :: files => return ← unique files (.replay proof)
-  | ["--check-unique"] => IO.eprintln "Unknown — missing uniqueness witness"; return 1
+  | ["--check-unique"] =>
+    IO.eprintln "Unknown — missing uniqueness witness"
+    return 1
   | _ => pure ()
   if args == ["--help"] || args == ["-h"] then
     IO.println usage
@@ -417,7 +464,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println "  --limit TOKENS FRAMES  Require this bound to fit FRAMES for up to TOKENS ordinary tokens."
     IO.println "Both counts must be nonnegative integers. An insufficient budget exits with code 3."
     return 0
-  let some (mode,path) := request args | do
+  let some (mode, path) := request args | do
     IO.eprintln usage
     return 2
   let input ← try
@@ -428,7 +475,9 @@ def main (args : List String) : IO UInt32 := do
     IO.eprintln s!"cannot read certificate: {e}"
     return 1
   match replay mode input with
-  | .error e => IO.eprintln s!"certificate rejected: {e}"; return 1
+  | .error e =>
+    IO.eprintln s!"certificate rejected: {e}"
+    return 1
   | .ok none =>
     if let .generation := mode then IO.println "Certified generation"
     return 0

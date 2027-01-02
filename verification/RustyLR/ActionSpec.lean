@@ -117,10 +117,10 @@ def compileRules (g : Language.Grammar) (rules : List Rule) : Except String Acti
   let rs := Language.catalog g
   let mut actions := Array.replicate rs.size none
   for r in rules do
-    let some (_,rhs) := rs[r.id]? | throw "unknown original production"
+    let some (_, rhs) := rs[r.id]? | throw "unknown original production"
     unless r.expr.valid rhs.length do throw "unknown production child"
     if actions[r.id]?.join.isSome then throw "duplicate action definition"
-    actions := actions.set! r.id (some (rhs.length,r.expr))
+    actions := actions.set! r.id (some (rhs.length, r.expr))
   return actions
 
 def payloads (i : Input) (spec : Spec) :=
@@ -143,83 +143,92 @@ def compile (s : Session) (i : Input) (spec : Spec) : Except String Program := d
   checkSpans spec
   let input := values.zipWith (fun value span => Frame.mk value span true) spec.spans
   let actions ← compileRules (Language.grammar s.emission.original.ir) spec.rules
-  return ⟨actions,spec.eof,⟨[],input,0⟩⟩
+  return ⟨actions, spec.eof, ⟨[], input, 0⟩⟩
 
 def argsFor (eof previous : Nat) (children : List Frame) : Args × Bool :=
   let live := children.filter (·.occupied)
   let span := match live.head?, live.getLast? with
     | some a, some b => Span.mk a.span.start b.span.stop
-    | _,_ => ⟨previous,previous⟩
-  (⟨children.toArray,span,eof⟩,!live.isEmpty)
+    | _, _ => ⟨previous, previous⟩
+  (⟨children.toArray, span, eof⟩, !live.isEmpty)
 
 def reduce (p : Program) (s : State) (id : Nat) : Eval State := do
-  let some (n,action) := p.actions[id]?.join | throw (.invalid s!"missing action for production {id}")
-  let (kids,rest) := s.stack.splitAt n
+  let some (n, action) := p.actions[id]?.join | throw (.invalid s!"missing action for production {id}")
+  let (kids, rest) := s.stack.splitAt n
   unless kids.length == n do throw (.invalid "missing operands")
-  let (args,occupied) := argsFor p.eof s.previous kids.reverse
+  let (args, occupied) := argsFor p.eof s.previous kids.reverse
   let result ← eval args action
-  return {s with stack := ⟨result,args.span,occupied⟩ :: rest}
+  return {s with stack := ⟨result, args.span, occupied⟩ :: rest}
 
 def step (p : Program) (s : State) : Move → Eval State
   | .reduce id => reduce p s id
   | .shift =>
     match s.remaining with
     | [] => .error (.invalid "shift past end of input")
-    | x::xs => .ok ⟨x::s.stack,xs,x.span.stop⟩
+    | x :: xs => .ok ⟨x :: s.stack, xs, x.span.stop⟩
 
 def run (p : Program) : Trace → State → Eval Frame
   | [], s =>
     match s.stack, s.remaining with
     | [x], [] => .ok x
-    | _,_ => .error (.invalid "incomplete result stack or input")
-  | m::ms, s =>
+    | _, _ => .error (.invalid "incomplete result stack or input")
+  | m :: ms, s =>
     match step p s m with
     | .error e => .error e
     | .ok d => run p ms d
 
 inductive Steps (p : Program) : State → Trace → State → Prop
-  | nil {s} : Steps p s [] s
-  | cons {s m d ms u} : step p s m = .ok d → Steps p d ms u → Steps p s (m::ms) u
+  | nil {s : State} : Steps p s [] s
+  | cons {s : State} {m : Move} {d : State} {ms : Trace} {u : State} :
+      step p s m = .ok d → Steps p d ms u → Steps p s (m :: ms) u
 
 /-- A value check must consume every token, perform every reduction in
     postorder and finish with exactly one frame. -/
-theorem run_ok {p tr s x} (ok : run p tr s = .ok x) :
-    ∃ pos, Steps p s tr ⟨[x],[],pos⟩ := by
+theorem run_ok {p : Program} {tr : Trace} {s : State} {x : Frame} (ok : run p tr s = .ok x) :
+    ∃ pos, Steps p s tr ⟨[x], [], pos⟩ := by
   induction tr generalizing s with
   | nil =>
     cases s with
     | mk stack remaining pos =>
       rw [run] at ok
-      split at ok <;> try contradiction
+      split at ok
+      all_goals try contradiction
       rename_i left right
       simp only at left right
       subst stack remaining
       cases ok
-      exact ⟨pos,.nil⟩
+      exact ⟨pos, .nil⟩
   | cons m tr ih =>
     rw [run] at ok
-    split at ok <;> try contradiction
+    split at ok
+    · contradiction
     rename_i d edge
-    obtain ⟨pos,h⟩ := ih ok
-    exact ⟨pos,.cons edge h⟩
+    obtain ⟨pos, h⟩ := ih ok
+    exact ⟨pos, .cons edge h⟩
 
 /-- The only semantic skip has a successful prefix ending immediately
     before a rejecting reduction. A malformed program is never a skip. -/
-theorem run_rejected {p tr s} (ok : run p tr s = .error .rejected) :
+theorem run_rejected {p : Program} {tr : Trace} {s : State} (ok : run p tr s = .error .rejected) :
     ∃ pre id post d, tr = pre ++ .reduce id :: post ∧
       Steps p s pre d ∧ reduce p d id = .error .rejected := by
   induction tr generalizing s with
-  | nil => rw [run] at ok; split at ok <;> simp at ok
+  | nil =>
+    rw [run] at ok
+    split at ok
+    all_goals simp at ok
   | cons m tr ih =>
     rw [run] at ok
     split at ok
     · rename_i e edge
       cases ok
       cases m with
-      | shift => cases h : s.remaining <;> simp [step,h] at edge
-      | reduce id => exact ⟨[],id,tr,s,rfl,.nil,edge⟩
+      | shift =>
+        cases h : s.remaining
+        all_goals simp [step, h] at edge
+      | reduce id =>
+        exact ⟨[], id, tr, s, rfl, .nil, edge⟩
     · rename_i d edge
-      obtain ⟨pre,id,post,last,rfl,steps,reject⟩ := ih ok
-      exact ⟨m::pre,id,post,last,rfl,.cons edge steps,reject⟩
+      obtain ⟨pre, id, post, last, rfl, steps, reject⟩ := ih ok
+      exact ⟨m :: pre, id, post, last, rfl, .cons edge steps, reject⟩
 
 end RustyLR.ActionSpec

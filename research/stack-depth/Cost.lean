@@ -12,7 +12,7 @@ private structure Sample where
 
 private def readSample (data : String) : Except String Sample := do
   let records : Array (String × Json) ← fromJson? (← Json.parse data)
-  let some ("encoding",raw) := records.back? | throw "missing encoding"
+  let some ("encoding", raw) := records.back? | throw "missing encoding"
   let p : Encoding.Payload ← fromJson? raw
   let m ← Encoding.logical p
   Encoding.verifyLayout p m
@@ -21,7 +21,7 @@ private def readSample (data : String) : Except String Sample := do
   let n := p.source.states.foldl (fun k row => k + row.gotos.size) 0
   let r := Ranking.synthesize t n
   unless r.checks t do throw "invalid ranking"
-  return ⟨p.source,t,r,n⟩
+  return ⟨p.source, t, r, n⟩
 
 -- Experimental alternative. Recompute just the predecessor relation
 -- without the error class. Recheck the modified witness on those entries.
@@ -29,7 +29,7 @@ private def restrict (x : Sample) : StackDepth :=
   let a := x.source.terminals
   let t := {x.t with entries := x.t.entries.filter (·.term != a)}
   let r := {x.r with pred := (Ranking.reachability t x.gotos).pred}
-  if r.checks t then r.stackDepth t a else ⟨0,0⟩
+  if r.checks t then r.stackDepth t a else ⟨0, 0⟩
 
 private inductive Mode where
   | report
@@ -49,7 +49,7 @@ private def median (mode : Mode) (x : Sample) (batch : Nat) : IO Nat := do
   for i in [:35] do
     let start ← IO.monoNanosNow
     for j in [:batch] do
-      total := total + sampleCost mode x (i+j)
+      total := total + sampleCost mode x (i + j)
     let elapsed := (← IO.monoNanosNow) - start
     if i ≥ 5 then samples := samples.push elapsed
   if total == 0 then throw (IO.userError "no successful measurements")
@@ -61,19 +61,19 @@ private def median (mode : Mode) (x : Sample) (batch : Nat) : IO Nat := do
 private def chain (n : Nat) (live : Bool) : IO Sample := do
   let t : Table := {
     entries := (Array.range n).map fun i =>
-      ⟨(if live then i else i+1,0),0,⟨{rules := [0]},none⟩⟩
-    rule := fun _ => some (0,0)
-    goto := fun q _ => some (q+1) }
+      ⟨(if live then i else i + 1, 0), 0, ⟨{rules := [0]}, none⟩⟩
+    rule := fun _ => some (0, 0)
+    goto := fun q _ => some (q + 1) }
   let r : Ranking := {
-    pred := fun q => if live && q.1 > 0 then [(q.1-1,0)] else []
+    pred := fun q => if live && q.1 > 0 then [(q.1 - 1, 0)] else []
     top := fun _ q => n + 1 - q.1
     edge := fun _ _ _ => 0 }
   unless r.checks t do throw (IO.userError "invalid synthetic ranking")
-  return ⟨⟨1,1,1,#[],#[]⟩,t,r,n⟩
+  return ⟨⟨1, 1, 1, #[], #[]⟩, t, r, n⟩
 
 def main (paths : List String) : IO Unit := do
   IO.println "synthetic entries inactive_ns live_ns"
-  for n in [64,256,1024,4096] do
+  for n in [64, 256, 1024, 4096] do
     let inactive ← median .report (← chain n false) (4096 / n)
     let live ← median .report (← chain n true) (4096 / n)
     IO.println s!"chain {n} {inactive} {live}"
