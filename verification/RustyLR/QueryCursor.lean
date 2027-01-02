@@ -17,7 +17,7 @@ def Fits (t : Machine) (err : Nat) (cp : Checkpoint) (a : Nat) :=
   | .panic => True
 
 def Buffered (t : Machine) (err : Nat) (x : Snapshot) :=
-  ∀ cp ∈ x.saved, ∃ a tail, Engine.remaining x cp.index = a::tail ∧ Fits t err cp a
+  ∀ cp ∈ x.saved, ∃ a tail, Engine.remaining x cp.index = a :: tail ∧ Fits t err cp a
 
 def dispatch (e : Engine) (s : Stack) (a : Nat) (p : Saved) :=
   let reduced := p.ids.reverse.flatMap fun i => e.advance (next e.control s a (.reduce i)) a
@@ -32,7 +32,7 @@ def start (e : Engine) (err : Nat) (cp : Checkpoint) (a : Nat) :=
 def restore (e : Engine) (err : Nat) (x : Snapshot) (cp : Checkpoint) :=
   match Engine.remaining x cp.index with
   | [] => []
-  | a::tail => (start e err cp a).flatMap (e.replay tail)
+  | a :: tail => (start e err cp a).flatMap (e.replay tail)
 
 def live (e : Engine) (err : Nat) (x : Snapshot) :=
   match x.active with
@@ -42,52 +42,55 @@ def live (e : Engine) (err : Nat) (x : Snapshot) :=
 variable {e : Engine} {t : Machine} {x : Snapshot} {s : Stack} {p : Saved}
   {a err : Nat} {cp : Checkpoint}
 
-theorem of_suffix {before m} (suffix : choices t s a = before ++ m :: rest p) :
+theorem of_suffix {before : List Move} {m : Move} (suffix : choices t s a = before ++ m :: rest p) :
     Enabled t s a p := by
   constructor
   · rw [suffix]
-    exact fun _ hit => List.mem_append_right _ (List.mem_cons_of_mem _ hit)
+    exact fun _ hit => List.mem_append_right before (List.mem_cons_of_mem m hit)
   · intro late
     rw [suffix]
-    simp [rest,late]
+    simp [rest, late]
     omega
 
 theorem buffered (stored : Online.Stored t x) (err : Nat) : Buffered t err x := by
   intro cp mem
-  obtain ⟨pre,k,tail,p,before,m,input,idx,kind,suffix⟩ := stored cp mem
-  refine ⟨k,tail,(Engine.remaining_iff ..).mpr ⟨pre,input,idx⟩,?_⟩
-  rw [Fits,kind]
+  obtain ⟨pre, k, tail, p, before, m, input, idx, kind, suffix⟩ := stored cp mem
+  refine ⟨k, tail, (Engine.remaining_iff ..).mpr ⟨pre, input, idx⟩, ?_⟩
+  rw [Fits, kind]
   exact of_suffix suffix
 
 theorem dispatch_eq (cells : Coherent e) (ok : e.safe) (hs : e.valid s)
     (valid : Enabled e.control s a p) :
     dispatch e s a p = e.select s a (rest p) := by
   have keep := List.filter_eq_self.mpr fun m h => List.contains_iff_mem.mpr (valid.1 h)
-  simp only [Engine.select,keep]
-  rw [rest,List.flatMap_append,List.filterMap_append]
+  simp only [Engine.select, keep]
+  rw [rest, List.flatMap_append, List.filterMap_append]
   have reductions (ids : List Nat) :
       ids.flatMap (fun i => e.advance (next e.control s a (.reduce i)) a) =
         ((ids.map Move.reduce).flatMap (Engine.follow e.control s a
           (fun u => e.explore u a))).filterMap Engine.shifted := by
     induction ids with
-    | nil => rfl
-    | cons i ids ih =>
-      simp only [List.map_cons,List.flatMap_cons,List.filterMap_append,ih]
+    | nil =>
       rfl
-  simp only [dispatch,reductions]
+    | cons i ids ih =>
+      simp only [List.map_cons, List.flatMap_cons, List.filterMap_append, ih]
+      rfl
+  simp only [dispatch, reductions]
   cases late : p.late with
-  | false => rfl
+  | false =>
+    rfl
   | true =>
-    have hit := valid.1 (show Move.shift ∈ rest p by simp [rest,late])
-    simp [saved_shift cells ok hs hit (valid.2 late),Engine.follow,Engine.shifted]
+    have hit := valid.1 (show Move.shift ∈ rest p by simp [rest, late])
+    simp [saved_shift cells ok hs hit (valid.2 late), Engine.follow, Engine.shifted]
 
 theorem start_eq (cells : Coherent e) (ok : e.safe) (hs : e.valid cp.stack)
     (valid : Fits e.control err cp a) :
     start e err cp a = e.start err cp a := by
   unfold Fits at valid
   unfold start Engine.start
-  cases kind : cp.kind <;> simp only [kind] at valid ⊢ <;>
-    simp only [resume_order,dispatch_eq cells ok hs valid]
+  cases kind : cp.kind
+  all_goals simp only [kind] at valid ⊢
+  all_goals simp only [resume_order, dispatch_eq cells ok hs valid]
 
 theorem live_eq (cells : Coherent e) (ok : e.safe) (ready : e.Ready x)
     (valid : Buffered e.control err x) :
@@ -97,8 +100,9 @@ theorem live_eq (cells : Coherent e) (ok : e.safe) (ready : e.Ready x)
     apply List.map_congr_left
     intro c h
     have mem := List.mem_reverse.mp h
-    obtain ⟨k,tail,input,enabled⟩ := valid c mem
-    simp only [restore,Engine.restore,input,start_eq cells ok (ready.2 c mem) enabled]
-  cases act : x.active <;> simp only [live,Engine.live,act,List.flatMap_def,eq]
+    obtain ⟨k, tail, input, enabled⟩ := valid c mem
+    simp only [restore, Engine.restore, input, start_eq cells ok (ready.2 c mem) enabled]
+  cases act : x.active
+  all_goals simp only [live, Engine.live, act, List.flatMap_def, eq]
 
 end RustyLR.Queries.SavedActions
