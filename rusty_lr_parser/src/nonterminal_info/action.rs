@@ -25,6 +25,7 @@ pub struct CustomReduceAction {
 #[derive(Debug)]
 struct Analysis {
     expr: Option<Expr>,
+    source: Option<Span>,
     // Opaque tokens can require a binding without identifying a definite
     // value path suitable for a diagnostic.
     reads: BTreeMap<String, Option<Span>>,
@@ -65,6 +66,7 @@ impl CustomReduceAction {
             body,
             analysis: Rc::new(Analysis {
                 expr,
+                source,
                 reads: scan.reads,
                 locals: scan.locals,
                 uncertain_scope: scan.uncertain_scope,
@@ -107,6 +109,10 @@ impl CustomReduceAction {
 
     pub(crate) fn local_spans(&self) -> &[Span] {
         &self.analysis.locals
+    }
+
+    pub(crate) fn in_source(&self, id: &Ident) -> bool {
+        in_source(self.analysis.source, id)
     }
 
     pub(crate) fn can_skip_if_unused(&self) -> bool {

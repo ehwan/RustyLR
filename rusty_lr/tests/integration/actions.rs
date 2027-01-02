@@ -96,6 +96,30 @@ mod interpolated {
     }
 }
 
+mod interpolated_values {
+    macro_rules! define {
+        ($literal:expr, $ty:ty) => {
+            rusty_lr::lr1! {
+                %tokentype char;
+                %start Value;
+                %start Cast;
+                %start Size;
+                Value(_): 'a' { $literal };
+                Cast(_): c='b' { c as $ty };
+                Size(_): xs='c'+ { (xs).len() };
+            }
+        };
+    }
+    define!(3u32, u16);
+
+    #[test]
+    fn infer_through_interpolated_fragments_and_parentheses() {
+        assert_eq!(ValueContext::new().parse("a").unwrap(), 3u32);
+        assert_eq!(CastContext::new().parse("b").unwrap(), u16::from(b'b'));
+        assert_eq!(SizeContext::new().parse("ccc").unwrap(), 3usize);
+    }
+}
+
 mod interpolated_body {
     macro_rules! define {
         ($($body:tt)*) => {
@@ -112,6 +136,95 @@ mod interpolated_body {
     #[test]
     fn declaration_and_use_can_both_come_from_the_macro_caller() {
         assert_eq!(RootContext::new().parse("a").unwrap(), "a");
+    }
+}
+
+mod inferred {
+    use std::ops::Range;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location Range<usize>;
+        %error &'static str;
+        %start Fields;
+        %start Number;
+        %start Maybe;
+        %start Local;
+        %start Recursive;
+        %start Steps;
+        %start Score;
+        %start Total;
+        %start Qualified;
+        %start Mixed;
+        %start Defaulted;
+        %start Bits;
+        %start Cells;
+        %start Signed;
+        %start Entry;
+        %allow unused_binding;
+        Fields(_): x='a' { let pair=(x, @x); (pair.0, pair.1, b"ok", [true, false], 'a') };
+        Number(_): x=['a' 'b'] { check(x)? as u16 };
+        Maybe(_): x='a' { let v = x; ::core::option::Option::Some(v) }
+                | { ::core::option::Option::None };
+        Local(_): x='a' { let r#x = true; x } | x='b' { let x = false; r#x };
+        Recursive(_): previous=Recursive '+' { let _old = previous; 1u8 } | 'a' { 0u8 };
+        Steps(_): v=['a' 'b'] { if v == 'a' { 3 + check(v)?.wrapping_add(2) as u16 } else { return Err("stop"); } };
+        Score(_): xs=['0'-'9']+ { xs.into_iter().fold(0u16, |a, b| a.wrapping_mul(10).wrapping_add((b as u16).wrapping_sub(48))) };
+        Total(_): n=Total '+' { let (value, plus)=(n, 2u8); value.wrapping_add(plus) }
+                | 'x' { 1u8 };
+        Measure(::core::primitive::u32): 'a' { 4u32 };
+        Qualified(_): n=Measure { (n + (1), 1.5f32 * 2.0) };
+        Mixed(_): x='a' { x as u8 } | 'b' { 0u8 };
+        Defaulted(_): x='a' {
+            let Some(x) = x.to_digit(16) else { return Err("digit") };
+            match x.checked_add(1) { Some(y) => y as u16, None => 0 }
+        } | 'b' {{ 7 }};
+        Bits(_): x=Bits '+' { (x.0 << 1u8, !x.1) } | 'x' { (1u32, false) };
+        Cells(_): x=Cells '+' { [x[0] + x[1]; 12] } | 'c' { [1u64; 12] };
+        Signed(_): 'a' { -(1 + 2) } | 'b' { 0i16 };
+        Entry(_): x=Cells? ';' { x.unwrap_or_default() };
+    }
+
+    fn check(x: char) -> Result<u8, &'static str> {
+        if x == 'a' { Ok(7) } else { Err("bad") }
+    }
+
+    #[test]
+    fn recursive_tuples_and_arrays_retain_their_result_types() {
+        assert_eq!(BitsContext::new().parse("x+++").unwrap(), (8u32, true));
+        assert_eq!(CellsContext::new().parse("c++").unwrap(), [4u64; 12]);
+        assert_eq!(SignedContext::new().parse("a").unwrap(), -3i16);
+        assert_eq!(EntryContext::new().parse(";").unwrap(), [0u64; 12]);
+        assert_eq!(EntryContext::new().parse("c+;").unwrap(), [2u64; 12]);
+    }
+
+    #[test]
+    fn inferred_result_types_do_not_change_evaluation() {
+        let fields: (char, Range<usize>, &'static [u8; 2], [bool; 2], char) = FieldsContext::new()
+            .parse_with_locations([('a', 2..5)])
+            .unwrap();
+        assert_eq!(fields, ('a', 2..5, b"ok", [true, false], 'a'));
+        let n: u16 = NumberContext::new().parse("a").unwrap();
+        assert_eq!(n, 7);
+        let err = NumberContext::new().parse("b").unwrap_err();
+        assert_eq!(
+            err.as_syntax().unwrap().branch_errors[0].reduce_action_error(),
+            Some(&"bad")
+        );
+        assert_eq!(MaybeContext::new().parse("a").unwrap(), Some('a'));
+        assert_eq!(MaybeContext::new().parse("").unwrap(), None);
+        assert!(LocalContext::new().parse("a").unwrap());
+        assert!(!LocalContext::new().parse("b").unwrap());
+        assert_eq!(RecursiveContext::new().parse("a++").unwrap(), 1u8);
+        assert_eq!(StepsContext::new().parse("a").unwrap(), 12u16);
+        assert!(StepsContext::new().parse("b").is_err());
+        assert_eq!(ScoreContext::new().parse("123").unwrap(), 123u16);
+        assert_eq!(TotalContext::new().parse("x+++").unwrap(), 7u8);
+        assert_eq!(QualifiedContext::new().parse("a").unwrap(), (5u32, 3.0f32));
+        assert_eq!(MixedContext::new().parse("a").unwrap(), b'a');
+        assert_eq!(MixedContext::new().parse("b").unwrap(), 0u8);
+        assert_eq!(DefaultedContext::new().parse("a").unwrap(), 11u16);
+        assert_eq!(DefaultedContext::new().parse("b").unwrap(), 7u16);
     }
 }
 

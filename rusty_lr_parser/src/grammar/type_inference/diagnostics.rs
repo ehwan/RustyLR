@@ -5,9 +5,12 @@ use crate::grammar::{DiagnosticLabel, DiagnosticLevel, RenderedDiagnostic};
 
 enum Evidence {
     Known(TokenStream),
+    Literal(expression::LiteralKind),
+    Never,
     None,
     Dependency(usize),
     Valueless,
+    Limit,
     Opaque,
     Unknown,
 }
@@ -45,20 +48,38 @@ impl Grammar {
         let reason = loop {
             let nt = &self.nonterminals[index];
             path.push(index);
-            let alternatives: Vec<_> = nt
+            let mut alternatives: Vec<_> = nt
                 .rules
                 .iter()
-                .map(|rule| self.evidence(rule, resolved))
+                .map(|rule| self.evidence(rule, resolved, None))
                 .collect();
+            // Replay direct recurrences with the same starting
+            // type as inference. A tuple returned by the recursive step,
+            // for example, is a mismatch rather than a missing seed.
+            if let Some(seed) = alternatives
+                .iter()
+                .find_map(|(_, evidence)| match evidence {
+                    Evidence::Known(ty) => Some(ty.clone()),
+                    _ => None,
+                })
+            {
+                for (rule, entry) in nt.rules.iter().zip(&mut alternatives) {
+                    if rule.tokens.len() > 1
+                        && matches!(entry.1, Evidence::Dependency(target) if target == index)
+                    {
+                        *entry = self.evidence(rule, resolved, Some((index, &seed)));
+                    }
+                }
+            }
             let mut known = alternatives
                 .iter()
                 .filter_map(|(_, evidence)| match evidence {
-                    Evidence::Known(ty) => Some(ty.to_string()),
+                    Evidence::Known(ty) => Some(ResultType::Value(ty.clone(), false)),
+                    Evidence::Literal(kind) => Some(ResultType::Literal(*kind)),
                     _ => None,
-                });
-            let mismatch = known
-                .next()
-                .is_some_and(|first| known.any(|ty| ty != first));
+                })
+                .peekable();
+            let mismatch = known.peek().is_some() && ResultType::common(known.map(Some)).is_none();
             let dependency = alternatives
                 .iter()
                 .find_map(|(_, evidence)| match evidence {
@@ -92,6 +113,15 @@ impl Grammar {
                     "Give the referenced symbol a result type or remove it from the action.".into(),
                 );
                 "a result uses a symbol that carries no value"
+            } else if alternatives
+                .iter()
+                .any(|(_, e)| matches!(e, Evidence::Limit))
+            {
+                helps.push(format!(
+                    "Declare the result type of `{}` explicitly to bound the expansion.",
+                    nt.name
+                ));
+                "the expression or type exceeds the inference limit"
             } else if alternatives
                 .iter()
                 .any(|(_, e)| matches!(e, Evidence::Opaque))
@@ -149,6 +179,23 @@ impl Grammar {
             {
                 helps.push("Declare the result type explicitly or supply the element type with `::core::option::Option::Some(value)`.".into());
                 "`None` has no matching typed `Some` alternative"
+            } else if alternatives
+                .iter()
+                .any(|(_, e)| matches!(e, Evidence::Literal(_)))
+            {
+                helps.push(
+                    "Give one literal a numeric suffix or declare the result type explicitly."
+                        .into(),
+                );
+                "unsuffixed numbers need a known numeric type"
+            } else if alternatives
+                .iter()
+                .all(|(_, e)| matches!(e, Evidence::Never))
+            {
+                helps.push(
+                    "Declare the result type explicitly so Rust can check the returns.".into(),
+                );
+                "every alternative exits the action with `return`"
             } else {
                 "an alternative has no known result type"
             };
@@ -158,11 +205,22 @@ impl Grammar {
                         format!("returns `{}`", crate::grammar::emit::type_name(&ty))
                     }
                     Evidence::Known(ty) => format!("returns `{}`", display_type(&ty)),
+                    Evidence::Literal(expression::LiteralKind::Integer) => {
+                        "uses an unsuffixed integer".into()
+                    }
+                    Evidence::Literal(expression::LiteralKind::SignedInteger) => {
+                        "uses a negated unsuffixed integer".into()
+                    }
+                    Evidence::Literal(expression::LiteralKind::Float) => {
+                        "uses an unsuffixed float".into()
+                    }
+                    Evidence::Never => "exits the action with `return`".into(),
                     Evidence::None => "returns `None` without specifying its element type".into(),
                     Evidence::Dependency(target) => {
                         format!("depends on `{}`", self.nonterminals[target].name)
                     }
                     Evidence::Valueless => "uses a symbol that carries no value".into(),
+                    Evidence::Limit => "requires too many nested or repeated substitutions".into(),
                     Evidence::Unknown => "has no known result type".into(),
                     Evidence::Opaque => {
                         "uses a Rust action whose result RustyLR cannot determine".into()
@@ -213,12 +271,19 @@ impl Grammar {
         &self,
         rule: &Rule,
         resolved: &HashMap<String, Option<TokenStream>>,
+        assumed: Option<(usize, &TokenStream)>,
     ) -> (Location, Evidence) {
         // The recognizer stops at its first unknown operand. Only bindings
         // it actually requests can introduce a dependency.
         let mut missing = None;
-        let result = production_type(rule, |i| {
+        let mut budget = Budget::new();
+        let result = production_type(self, rule, &mut budget, |i| {
             let token = rule.tokens.get(i)?;
+            if let Some((target, ty)) = assumed
+                && token.symbol == Symbol::NonTerminal(target)
+            {
+                return Some(ty.clone());
+            }
             let Some(ty) = self.value_type(rule, i, resolved) else {
                 missing = Some((token.location, Evidence::Valueless));
                 return None;
@@ -244,9 +309,14 @@ impl Grammar {
         if let Some(reason) = missing {
             return reason;
         }
+        if budget.exhausted() {
+            return (self.result_location(rule), Evidence::Limit);
+        }
         let evidence = match result {
             Some(ResultType::Value(ty, _)) => Evidence::Known(ty),
             Some(ResultType::None) => Evidence::None,
+            Some(ResultType::Never) => Evidence::Never,
+            Some(ResultType::Literal(kind)) => Evidence::Literal(kind),
             None if matches!(rule.reduce_action, Some(ReduceAction::Custom(_))) => Evidence::Opaque,
             None => Evidence::Unknown,
         };
