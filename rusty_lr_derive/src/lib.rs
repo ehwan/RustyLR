@@ -22,8 +22,8 @@ pub fn lr1_with_diagnostics(input: TokenStream) -> TokenStream {
 }
 
 /// Generate the same parser as [`lr1!`] and check this expansion when
-/// `rustylr-check` is available. A missing checker produces a warning.
-/// An invalid certificate or checker failure is a compilation error.
+/// `rustylr-verify` is available. A missing verifier produces a warning.
+/// An invalid certificate or verifier failure is a compilation error.
 /// Enable the `derive` and `verification` features on `rusty_lr`.
 #[cfg(feature = "verification")]
 #[proc_macro]

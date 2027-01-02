@@ -1,4 +1,4 @@
-"""Reproduce the counter study with one checkout and its Lean checker."""
+"""Reproduce the counter study with one checkout and its Lean verifier."""
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor

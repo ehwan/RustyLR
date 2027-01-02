@@ -50,8 +50,8 @@ process_and_compare() {
     cargo run --quiet --bin rustylr -- --require-verification --emit-certificate "$self_cert" \
         "$grammar" out.tab.rs $config > /dev/null || exit 1
     mv out.tab.rs "$expanded" || exit 1
-    # Exercise the optional path with the same binary and a missing checker.
-    RUSTYLR_CHECKER="$rustylr_path/target/missing-bootstrap-checker" \
+    # Exercise the optional path with the same binary and a missing verifier.
+    RUSTYLR_VERIFY="$rustylr_path/target/missing-bootstrap-verifier" \
         cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
     compare_files "$expanded" out.tab.rs || exit 1
     # Recheck with the new parser in the regular CLI as well. The
@@ -112,8 +112,8 @@ fi
 
 # Always rebuild after source changes. Lake reuses the CI build when current.
 (cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean && lake env lean FrontendTests.lean) || exit 1
-export RUSTYLR_CHECKER="$rustylr_path/verification/.lake/build/bin/rustylr-check"
-sh "$rustylr_path/verification/recovery/check.sh" || exit 1
+export RUSTYLR_VERIFY="$rustylr_path/verification/.lake/build/bin/rustylr-verify"
+sh "$rustylr_path/verification/recovery/verify.sh" || exit 1
 cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
 if [ $? -ne 0 ]; then
     echo "Error: failed to build rustylr binary"
@@ -121,7 +121,7 @@ if [ $? -ne 0 ]; then
 fi
 
 # To briefly see the difference of generated parsers in PRs, snapshot representative example and benchmark grammars
-python3 -B "$rustylr_path/verification/check.py" "$rustylr_bin" || exit 1
+python3 -B "$rustylr_path/verification/verify.py" "$rustylr_bin" || exit 1
 
 check_diff_sample "example/calculator/src/parser.rustylr" "calculator"
 check_diff_sample "example/calculator_u8/src/parser.rustylr" "calculator_u8"

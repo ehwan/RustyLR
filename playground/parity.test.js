@@ -258,8 +258,8 @@ test("native and WASM agree on planning, pruned actions and their blocking token
   }
 });
 
-test("generator v4 snapshots agree without invoking a checker during inspection", {
-  skip: !process.env.RUSTYLR_CHECKER && "set RUSTYLR_CHECKER to run the export test",
+test("generator v4 snapshots agree without invoking a verifier during inspection", {
+  skip: !process.env.RUSTYLR_VERIFY && "set RUSTYLR_VERIFY to run the export test",
 }, async t => {
   const { certificate } = require("./engine.js");
   const dir = mkdtempSync(join(tmpdir(), "rustylr-inspect-"));
@@ -272,11 +272,11 @@ test("generator v4 snapshots agree without invoking a checker during inspection"
     execFileSync(cli, ["--optimize", level, "--emit-certificate", file, path, parser], {
       stdio: ["ignore", "pipe", "pipe"],
     });
-    // An existing directory as checker would fail a generation request.
+    // An existing directory as verifier would fail a generation request.
     const flags = level === "none" ? [] : ["--optimization", level];
     const report = JSON.parse(execFileSync(cli,
       ["playground", path, "--json", "--inspect-certificate", file, ...flags],
-      { env: { ...process.env, RUSTYLR_CHECKER: dir } }));
+      { env: { ...process.env, RUSTYLR_VERIFY: dir } }));
     const document = readFileSync(file, "utf8");
     const option = level === "none" ? undefined : level;
     assert.deepEqual(await certificate(source, document, option), report);

@@ -8,14 +8,14 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, HERE, run
+from verify import VERIFIER, HERE, run
 from paths import emit, rust_client, save
 
 
 def static_comparison(cli, tmp):
     subprocess.run(["lake", "env", "lean", "OrderedTests.lean"], cwd=HERE, check=True)
     # No input or witness is passed to the static comparison.
-    flag = "--check-path-equivalence"
+    flag = "path-equivalence"
     examples = [
         "%tokentype char; %start S; %start T; S: S '-' S | 'x' | 'x'; T: | 'α';",
         "%tokentype char; %start S; S: A 'y' | A 'x'; A: T; T: 't';",
@@ -27,20 +27,20 @@ def static_comparison(cli, tmp):
         a = emit(cli, tmp, f"first{n}", grammar, "--optimize", "none", "--layout", "dense")
         b = emit(cli, tmp, f"last{n}", grammar, "--optimize", "speed", "--layout", "sparse")
         for pair in [(a, b), (b, a)]:
-            assert b"every input" in run(CHECKER, flag, *pair).stdout
+            assert b"every input" in run(VERIFIER, flag, *pair).stdout
         if n == 0:
-            unknown = run(CHECKER, "--prove-unique", a, reject=True)
+            unknown = run(VERIFIER, "prove-unique", a, reject=True)
             assert b"Unknown" in unknown.stderr
             against = a
         else:
-            mismatch = run(CHECKER, flag, against, a, reject=True)
+            mismatch = run(VERIFIER, flag, against, a, reject=True)
             assert b"different original grammars" in mismatch.stderr and not mismatch.stdout
     bad = save(tmp / "broken.json", json.loads(b.read_text())[:-1])
-    assert b"Unknown" in run(CHECKER, flag, a, bad, reject=True).stderr
+    assert b"Unknown" in run(VERIFIER, flag, a, bad, reject=True).stderr
 
     # The live option works even when the grammar is ambiguous. Both
     # flags are conjunctive, and a refusal preserves both old outputs.
-    env = dict(os.environ, RUSTYLR_CHECKER=str(CHECKER))
+    env = dict(os.environ, RUSTYLR_VERIFY=str(VERIFIER))
     cert, parser = tmp / "strict.json", tmp / "strict.rs"
     args = cli, "--require-path-equivalence", "--no-format", "--emit-certificate", cert
     source = tmp / "first0.rustylr"
@@ -55,7 +55,7 @@ def static_comparison(cli, tmp):
     failed = run(*args, "--optimize", "speed", unsupported, parser, env=env, reject=True)
     assert b"Unknown" in failed.stderr and original == (parser.read_bytes(), cert.read_bytes())
     # A low-level request cannot use an optimized reference as its own baseline.
-    failed = run(CHECKER, "--require-path-equivalence", reject=True,
+    failed = run(VERIFIER, "--require-path-equivalence", reject=True,
                  data=json.dumps([json.loads(cert.read_bytes()), None]).encode())
     assert b"unoptimized reference" in failed.stderr and not failed.stdout
 
@@ -90,12 +90,12 @@ def main(cli, tmp):
     fast = emit(cli, tmp, "fast", grammar, "--optimize", "speed", "--layout", "sparse")
     foreign = emit(cli, tmp, "foreign", grammar.replace("l-r", "l+r"))
     # Rotation and choice rewrites may require different stack shapes.
-    flag = "--check-path-equivalence"
-    run(CHECKER, flag, base, base)
-    run(CHECKER, flag, fast, fast)
-    unknown = run(CHECKER, flag, base, fast, reject=True)
+    flag = "path-equivalence"
+    run(VERIFIER, flag, base, base)
+    run(VERIFIER, flag, fast, fast)
+    unknown = run(VERIFIER, flag, base, fast, reject=True)
     assert b"Unknown" in unknown.stderr and not unknown.stdout
-    wrong = run(CHECKER, flag, base, foreign, reject=True)
+    wrong = run(VERIFIER, flag, base, foreign, reject=True)
     assert b"different original grammars" in wrong.stderr
     rust = rust_client(tmp, """
 mod base;
@@ -120,7 +120,7 @@ fn main() {
                                (0, "-", 0), (3, "aaaaa", 3), (4, "aaaaa", 3)]:
         i = save(tmp / "input.json", dict(start=start, kind="char", tokens=list(map(ord, word))))
         args = base, fast, i
-        report = json.loads(run(CHECKER, "--compare-paths", *args).stdout)
+        report = json.loads(run(VERIFIER, "compare-paths", *args).stdout)
         links = report["pairs"]
         if start in (3, 4):
             paths = [w for w, _ in rust if w["start"] == start]
@@ -131,18 +131,18 @@ fn main() {
         assert len({tuple(link["right"]["slots"]) for link in links}) == count
         assert len({tuple(link["tree"]["postorder"]) for link in links}) == count
         file = save(tmp / "pairs.json", report)
-        run(CHECKER, "--check-correspondence", *args, file)
-        run(CHECKER, "--check-correspondence", "--ties", *args, file)
-        missing = run(CHECKER, "--compare-paths", base, foreign, i, reject=True)
+        run(VERIFIER, "correspondence", *args, file)
+        run(VERIFIER, "correspondence", "--ties", *args, file)
+        missing = run(VERIFIER, "compare-paths", base, foreign, i, reject=True)
         assert not missing.stdout and b"different original grammars" in missing.stderr
         if count > 1:
             for bad in (links[1:], links[::-1], [links[0]] * count):
-                run(CHECKER, "--check-correspondence", "--ties", *args,
+                run(VERIFIER, "correspondence", "--ties", *args,
                     save(file, dict(report, pairs=bad)), reject=True)
             bad = deepcopy(report)
             bad["pairs"][0]["right"] = links[1]["right"]
-            run(CHECKER, "--check-correspondence", *args, save(file, bad), reject=True)
-            budget = run(CHECKER, "--compare-paths", *args, "--steps", "1", reject=True)
+            run(VERIFIER, "correspondence", *args, save(file, bad), reject=True)
+            budget = run(VERIFIER, "compare-paths", *args, "--steps", "1", reject=True)
             assert not budget.stdout and b"step limit" in budget.stderr
     print("Checked exhaustive ambiguity-preserving correspondence across layouts and optimizations")
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, run
+from verify import VERIFIER, run
 from paths import check_path, emit, rust_client, save
 
 
@@ -55,8 +55,8 @@ fn main() {
                     for span in data["spans"]:
                         span["stop"] = span["start"]
                     save(loc, data)
-                report = json.loads(run(CHECKER, "--emit-recovery", cert, i, loc).stdout)
-                run(CHECKER, "--check-recovery", cert, i, loc, save(tmp / "out.json", report))
+                report = json.loads(run(VERIFIER, "emit-recovery", cert, i, loc).stdout)
+                run(VERIFIER, "recovery", cert, i, loc, save(tmp / "out.json", report))
                 [events] = report["paths"]
                 repairs = [event["repair"] for event in events if event["repair"]]
                 assert len(repairs) == max(1, word.count("?"))
@@ -103,13 +103,13 @@ fn main() {
 
     def report(word):
         i, loc = request(tmp, word)
-        out = json.loads(run(CHECKER, "--emit-recovery", cert, i, loc).stdout)
+        out = json.loads(run(VERIFIER, "emit-recovery", cert, i, loc).stdout)
         check(out)
         assert all(len(events) == len(word) + 2 for events in out["paths"])
         return out
 
     def check(out, *options, error=None):
-        result = run(CHECKER, "--check-recovery", cert, tmp / "input.json", tmp / "locations.json",
+        result = run(VERIFIER, "recovery", cert, tmp / "input.json", tmp / "locations.json",
                      save(tmp / "report.json", out), *options, reject=error is not None)
         if error:
             assert not result.stdout and error.encode() in result.stderr, result
@@ -149,7 +149,7 @@ fn main() {
     spans = json.loads(loc.read_bytes())
     spans["spans"][1]["stop"] = 5
     save(loc, spans)
-    zero = json.loads(run(CHECKER, "--emit-recovery", cert, i, loc).stdout)
+    zero = json.loads(run(VERIFIER, "emit-recovery", cert, i, loc).stdout)
     assert zero["paths"][0][2]["repair"]["location"] == dict(
         span=dict(start=5, stop=5), occupied=True)
     check(out, error="different recovery")

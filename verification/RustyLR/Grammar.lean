@@ -502,7 +502,7 @@ end RustyLR.GrammarEvidence
 def RustyLR.checkGrammar (payload : Lean.Json) : Except String Unit := do
   GrammarEvidence.replay (← Lean.fromJson? payload)
 
--- Small checker mutations. The real trace corpus comes from Rust, so
+-- Small verifier mutations. The real trace corpus comes from Rust, so
 -- these exercise refusals that working optimizations should never emit.
 namespace RustyLR.GrammarEvidence.Tests
 

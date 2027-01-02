@@ -7,14 +7,14 @@ table. It covers all starts and words at once. A rejected word has zero
 successes. Missing evidence, an unsupported table or any uncovered pair
 gives **Unknown**.
 
-The [earlier grammar checker](../README.md#checking-ambiguity-certificates)
+The [earlier grammar verifier](../README.md#checking-ambiguity-certificates)
 could accept a derivation discarded by precedence. Here the object of the
 proof is the [generator's symbolic table](../../rusty_lr_parser/src/grammar/certificate.rs)
 after priority resolution and the selected optimizations. Removing an action
 through `%left` or `%dprec` matters. Suppressing a report with `%allow` does
 not. The full replay uses the actual version 4 emission, checks the
 optimization evidence and encoding, and proves uniqueness on the logical
-expansion of that same final table. The [production checker](../../verification/Uniqueness.md)
+expansion of that same final table. The [production verifier](../../verification/Uniqueness.md)
 also compares two builds across grammar transformations.
 
 The [merge example](merged.rustylr) needs this distinction. It is provably
@@ -34,9 +34,9 @@ python3 -B research/unambiguity/check.py
 The [driver](check.py) builds a standalone [extractor](tables.rs) and
 `Main:olean` in the verification package. It compiles the local fixture
 actions into one Rust test binary, so use trusted fixtures. It runs the
-repository checker via `RUSTYLR_CHECKER` or a Lean wrapper, compares fresh rows with and without the
+repository verifier via `RUSTYLR_VERIFY` or a Lean wrapper, compares fresh rows with and without the
 verification hooks, then checks the additional proofs. No CLI build,
-installed checker binary or bootstrap run is required.
+installed verifier binary or bootstrap run is required.
 
 To replay the saved cases after the check, run
 
@@ -56,7 +56,7 @@ explicit `%optimize speed;`, `%optimize balanced;`, `%optimize size;` or
 `%optimize none;`. The extractor reads grammar files beginning with `%%`.
 
 ```sh
-RUSTYLR_CHECKER="$PWD/target/verify" target/debug/suffix-tables --verified merged.rustylr > target/records.jsonl
+RUSTYLR_VERIFY="$PWD/target/verify" target/debug/suffix-tables --verified merged.rustylr > target/records.jsonl
 SUFFIX_PROPOSE=target/records.jsonl lean Versioned.lean > target/candidate.jsonl
 SUFFIX_REPLAY=target/candidate.jsonl lean Versioned.lean
 ```
@@ -82,11 +82,11 @@ for line in sys.stdin:
 ```
 
 [Pruned](../../example/diagnostics/pruned.rustylr) gave Certified.
-[Stack](../../example/diagnostics/stack.rustylr) gave Unknown in this study's three-list checker. Although
+[Stack](../../example/diagnostics/stack.rustylr) gave Unknown in this study's three-list verifier. Although
 the two 129-symbol reductions expose the same caller, rows 6 and 23
 both shift the first `t` into row 7. On reducing `Run` in row 19 the
 abstraction has lost which goto must lead to `x` or `y`. The
-[production checker](../../verification/Uniqueness.md#how-the-checker-works)
+[production verifier](../../verification/Uniqueness.md#how-the-verifier-works)
 now certifies this case with a separate caller proof.
 
 [Replay.lean](Replay.lean) reads one JSON value per line. `plain` and
@@ -107,7 +107,7 @@ width, follows the exposed goto and retains the lookahead.
 
 If two successful paths differ, their first different slots share a row,
 a stack, a held token and the entire remaining input. The certificate has
-three finite lists. The checker recomputes all obligations from the table.
+three finite lists. The verifier recomputes all obligations from the table.
 
 * **`live`** contains every root site and is closed under abstract steps.
   For a nonempty reduction any row with the required goto can be the caller.
@@ -266,7 +266,7 @@ same input. Distinct successes have distinct witnesses. The argument
 compares stack transitions across both grammar and table transformations.
 It can handle renumbered rules, different path lengths and arbitrarily
 many pending reductions in a rotated list. The [combined example](../../verification/examples/unique.rustylr)
-also exercises an item that recursively calls itself. The native checker
+also exercises an item that recursively calls itself. The native verifier
 certified the three optimized levels from the same `none` proof.
 Combined with the shared policy theorem, [`PairCertified.sameCount`](../../verification/RustyLR/Uniqueness.lean)
 proves that the eventual number of decoded successes is identical at both
@@ -276,7 +276,7 @@ applies the result to bytes, Unicode scalars and ordered pattern outcomes
 even when the terminal classes differ.
 
 **The implication without a check failed on `89e5f49a`.**
-[Productivity pruning](../../verification/Uniqueness.md#why-grammar-optimization-needs-a-check)
+[Productivity pruning](../../verification/Uniqueness.md#why-grammar-optimization-needs-verification)
 could remove the winning action. Both a winning reduction (`%dprec`)
 and a winning shift (`%right`) gave zero results for `pt` at `none`
 and two at the other three levels. All four levels accepted `z` once.
@@ -291,7 +291,7 @@ The retained priority contexts can increase table size.
 **Tracking the caller across shifts.** In `after_shift` in
 [check.py](check.py), swapping `'a' C` for
 `C 'a'` in the two-step caller example moves a shift between reductions.
-All four words still have one success, but the three-list checker loses the common
+All four words still have one success, but the three-list verifier loses the common
 ancestor. Simply keeping the shared assumption is unsound. In `diverged`,
 `S → A U | B V` with both A and B deriving `p` and both U and V deriving `b`,
 the final reductions expose different callers. Forcing one caller would miss

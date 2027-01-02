@@ -31,15 +31,15 @@ assert_eq!(args, ["x", "y"]);
 
 ## Verification with Lean
 
-Install the [Lean checker](verification/README.md#install-the-checker) with the CLI or download it from [Releases](https://github.com/ehwan/RustyLR/releases).
+[Install the Lean verifier](verification/README.md#install-the-verifier) with `rustylr verify install` or download it from [Releases](https://github.com/ehwan/RustyLR/releases). The CLI and Cargo build scripts then run it automatically during parser generation.
 
-```sh
-rustylr checker install
-```
+- The [LR tables](verification/Grammar.md#early-lr-states) respect your precedence and priority rules.
+- The parser [accepts the same inputs](verification/Grammar.md#syntax-recognition) with or without optimizations.
+- Each [reported ambiguity](verification/README.md#ambiguity-replay) has two distinct parses of the same input.
+- `parse()` finds the [first valid parse in LR table order](verification/README.md#ordered-syntax-paths) or reports failure. It terminates on every finite input.
+- `parse_all()` preserves that order and includes duplicate parses.
 
-When the checker is available, the CLI and Cargo build scripts run it automatically during parser generation. It verifies that optimizations preserve [which inputs the parser accepts](verification/Grammar.md#syntax-recognition) and that [depth-first search](verification/README.md#ordered-syntax-paths) tries alternatives in LR table order and terminates on every finite input. These guarantees cover syntax before Rust actions and error recovery.
-
-At runtime, `parse()` needs no checker. With the [`witness` feature](RUNTIME.md#recording-syntax-witnesses), `parse_with_witness()` records the choices behind the first result and `parse_all_with_witness()` records them for each result. The checker can [replay those choices](verification/Paths.md#check-one-path) to confirm they lead to a valid parse of your input.
+These [guarantees](verification/README.md#what-the-verifier-proves) cover syntax before Rust actions and error recovery. You can also [verify a single parse](RUNTIME.md#recording-syntax-witnesses).
 
 ## Diagnostics
 
@@ -117,7 +117,7 @@ rustylr src/grammar.rustylr src/parser.rs
 
 Expect a **shift/reduce conflict** on `'.'`. The parser can include a dot in the stem (shift) or finish the stem there (reduce). Both choices are intentional, so keep the generated parser.
 
-If the [Lean checker](#verification-with-lean) is missing, the CLI warns and continues generating the parser.
+If the [Lean verifier](#verification-with-lean) is missing, the CLI warns and continues generating the parser.
 
 ### 4. Parse the filename
 

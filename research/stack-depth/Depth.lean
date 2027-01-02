@@ -241,7 +241,7 @@ theorem two_frames {start via id : Nat} {e : Shift}
 
 /-! Candidate generation. Saturate independently for every lookahead.
     At most one edge per goto and terminal can be inserted. In a DAG the
-    longest path has fewer edges than there are rows. The checker rejects
+    longest path has fewer edges than there are rows. The verifier rejects
     cycles and incomplete solutions independently of either iteration cap. -/
 def synthesize (m : Model) : Witness := Id.run do
   let cells := entries m.rows
@@ -332,7 +332,7 @@ theorem input_bound {p : Payload} {limit : Nat} (ok : certify p = .ok limit) :
     rw [Nat.succ_mul] at le
     omega
 
--- Synthetic tables exercise the checker even though RustyLR rejects a
+-- Synthetic tables exercise the verifier even though RustyLR rejects a
 -- reachable nullable cycle before emission.
 private def emptyRow (a d : Nat) : State :=
   ⟨#[], #[⟨0, d, false, #[0, 0, 0]⟩], #[⟨(0, a), #[0], false⟩], #[], none⟩

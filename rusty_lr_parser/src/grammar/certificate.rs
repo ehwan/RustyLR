@@ -1,5 +1,5 @@
 //! Serialization shared by the generator and the source-only inspector.
-//! This module can also run without the native checker or generation hooks.
+//! This module can also run without the native verifier or generation hooks.
 
 use super::{Grammar, TerminalClass, TerminalName, optimize::evidence::snapshot};
 use rusty_lr_core::TerminalSymbol;
@@ -34,7 +34,7 @@ pub(super) fn requirements(g: &Grammar) -> Value {
     })
 }
 
-// Preserve symbolic terminals until the checker assigns discriminants.
+// Preserve symbolic terminals until the verifier assigns discriminants.
 pub(super) fn term(t: TerminalSymbol<usize>) -> [usize; 2] {
     match t {
         TerminalSymbol::Terminal(i) => [0, i],
@@ -84,7 +84,7 @@ pub(super) fn row(state: &Row) -> Value {
 }
 
 impl Grammar {
-    /// Format shared by generation, the native checker and the source inspector.
+    /// Format shared by generation, the native verifier and the source inspector.
     pub const CERTIFICATE_VERSION: u64 = 4;
 
     // Source identities precede class merging. The LUT and match arms use
@@ -116,7 +116,7 @@ impl Grammar {
     }
 
     // Capture the same declarations at the input and at emission. The
-    // checker can then distinguish a change to policy from a valid veto.
+    // verifier can then distinguish a change to policy from a valid veto.
     pub(super) fn certificate_policy(&self) -> Value {
         let levels: Vec<_> = self
             .terminals

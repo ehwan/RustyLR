@@ -8,7 +8,7 @@ import RustyLR.MergeContract
 import RustyLR.CountedPaths
 import RustyLR.Generation
 
-/-! Command-line entry point for rustylr-check. Each mode decodes its
+/-! Command-line entry point for rustylr-verify. Each mode decodes its
     own evidence and reports the claims it checked. The final dispatcher
     handles generation, certificate replay and stack depth requests. -/
 open Lean RustyLR RustyLR.Generator
@@ -22,7 +22,7 @@ private def stepLimit : List String → Option Nat
   | ["--steps", n] => n.toNat?
   | _ => none
 
-private def pathUsage := "--check-path CERT INPUT WITNESS [--steps N]"
+private def pathUsage := "path CERT INPUT WITNESS [--steps N]"
 
 private def pathCheck (files : List String) : IO UInt32 := do
   let cert :: input :: proof :: flags := files | do
@@ -41,10 +41,10 @@ private def pathCheck (files : List String) : IO UInt32 := do
     IO.eprintln s!"Cannot certify syntax path: {e}"
     return 1
 
-private def treeUsage := "  --emit-tree CERT INPUT WITNESS [--steps N]\n" ++
-  "  --check-tree CERT INPUT WITNESS TREE [--steps N]\n" ++
-  "  --emit-source-tree CERT INPUT WITNESS [--steps N]\n" ++
-  "  --check-source-tree CERT INPUT WITNESS TREE [--steps N]"
+private def treeUsage := "  emit-tree CERT INPUT WITNESS [--steps N]\n" ++
+  "  tree CERT INPUT WITNESS TREE [--steps N]\n" ++
+  "  emit-source-tree CERT INPUT WITNESS [--steps N]\n" ++
+  "  source-tree CERT INPUT WITNESS TREE [--steps N]"
 
 private def treeCheck (source verify : Bool) (files : List String) : IO UInt32 := do
   let cert :: input :: proof :: rest := files | do
@@ -73,9 +73,9 @@ private def treeCheck (source verify : Bool) (files : List String) : IO UInt32 :
     IO.eprintln s!"Cannot certify production tree: {e}"
     return 1
 
-private def orderUsage := "  --enumerate-paths CERT INPUT [--steps N]\n" ++
-  "  --check-first | --check-single CERT INPUT WITNESS [--steps N]\n" ++
-  "  --check-prefix K | --check-all | --check-ambiguity CERT INPUT LIST [--steps N]"
+private def orderUsage := "  enumerate-paths CERT INPUT [--steps N]\n" ++
+  "  first | single CERT INPUT WITNESS [--steps N]\n" ++
+  "  prefix K | all | ambiguity CERT INPUT LIST [--steps N]"
 
 private inductive OrderMode where
   | emit
@@ -116,7 +116,7 @@ private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify syntax results: {e}"
     return 1
 
-private def contractUsage := "--check-action-contract CERT CONTRACT"
+private def contractUsage := "action-contract CERT CONTRACT"
 
 private def contractCheck (files : List String) : IO UInt32 := do
   let [cert, contract] := files | do
@@ -130,10 +130,10 @@ private def contractCheck (files : List String) : IO UInt32 := do
     IO.eprintln s!"Cannot certify action contract: {e}"
     return 1
 
-private def valueUsage := "  --check-value CERT INPUT SPEC WITNESS RESULT [--steps N]\n" ++
-  "  --check-rejection CERT INPUT SPEC WITNESS [--steps N]\n" ++
-  "  --emit-values CERT INPUT SPEC [--steps N]\n" ++
-  "  --check-values (--prefix K | --all | --single) CERT INPUT SPEC LIST [--steps N]"
+private def valueUsage := "  value CERT INPUT SPEC WITNESS RESULT [--steps N]\n" ++
+  "  rejection CERT INPUT SPEC WITNESS [--steps N]\n" ++
+  "  emit-values CERT INPUT SPEC [--steps N]\n" ++
+  "  values (--prefix K | --all | --single) CERT INPUT SPEC LIST [--steps N]"
 
 private inductive ValueMode where
   | one
@@ -182,7 +182,7 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify semantic result: {e}"
     return 1
 
-private def staticUsage := "  --check-path-equivalence CERT_A CERT_B"
+private def staticUsage := "  path-equivalence CERT_A CERT_B"
 
 private def staticCheck (files : List String) : IO UInt32 := do
   let [x, y] := files | do
@@ -196,8 +196,8 @@ private def staticCheck (files : List String) : IO UInt32 := do
     IO.eprintln s!"Unknown — {e}"
     return 1
 
-private def compareUsage := "  --compare-paths [--ties] CERT_A CERT_B INPUT [--steps N]\n" ++
-  "  --check-correspondence [--ties] CERT_A CERT_B INPUT REPORT [--steps N]"
+private def compareUsage := "  compare-paths [--ties] CERT_A CERT_B INPUT [--steps N]\n" ++
+  "  correspondence [--ties] CERT_A CERT_B INPUT REPORT [--steps N]"
 
 private def compareCheck (verify : Bool) (files : List String) : IO UInt32 := do
   let (ties, args) := match files with
@@ -227,14 +227,14 @@ private def compareCheck (verify : Bool) (files : List String) : IO UInt32 := do
     IO.eprintln s!"Cannot certify correspondence: {e}"
     return 1
 
-private def recoveryUsage := "  --emit-recovery CERT INPUT LOCATIONS [--steps N]\n" ++
-  "  --check-recovery CERT INPUT LOCATIONS REPORT [--steps N]"
+private def recoveryUsage := "  emit-recovery CERT INPUT LOCATIONS [--steps N]\n" ++
+  "  recovery CERT INPUT LOCATIONS REPORT [--steps N]"
 
-private def mergeUsage := "  --emit-merges CERT INPUT POLICY [--steps N]\n" ++
-  "  --check-merges CERT INPUT POLICY REPORT [--steps N]"
+private def mergeUsage := "  emit-merges CERT INPUT POLICY [--steps N]\n" ++
+  "  merges CERT INPUT POLICY REPORT [--steps N]"
 
-private def countedUsage := "  --emit-counted CERT INPUT WITNESS [--steps N]\n" ++
-  "  --check-counted CERT INPUT WITNESS REPORT [--steps N]"
+private def countedUsage := "  emit-counted CERT INPUT WITNESS [--steps N]\n" ++
+  "  counted CERT INPUT WITNESS REPORT [--steps N]"
 
 private def reportCheck {A R : Type} [FromJson A] [ToJson A] [FromJson R] [ToJson R]
     (usage label : String) (output : Path.Session → Path.Input → A → Nat → Except String R)
@@ -350,15 +350,15 @@ private inductive Request
   | depth
   | limit (tokens frames : Nat)
 
-private def usage := "usage: rustylr-check [--stack-depth [--limit TOKENS FRAMES]] [--] [FILE]"
+private def usage := "usage: rustylr-verify [--] [FILE] or rustylr-verify MODE [ARGS...]"
 
 private def request (args : List String) : Option (Request × Option String) := do
   let (mode, rest) ← match args with
-    | ["--check-generation"] => pure (Request.generation, [])
+    | ["--verify-generation"] => pure (Request.generation, [])
     | ["--fragment"] => pure (Request.fragment, [])
-    | "--stack-depth" :: "--limit" :: n :: k :: xs => do
+    | "stack-depth" :: "--limit" :: n :: k :: xs => do
       pure (.limit (← n.toNat?) (← k.toNat?), xs)
-    | "--stack-depth" :: xs => pure (.depth, xs)
+    | "stack-depth" :: xs => pure (.depth, xs)
     | xs => pure (.ordinary, xs)
   match rest with
   | [] => return (mode, none)
@@ -398,57 +398,63 @@ def main (args : List String) : IO UInt32 := do
   | "--with-action-contract" :: flags => return ← generationFlags true flags
   | "--with-grammar-input" :: _ | ["--require-path-equivalence"]
   | ["--require-unique", "--require-path-equivalence"] => return ← generationFlags false args
-  | ["--check-bootstrap", cert, report] => return ← bootstrap cert report
-  | "--check-path" :: files => return ← pathCheck files
-  | "--emit-counted" :: files => return ← countedCheck false files
-  | "--check-counted" :: files => return ← countedCheck true files
-  | "--emit-merges" :: files => return ← mergeCheck false files
-  | "--check-merges" :: files => return ← mergeCheck true files
-  | "--emit-recovery" :: files => return ← recoveryCheck false files
-  | "--check-recovery" :: files => return ← recoveryCheck true files
-  | "--check-path-equivalence" :: files => return ← staticCheck files
-  | "--compare-paths" :: files => return ← compareCheck false files
-  | "--check-correspondence" :: files => return ← compareCheck true files
-  | "--check-action-contract" :: files => return ← contractCheck files
-  | "--check-value" :: files => return ← valueCheck .one files
-  | "--check-rejection" :: files => return ← valueCheck .reject files
-  | "--emit-values" :: files => return ← valueCheck .emit files
-  | "--check-values" :: "--all" :: files => return ← valueCheck (.many .all) files
-  | "--check-values" :: "--single" :: files => return ← valueCheck (.many .single) files
-  | "--check-values" :: "--prefix" :: count :: files =>
+  | ["bootstrap", cert, report] => return ← bootstrap cert report
+  | "bootstrap" :: _ =>
+    IO.eprintln "bootstrap CERT REPORT"
+    return 2
+  | "path" :: files => return ← pathCheck files
+  | "emit-counted" :: files => return ← countedCheck false files
+  | "counted" :: files => return ← countedCheck true files
+  | "emit-merges" :: files => return ← mergeCheck false files
+  | "merges" :: files => return ← mergeCheck true files
+  | "emit-recovery" :: files => return ← recoveryCheck false files
+  | "recovery" :: files => return ← recoveryCheck true files
+  | "path-equivalence" :: files => return ← staticCheck files
+  | "compare-paths" :: files => return ← compareCheck false files
+  | "correspondence" :: files => return ← compareCheck true files
+  | "action-contract" :: files => return ← contractCheck files
+  | "value" :: files => return ← valueCheck .one files
+  | "rejection" :: files => return ← valueCheck .reject files
+  | "emit-values" :: files => return ← valueCheck .emit files
+  | "values" :: "--all" :: files => return ← valueCheck (.many .all) files
+  | "values" :: "--single" :: files => return ← valueCheck (.many .single) files
+  | "values" :: "--prefix" :: count :: files =>
     let some k := count.toNat? | do
       IO.eprintln valueUsage
       return 2
     return ← valueCheck (.many (.first k)) files
-  | "--check-values" :: _ =>
+  | "values" :: _ =>
     IO.eprintln valueUsage
     return 2
-  | "--emit-tree" :: files => return ← treeCheck false false files
-  | "--check-tree" :: files => return ← treeCheck false true files
-  | "--emit-source-tree" :: files => return ← treeCheck true false files
-  | "--check-source-tree" :: files => return ← treeCheck true true files
-  | "--enumerate-paths" :: files => return ← orderCheck .emit files
-  | "--check-ambiguity" :: files => return ← orderCheck .pair files
-  | "--check-first" :: files => return ← orderCheck (.compare (.first 1) true) files
-  | "--check-single" :: files => return ← orderCheck (.compare .single true) files
-  | "--check-all" :: files => return ← orderCheck (.compare .all false) files
-  | "--check-prefix" :: count :: files =>
+  | "emit-tree" :: files => return ← treeCheck false false files
+  | "tree" :: files => return ← treeCheck false true files
+  | "emit-source-tree" :: files => return ← treeCheck true false files
+  | "source-tree" :: files => return ← treeCheck true true files
+  | "enumerate-paths" :: files => return ← orderCheck .emit files
+  | "ambiguity" :: files => return ← orderCheck .pair files
+  | "first" :: files => return ← orderCheck (.compare (.first 1) true) files
+  | "single" :: files => return ← orderCheck (.compare .single true) files
+  | "all" :: files => return ← orderCheck (.compare .all false) files
+  | "prefix" :: count :: files =>
     let some k := count.toNat? | do
       IO.eprintln orderUsage
       return 2
     return ← orderCheck (.compare (.first k) false) files
+  | ["prefix"] =>
+    IO.eprintln orderUsage
+    return 2
   | ["--require-unique"] => return ← unique [] .requireUnique
-  | "--prove-unique" :: files => return ← unique files .prove
-  | "--check-unique" :: proof :: files => return ← unique files (.replay proof)
-  | ["--check-unique"] =>
+  | "prove-unique" :: files => return ← unique files .prove
+  | "unique" :: proof :: files => return ← unique files (.replay proof)
+  | ["unique"] =>
     IO.eprintln "Unknown — missing uniqueness witness"
     return 1
   | _ => pure ()
-  if args == ["--help"] || args == ["-h"] then
+  if args == ["--help"] || args == ["-h"] || args == ["help"] then
     IO.println usage
     IO.println "Verify a complete certificate from FILE or standard input."
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
-    IO.println "  --check-bootstrap CERT REPORT   Check the rebuilt grammar parser execution."
+    IO.println "  bootstrap CERT REPORT   Check the rebuilt grammar parser execution."
     IO.println orderUsage
     IO.println treeUsage
     IO.println ("  " ++ contractUsage)
@@ -458,9 +464,9 @@ def main (args : List String) : IO UInt32 := do
     IO.println recoveryUsage
     IO.println mergeUsage
     IO.println countedUsage
-    IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
-    IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
-    IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."
+    IO.println "  prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
+    IO.println "  unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
+    IO.println "  stack-depth [--limit TOKENS FRAMES] [--] [FILE]   Print the logical LR stack bound as JSON."
     IO.println "  --limit TOKENS FRAMES  Require this bound to fit FRAMES for up to TOKENS ordinary tokens."
     IO.println "Both counts must be nonnegative integers. An insufficient budget exits with code 3."
     return 0

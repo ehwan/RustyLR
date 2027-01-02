@@ -70,7 +70,7 @@ namespace Instance
 def accept (a : Instance) (i : Nat) (xs : List Nat) : Prop :=
   Succeeds (control a.s a.raw.states) (Handles.framed a.g a.s i xs)
 
-/-- Number only existing caller edges. The checker verifies all the
+/-- Number only existing caller edges. The verifier verifies all the
     equations at those edges, even if a proposed numbering is not injective. -/
 def sites (a : Instance) : Array (Nat × Nat) :=
   (a.raw.states.mapIdx fun q r => r.gotos.map fun e => (q, e.nt)).flatten

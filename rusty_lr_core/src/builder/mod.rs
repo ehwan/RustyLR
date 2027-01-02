@@ -20,7 +20,7 @@ pub use state::State;
 #[cfg(feature = "verification")]
 type Runs<T> = (Vec<T>, [Vec<Option<usize>>; 2]);
 
-/// The checker compares reported sites with independently completed runs.
+/// The verifier compares reported sites with independently completed runs.
 /// A missing completion must remain visible even before display sampling.
 #[cfg(feature = "verification")]
 #[doc(hidden)]

@@ -3,13 +3,13 @@ import Std.Data.HashSet.Lemmas
 import Std.Data.HashMap.Lemmas
 
 /-! Verify lookahead extension on the unmerged stack graph. The ordinary
-    table checker then verifies an exact quotient of these extended rows.
+    table verifier then verifies an exact quotient of these extended rows.
     No path is allowed to shift after the first newly enabled reduction. -/
 namespace RustyLR.Lookahead
 
 open Encoding
 
--- The parent index used by the dead-path checker must include every
+-- The parent index used by the dead-path verifier must include every
 -- frame that the DFS machine can push, including frames reached by goto.
 private abbrev Parents := Std.HashMap Nat (List Nat)
 
@@ -483,7 +483,7 @@ private def unitsEnd (m : Model) (n : Node) : Bool := Id.run do
     q := dst
   return false
 
--- This search only proposes a finite invariant. The checker below
+-- This search only proposes a finite invariant. The verifier below
 -- revalidates every seed and successor, including joins and cycles.
 private def discover (m : Model) (seeds : List Seed) : Except String Set := do
   let mut dead : Set := {}

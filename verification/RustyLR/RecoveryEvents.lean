@@ -1,7 +1,7 @@
 import RustyLR.RecoveryPaths
 
 /-! Interpret the public recovery events in terms of the selected
-    routes and moves. All proofs here are erased. The checker needs no
+    routes and moves. All proofs here are erased. The verifier needs no
     second run of a successful path to validate its metadata. -/
 namespace RustyLR.RecoveryPaths
 open Recovery

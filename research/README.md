@@ -4,7 +4,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 
 | Previous approach | Outcome |
 |---|---|
-| [Shipping the Lean checker](#shipping-the-lean-checker) | The stock executable links GMP. Rebuilding the native runtime separately keeps the CLI and checker usable without a Lean installation. |
+| [Shipping the Lean verifier](#shipping-the-lean-verifier) | The stock executable links GMP. Rebuilding the native runtime separately keeps the CLI and verifier usable without a Lean installation. |
 | [Bounding logical LR stack depth](#bounding-logical-lr-stack-depth) | Reusing the DFS ranking bounds individual stacks. Inactive rows and error-only paths affect the estimate differently. |
 | [Opening CLI diagnostics in the Playground](#opening-cli-diagnostics-in-the-playground) | Select a pair by its cell and ordered actions. A replay needs both aligned operations. |
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
@@ -28,9 +28,9 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. A [shared stack plan](semantic-stack/README.md) detects exchanged reads in generated reductions. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
 
-## Shipping the Lean checker
+## Shipping the Lean verifier
 
-The default Lake link uses GMP on both release platforms. Removing a single linker flag leaves C++ objects compiled for the GMP integer layout. The SDK allocator object also expects its original C++ standard library. Rebuilding the runtime, kernel and allocator together resolves both issues. Windows can run the resulting checker from an MSVC Cargo build as a separate process. The [binary release guide](../scripts/dist/README.md) records the source pins, link and license checks. Revisit a single executable if Lean offers a portable, supported runtime distribution for this use.
+The default Lake link uses GMP on both release platforms. Removing a single linker flag leaves C++ objects compiled for the GMP integer layout. The SDK allocator object also expects its original C++ standard library. Rebuilding the runtime, kernel and allocator together resolves both issues. Windows can run the resulting verifier from an MSVC Cargo build as a separate process. The [binary release guide](../scripts/dist/README.md) records the source pins, link and license checks. Revisit a single executable if Lean offers a portable, supported runtime distribution for this use.
 
 ## Bounding logical LR stack depth
 
@@ -98,7 +98,7 @@ With the same checkout and only adoption of this pass toggled, [four release lay
 
 ## Expected tokens across checkpoints
 
-**2027-01-01 · `89e5f49a`, revisited on `f4acb4e9`.** The [integrated query checker](../verification/README.md#checkpoint-queries) replaces the prototype after the ordered DFS and recognition proofs landed. The checked ranking and suspended jobs now connect the single-stack merge results to buffered alternatives in real generated tables. In a smaller version of [pruned](../example/diagnostics/pruned.rustylr), `S: 'a' Y 'y' | 'b'; Y: 't' | Y E 'y'; E: %prec 'y';` with `%left 'y';` can shift `t` after `a`. Every `y` extends `Y`, so the caller can never finish. Keep completion separate from a one-token query.
+**2027-01-01 · `89e5f49a`, revisited on `f4acb4e9`.** The [integrated query verifier](../verification/README.md#checkpoint-queries) replaces the prototype after the ordered DFS and recognition proofs landed. The checked ranking and suspended jobs now connect the single-stack merge results to buffered alternatives in real generated tables. In a smaller version of [pruned](../example/diagnostics/pruned.rustylr), `S: 'a' Y 'y' | 'b'; Y: 't' | Y E 'y'; E: %prec 'y';` with `%left 'y';` can shift `t` after `a`. Every `y` extends `Y`, so the caller can never finish. Keep completion separate from a one-token query.
 
 On [`sxp`](../rusty_lr/tests/checkpoint_queries.rs), the live set contains `a b d u` and EOF. One alternative cannot replay `p`. Another can replay it syntactically but rejects the earlier `x` in an action. Feeding `d` therefore reports only `a b u` and EOF. Exhaustive syntax-only failure before recovery gives the live classes except for `error`. After action rejection the checked diagnostic contract uses the supplied failure log. Extending it to Rust execution still requires showing how the driver constructs that log, records recovery and stores the logical stacks. Two unvisited branches can reach the same stack. Coalescing them in a query preserves membership, but doing so in the parser can lose a result after a discard.
 
@@ -167,9 +167,9 @@ The [Bison comparison](../benchmark/bison/README.md#code-layouts) now varies the
 
 ## Checking ambiguity certificates
 
-**2026-12-31 · `f1fe18d6` · standalone Rocq prototype.** A checker verified two distinct subtraction trees for `9-3-0` even though both evaluate to 6. After adding left associativity, RustyLR returned only 4 for `9-3-2`. The checker still accepted the tree yielding 8 because its specification covered the underlying grammar alone.
+**2026-12-31 · `f1fe18d6` · standalone Rocq prototype.** A verifier verified two distinct subtraction trees for `9-3-0` even though both evaluate to 6. After adding left associativity, RustyLR returned only 4 for `9-3-2`. The verifier still accepted the tree yielding 8 because its specification covered the underlying grammar alone.
 
-**2027-01-01 · [Ambiguity replay](../verification/README.md#ambiguity-replay).** The checker now connects a reported conflict to two complete LR executions. Suppression can remove a report. The absence of a report does not establish uniqueness.
+**2027-01-01 · [Ambiguity replay](../verification/README.md#ambiguity-replay).** The verifier now connects a reported conflict to two complete LR executions. Suppression can remove a report. The absence of a report does not establish uniqueness.
 
 **2027-01-01 · [Unique accepting paths](unambiguity/README.md).** For `S → A x | B y` with A and B both deriving `aⁿ p bⁿ`, a five-pair invariant separates successful suffixes although no fixed lookahead selects the winning reduction. Two copies of one EOF reduction still count twice. In a [merged table](unambiguity/merged.rustylr) Lean rules out every direct suffix certificate in this family. Nine pairs on the earlier rows suffice. The generator check now starts before pruning and reuses the ordered DFS correspondence through decoding.
 
@@ -185,15 +185,15 @@ The [design](parse-witness/README.md) separates membership from the first result
 
 **Follow-up.** [Path replay and enumeration](../verification/Paths.md) now check the ordered addresses. The two Rust results alone fail the exhaustive syntax claim on `w!`. An independent [action specification](../verification/Actions.md) justifies the missing result and checks both 7s without another Rust call. Per-input comparison uses restored original trees and requires an exhaustive match. A general correspondence for all inputs remains open.
 
-Grouping by symbol and token range alone would join unrelated branches on `px` in the [merge fixtures](../verification/merges.py). Counting a shared nullable subtree once per continuation would double its contribution. The [graph checker](../verification/Actions.md#check-a-merge-graph) retains prefix identities and separates participants from continuations. Distinct addresses restored to identical source postorders still need finer provenance. A combined account of recovery, action rejection and merging would also need evidence for unsuccessful prefixes.
+Grouping by symbol and token range alone would join unrelated branches on `px` in the [merge fixtures](../verification/merges.py). Counting a shared nullable subtree once per continuation would double its contribution. The [graph verifier](../verification/Actions.md#verify-a-merge-graph) retains prefix identities and separates participants from continuations. Distinct addresses restored to identical source postorders still need finer provenance. A combined account of recovery, action rejection and merging would also need evidence for unsuccessful prefixes.
 
-**2027-01-01 follow-up.** The [path checker](../verification/Paths.md) now binds the instance to the complete generator evidence. A deterministic witness can be empty and valid for many inputs. Supply the expected input and certificate separately.
+**2027-01-01 follow-up.** The [path verifier](../verification/Paths.md) now binds the instance to the complete generator evidence. A deterministic witness can be empty and valid for many inputs. Supply the expected input and certificate separately.
 
 **2027-01-02 · [PR #307](https://github.com/ehwan/RustyLR/pull/307).** The parser reading a grammar file is itself a RustyLR runtime. [Recording that execution](../verification/Frontend.md) moves its syntax check into generation. On the self grammar all choice lists were empty. They could not reveal an incorrect lexer fallback or a missing folded reduction. Bootstrap now checks actual probes, state and offset observations, and decoded moves for each rebuilt layout. The lexer and the conversion from a recognized grammar into Rust arguments remain trusted.
 
 Counting equal productions from the end exchanged the two occurrences of `'x'` after pruning `Missing Missing`. The earlier proof still passed because either postorder was legal. [Forward occurrence checks](../verification/Grammar.md) now pin the surviving indices. A similar mutation changed an error location without changing recognition. [Recovery events](../verification/Paths.md#recovery-witnesses) must also justify the cut, span and ordered retry paths. Repeated list concatenation during inverse replay and repeated scans of shared merge nodes grew rapidly on long inputs. Deferred concatenation and checked indexes removed those scans. The step budget still bounds a search, not total time or memory.
 
-[Ordered comparison](../verification/Paths.md#compare-syntax-paths-for-every-input) now establishes an all-input result for a sufficient class of rewrites. Of 16 small sparse `none` to dense `speed` comparisons, 14 passed, including `S: S '-' S | 'a';` and duplicate productions. A separated list rotation and `'a'{2,4}? 'a'+!` returned `Unknown`. Matching all caller shapes across rotation remains open. Twelve unit and duplicate-rule examples did not produce a real tie inversion, so the crossing tests deliberately reorder reported results. A total inverse for every optimized tree and an account of Rust side effects would require additional evidence. [Pure action contracts](../verification/Actions.md#check-all-productions-without-an-input) instead prove sort safety for every original postorder under a supplied specification.
+[Ordered comparison](../verification/Paths.md#compare-syntax-paths-for-every-input) now establishes an all-input result for a sufficient class of rewrites. Of 16 small sparse `none` to dense `speed` comparisons, 14 passed, including `S: S '-' S | 'a';` and duplicate productions. A separated list rotation and `'a'{2,4}? 'a'+!` returned `Unknown`. Matching all caller shapes across rotation remains open. Twelve unit and duplicate-rule examples did not produce a real tie inversion, so the crossing tests deliberately reorder reported results. A total inverse for every optimized tree and an account of Rust side effects would require additional evidence. [Pure action contracts](../verification/Actions.md#verify-all-productions-without-an-input) instead prove sort safety for every original postorder under a supplied specification.
 
 ## Single-token edit suggestions
 
@@ -213,7 +213,7 @@ The [integrated verifier](../CONTRIBUTING.md#verify-lr-table-transformations) re
 
 **2027-01-01 · `89e5f49a` · [Semantic stack bindings](semantic-stack/README.md).** With the grammar and action unchanged, swapping two generated `char` reads in `lhs=Atom sep=Skip rhs=Atom` changed the difference on `932` from 7 to −7. Swapping only the locations kept 7. Lean rejected both and caught a missing operand even when the added discard agreed with the push bit. An incorrect parent span still reached the action.
 
-The [shared plan experiment](semantic-stack/README.md#corpus-and-output-identity) preserved all 140 generated outputs. Comparing actual variant keys fixed two false alarms on nested generics. A valueless symbol sharing a name with a Rust constant exposed a separate false alarm. Checking only submitted plans missed a deleted calculator reduction. Exempting pattern consumers then missed a deleted AST reduction. The [generator test checker](../verification/README.md#tagged-stack-plans) now derives the required sequence independently of the plans, with separate storage keys for private accumulators. It caught all 642 single omissions. Extending the proof to the list rewrite itself still requires a relation between a materialized list and its accumulator.
+The [shared plan experiment](semantic-stack/README.md#corpus-and-output-identity) preserved all 140 generated outputs. Comparing actual variant keys fixed two false alarms on nested generics. A valueless symbol sharing a name with a Rust constant exposed a separate false alarm. Checking only submitted plans missed a deleted calculator reduction. Exempting pattern consumers then missed a deleted AST reduction. The [generator test verifier](../verification/README.md#tagged-stack-plans) now derives the required sequence independently of the plans, with separate storage keys for private accumulators. It caught all 642 single omissions. Extending the proof to the list rewrite itself still requires a relation between a materialized list and its accumulator.
 
 ## Preserving semantics during optimization
 
@@ -244,7 +244,7 @@ In the [pattern folding tests](../rusty_lr/tests/integration/optimizations.rs), 
 **2026-12-31, after `e283c2e4`.** The [target action contract](optimization-contracts.md#target-contract-for-synthesized-values) moves required results into semantic values. Recovering an outer JSON object can discard a child's diagnostic. The contract for retaining that information is still open.
 
 **2026-12-31, after `4076dc37`.** Recovery can discard a diagnostic carried
-by a discarded semantic value. The [certificate fixtures](../verification/check.py)
+by a discarded semantic value. The [certificate fixtures](../verification/verify.py)
 also exposed a chain `C → 't'`, `A → C`, `B → A!`. Looking up an already
 redirected goto kept a value after the final discard. Follow the original
 gotos and check the resulting payload bit for the whole chain. This was a

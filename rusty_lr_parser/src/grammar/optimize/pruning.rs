@@ -87,7 +87,7 @@ impl Grammar {
         // An unoptimized grammar retains the empty helper. Rebuilding
         // its table must keep the source from before the first lowering.
         #[cfg(feature = "verification")]
-        if self.checker.is_some() && !self.evidence.borrow().iter().any(|r| r[0] == "emptySets") {
+        if self.verifier.is_some() && !self.evidence.borrow().iter().any(|r| r[0] == "emptySets") {
             self.record_certificate("emptySets", crate::grammar::certificate::requirements(self));
         }
         // Each production loses its definition only once, even if it

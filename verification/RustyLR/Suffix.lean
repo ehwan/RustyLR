@@ -191,7 +191,7 @@ theorem closed (ok : check m c = true) (h : (a, b) ∈ c.apart) :
 
 /-- A checked product invariant excludes joint acceptance for the entire
     suffix, from arbitrary (even unrelated) stacks. Only the proof induction
-    uses path lengths. The checker has no input-length or stack-depth bound. -/
+    uses path lengths. The verifier has no input-length or stack-depth bound. -/
 theorem disjoint (ok : check m c = true) {w : List Symbol} {as bs : List Site}
     (h : (a, b) ∈ c.apart) (eq : token m a = token m b)
     (left : Run m a xs w as) (right : Run m b ys w bs) : False := by

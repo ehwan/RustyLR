@@ -784,8 +784,8 @@ impl Grammar {
             #[cfg(feature = "verification")]
             // Generator unit tests exercise the intermediate checks as well as
             // complete emissions. Library callers always opt in per grammar.
-            checker: if cfg!(all(test, feature = "verification-tests")) {
-                Some(super::verification::find_checker().expect("generator tests need rustylr-check"))
+            verifier: if cfg!(all(test, feature = "verification-tests")) {
+                Some(super::verification::find_verifier().expect("generator tests need rustylr-verify"))
             } else {
                 None
             },

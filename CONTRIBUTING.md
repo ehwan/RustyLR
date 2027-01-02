@@ -27,17 +27,17 @@ If a change affects a terminal image or the first parser tutorial, follow the [e
 
 ### Verify LR table transformations
 
-The CLI and build scripts check generated parsers automatically when [`rustylr-check`](verification/README.md#build-and-replay) is available. The grammar comparison, the full bootstrap suite and the generator's `verification-tests` require it. With elan installed, run these commands from the repository root.
+The CLI and build scripts check generated parsers automatically when [`rustylr-verify`](verification/README.md#build-and-replay) is available. The grammar comparison, the full bootstrap suite and the generator's `verification-tests` require it. With elan installed, run these commands from the repository root.
 
 ```sh
 (cd verification && lake build)
-export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
+export RUSTYLR_VERIFY="$PWD/verification/.lake/build/bin/rustylr-verify"
 cargo test -p rusty_lr_parser --features verification-tests --lib
 cargo build -p rustylr
-python3 -B verification/check.py target/debug/rustylr
+python3 -B verification/verify.py target/debug/rustylr
 ```
 
-The generator unit tests also check intermediate stages of incomplete grammars. The [verification guide](verification/README.md) explains build-script and macro behavior, replay and what the checker trusts.
+The generator unit tests also check intermediate stages of incomplete grammars. The [verification guide](verification/README.md) explains build-script and macro behavior, replay and what the verifier trusts.
 
 ## Reproduce a failure
 
@@ -65,7 +65,7 @@ For performance work, follow the [benchmark guide](benchmark/README.md). On the 
 
 ## Rehearse a release
 
-For the standalone CLI and checker, follow the [binary release guide](scripts/dist/README.md).
+For the standalone CLI and verifier, follow the [binary release guide](scripts/dist/README.md).
 The manual GitHub Actions run builds and tests both archives without publishing.
 The Cargo release rehearsal below covers crates.io packages.
 
@@ -104,7 +104,7 @@ Review and commit those changes yourself when running `vsix` separately.
 The local output is `target/vsix/rustylr-lsp-<version>.vsix`. The `vsix`
 command never runs Cargo, commits, tags or publishes. Use **Extensions: Install
 from VSIX** in VS Code to test it. Marketplace publication is separate, and
-the GitHub binary workflow only attaches the CLI and checker packages and checksums.
+the GitHub binary workflow only attaches the CLI and verifier packages and checksums.
 
 For a combined Rust release, interactive `all` asks once before editing files.
 Press Enter to skip the extension or select `patch` or `minor`. Specify

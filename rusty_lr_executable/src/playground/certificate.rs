@@ -53,7 +53,7 @@ fn fields(payload: &Value, keys: &[&str]) -> bool {
 }
 
 // Only inspect the envelope, the linked table snapshots and the final
-// generator facts. The Lean checker owns pass replay and encoding validation.
+// generator facts. The Lean verifier owns pass replay and encoding validation.
 fn generator(
     source: &str,
     level: Option<&str>,

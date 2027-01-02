@@ -1,6 +1,6 @@
 import RustyLR.Path
 
-/-! Ordered, occurrence-preserving search. The checker owns all pending
+/-! Ordered, occurrence-preserving search. The verifier owns all pending
     jobs. A producer cannot make a result first by deleting a sibling. -/
 namespace RustyLR.Enumeration
 open DFS Path

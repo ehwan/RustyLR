@@ -9,14 +9,14 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PARSER = ROOT / "rusty_lr_parser/src/parser"
-CHECKER = HERE / ".lake/build/bin/rustylr-check"
+VERIFIER = HERE / ".lake/build/bin/rustylr-verify"
 if os.name == "nt":
-    CHECKER = CHECKER.with_suffix(".exe")
+    VERIFIER = VERIFIER.with_suffix(".exe")
 
 
 def run(*args, cwd=ROOT, **env):
     subprocess.run(args, check=True, cwd=cwd,
-                   env=dict(os.environ, RUSTYLR_CHECKER=str(CHECKER), **env))
+                   env=dict(os.environ, RUSTYLR_VERIFY=str(VERIFIER), **env))
 
 
 def update(tmp):
@@ -26,7 +26,7 @@ def update(tmp):
     before = {p: p.read_bytes() for p in (parser, model, stamp)}
     # A new lexical form can change the original pattern IDs. Use the
     # *old* parser and only static verification to break the cycle once.
-    run("lake", "build", "rustylr-check", cwd=HERE)
+    run("lake", "build", "rustylr-verify", cwd=HERE)
     run("cargo", "test", "-q", "-p", "rusty_lr_parser", "--features",
         "bootstrap-verification", "--lib", "grammar::grammar_input::bootstrap::stage_parser",
         "--", "--ignored", "--exact", RUSTYLR_BOOTSTRAP_STAGE=str(tmp))
@@ -40,7 +40,7 @@ def update(tmp):
     try:
         for p, fresh in staged.items():
             p.write_bytes(fresh.read_bytes())
-        run("lake", "build", "rustylr-check", cwd=HERE)
+        run("lake", "build", "rustylr-verify", cwd=HERE)
         # Verify the live grammar input, repeat the translation and
         # require the exact certificate before installing formatted Rust.
         out = tmp / parser.name

@@ -88,7 +88,7 @@ pub struct Builder {
     note_backtrace: bool,
     compact_lookahead: bool,
 
-    /// Set by the standalone CLI. Also permits looking for the checker
+    /// Set by the standalone CLI. Also permits looking for the verifier
     /// beside the running executable. Leave this false in build scripts.
     pub is_executable: bool,
     /// if Some, override the settings with these values
@@ -122,17 +122,17 @@ impl Builder {
         }
     }
 
-    /// Fail generation if the Lean checker is missing. The default is to
-    /// warn and continue. A checker failure always stops generation.
-    /// Run `rustylr checker install` on the build host or set
-    /// `RUSTYLR_CHECKER` to the absolute path of a trusted checker.
+    /// Fail generation if the Lean verifier is missing. The default is to
+    /// warn and continue. A verifier failure always stops generation.
+    /// Run `rustylr verify install` on the build host or set
+    /// `RUSTYLR_VERIFY` to the absolute path of a trusted verifier.
     /// This option requires code generation, so it cannot be combined with [`Self::analyze`].
     pub fn require_verification(&mut self, required: bool) -> &mut Self {
         self.require_verification = required;
         self
     }
 
-    /// Require the Lean checker to prove at most one accepting path for each
+    /// Require the Lean verifier to prove at most one accepting path for each
     /// start and complete token sequence in the resolved LR table. Optimized
     /// builds must lift distinct successes to distinct unoptimized successes.
     /// Incomplete proofs and unsupported tables fail generation. This does
@@ -157,7 +157,7 @@ impl Builder {
         self
     }
 
-    /// Require the checker to verify a complete JSON action contract for
+    /// Require the verifier to verify a complete JSON action contract for
     /// all original grammar trees. Checks the supplied pure expressions,
     /// including any merge operators, without running user Rust callbacks.
     /// Implies strict verification and combines with both path properties.
@@ -1327,8 +1327,8 @@ impl Builder {
         self.build_with_certificate().map(|(output, _)| output)
     }
 
-    /// Generate a parser and return the certificate accepted by the checker.
-    /// A missing optional checker produces a warning and `None`.
+    /// Generate a parser and return the certificate accepted by the verifier.
+    /// A missing optional verifier produces a warning and `None`.
     pub fn build_with_certificate(&self) -> Result<(output::Output, Option<String>), String> {
         self.build_with_certificate_and_notes(None)
     }

@@ -2,7 +2,7 @@ import Lean.Data.Json
 import Std.Data.TreeMap
 import Init.Omega
 
-/-! A checker for the generated parser's DFS and deterministic tables. -/
+/-! A verifier for the generated parser's DFS and deterministic tables. -/
 
 namespace RustyLR.Encoding
 
@@ -410,7 +410,7 @@ def flatCell (folds : Array Words) (cap slot : Nat) (a : Action) (cell : Words) 
   | .conflict e rs first => rs.size ≤ cap &&
       cell == #[slot, if first then 4 else 5, e.dst, e.push.toNat] ++ rs
 
-/-- A physical conflict cell accepted by the checker cannot change the
+/-- A physical conflict cell accepted by the verifier cannot change the
     choice between shifting first and reducing first. -/
 theorem conflict_preference {folds : Array Words} {cap slot : Nat} {cell rs rs' : Words}
     {d d' : Edge} {first first' : Bool}

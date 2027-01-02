@@ -1,6 +1,6 @@
 import RustyLR.Progress
 
-/-! Synthesize a candidate for the independent checker in Progress.lean.
+/-! Synthesize a candidate for the independent verifier in Progress.lean.
     A reduction replaces some stack edges by one goto. Give that goto
     strictly less weight than the removed edges on every incoming path.
     Lookaheads are independent since a shift shortens the input. -/
@@ -129,7 +129,7 @@ private structure Solution where
 /-- Use the longest remaining path of negative edges as a potential.
     Adding height(src) - height(dst) to each edge and height(top) to
     the stack total changes every total by the same bottom potential.
-    The checker uses only natural numbers and checks strict descent anew. -/
+    The verifier uses only natural numbers and checks strict descent anew. -/
 private def solve (t : Table) (g : Graph) (tasks : Array Task) (count : Nat) : Solution := Id.run do
   let prices := relax t g tasks count
   let mut heights : HashMap Position Nat := {}

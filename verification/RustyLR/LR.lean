@@ -396,7 +396,7 @@ private theorem trials_sound {p : Policy} {g : Values.Snapshot} {xs : List Trial
     · rename_i h
       exact List.forall_mem_cons.mpr ⟨check_sound h, ih ok⟩
 
-/-- Inputs retained by the complete file checker. Collect the declarations,
+/-- Inputs retained by the complete file verifier. Collect the declarations,
     all trial tables and the actual final builder rows at one boundary. -/
 structure Builder where
   optimized : Bool

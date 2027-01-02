@@ -2,7 +2,7 @@ import RustyLR.GrammarPath
 import RustyLR.OccurrenceRanks
 
 /-! Check production identities once for every translation, including
-    unreachable rules. The path checker uses exactly these inverse maps.
+    unreachable rules. The path verifier uses exactly these inverse maps.
     No input, successful parse or user-supplied correspondence is needed. -/
 namespace RustyLR.Origins
 open GrammarEvidence

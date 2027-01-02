@@ -1,34 +1,58 @@
-//! Install a single release checker for this user. Only install needs the network.
-use crate::arg::CheckerCommand;
-use rusty_lr_parser::checker::{
-    Installation, RECEIPT, executable_name, install_dir, locate_checker, release_tag,
-};
+//! Run and manage the Lean verifier. Only installation needs the network.
+use crate::arg::{VerifyArgs, VerifyCommand};
 use rusty_lr_parser::grammar::Grammar;
+use rusty_lr_parser::verify::{
+    Installation, RECEIPT, executable_name, install_dir, locate_verifier, release_tag,
+};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Error, ErrorKind, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitCode, Stdio};
 
-pub(super) fn run(command: CheckerCommand) -> io::Result<()> {
+pub(super) fn run(options: VerifyArgs) -> io::Result<ExitCode> {
+    if let Some(command) = options.command {
+        manage(command)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let verifier = locate_verifier(true)?;
+    let mut command = Command::new(&verifier);
+    // Lean owns the verification modes and their argument validation.
+    if let Some(file) = options.file {
+        command.arg("--").arg(file);
+    } else {
+        command.args(options.args);
+    }
+    // Inherit all three streams so stdin certificates and JSON pipelines work.
+    let status = command
+        .status()
+        .map_err(|e| Error::other(format!("Cannot run {}: {e}", verifier.display())))?;
+    Ok(status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .map_or(ExitCode::FAILURE, ExitCode::from))
+}
+
+fn manage(command: VerifyCommand) -> io::Result<()> {
     let dir =
         install_dir().ok_or_else(|| Error::other("Cannot determine an absolute home directory"))?;
     match command {
-        CheckerCommand::Install => install(&dir),
-        CheckerCommand::Status => status(&dir),
-        CheckerCommand::Uninstall => uninstall(&dir),
+        VerifyCommand::Install => install(&dir),
+        VerifyCommand::Status => status(&dir),
+        VerifyCommand::Uninstall => uninstall(&dir),
     }
 }
 
 fn status(dir: &Path) -> io::Result<()> {
     let installed = installation_status(dir);
-    match locate_checker(true) {
+    match locate_verifier(true) {
         Ok(selected) => println!("CLI selection: {}", selected.display()),
         Err(err)
             if err.kind() == ErrorKind::NotFound
-                && std::env::var_os("RUSTYLR_CHECKER").is_none() =>
+                && std::env::var_os("RUSTYLR_VERIFY").is_none() =>
         {
-            println!("No checker selected. Run `rustylr checker install`.");
+            println!("No verifier selected. Run `rustylr verify install`.");
         }
         Err(err) => return Err(err),
     }
@@ -48,7 +72,7 @@ fn installation_status(dir: &Path) -> io::Result<()> {
             );
             if !found.compatible() {
                 println!(
-                    "Incompatible with {} (certificate v{}). Run `rustylr checker install` to replace it.",
+                    "Incompatible with {} (certificate v{}). Run `rustylr verify install` to replace it.",
                     release_tag(),
                     Grammar::CERTIFICATE_VERSION
                 );
@@ -67,11 +91,11 @@ fn platform() -> io::Result<(&'static str, &'static str, &'static str)> {
     )) {
         Ok(("linux-x86_64", "tar.gz", "x86_64-unknown-linux-gnu"))
     } else if cfg!(all(target_arch = "x86_64", windows)) {
-        // The distributed checker runs as a separate process, even for MSVC builds.
+        // The distributed verifier runs as a separate process, even for MSVC builds.
         Ok(("windows-x86_64", "zip", "x86_64-pc-windows-gnullvm"))
     } else {
         Err(Error::other(
-            "Prebuilt checkers support Linux x86-64 (glibc) and Windows x64. See https://github.com/ehwan/RustyLR/blob/main/verification/README.md#install-the-checker for source builds.",
+            "Prebuilt verifiers support Linux x86-64 (glibc) and Windows x64. See https://github.com/ehwan/RustyLR/blob/main/verification/README.md#install-the-verifier for source builds.",
         ))
     }
 }
@@ -213,13 +237,13 @@ fn install(dir: &Path) -> io::Result<()> {
         .ok_or_else(|| Error::other(format!("Missing SHA-256 for {exe} in BUILD.json")))?;
     let staging = work.join("new");
     fs::create_dir(&staging)?;
-    let checker = staging.join(exe);
-    extract(&archive, &bundle, exe, &checker)?;
-    check_digest(&checker, digest)?;
+    let verifier = staging.join(exe);
+    extract(&archive, &bundle, exe, &verifier)?;
+    check_digest(&verifier, digest)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&checker, fs::Permissions::from_mode(0o755))?;
+        fs::set_permissions(&verifier, fs::Permissions::from_mode(0o755))?;
     }
     // Test this exact file with the running generator before touching the previous installation.
     fs::write(
@@ -228,7 +252,7 @@ fn install(dir: &Path) -> io::Result<()> {
     )?;
     let test = Command::new(std::env::current_exe()?)
         .current_dir(work)
-        .env("RUSTYLR_CHECKER", &checker)
+        .env("RUSTYLR_VERIFY", &verifier)
         .args([
             "--require-verification",
             "--no-format",
@@ -239,7 +263,7 @@ fn install(dir: &Path) -> io::Result<()> {
         .status()?;
     if !test.success() {
         return Err(Error::other(
-            "The downloaded checker failed a test generation",
+            "The downloaded verifier failed a test generation",
         ));
     }
     let receipt = serde_json::json!({
@@ -250,7 +274,7 @@ fn install(dir: &Path) -> io::Result<()> {
     fs::write(staging.join(RECEIPT), serde_json::to_vec_pretty(&receipt)?)?;
     replace(dir, &staging)?;
     println!(
-        "Installed rustylr-check {tag} at {}",
+        "Installed rustylr-verify {tag} at {}",
         dir.join(exe).display()
     );
     Ok(())
@@ -289,7 +313,7 @@ fn destination(dir: &Path, replacing: bool) -> io::Result<Destination> {
         let name = entry.file_name();
         if name == executable_name() && matches!(state, Destination::Empty) {
             return Err(Error::other(format!(
-                "Refusing to modify an unmanaged checker in {}",
+                "Refusing to modify an unmanaged verifier in {}",
                 dir.display()
             )));
         }
@@ -299,7 +323,7 @@ fn destination(dir: &Path, replacing: bool) -> io::Result<Destination> {
         }
         if !known || !entry.file_type()?.is_file() {
             return Err(Error::other(format!(
-                "Unexpected file in checker installation: {}",
+                "Unexpected file in verifier installation: {}",
                 entry.path().display()
             )));
         }
@@ -320,7 +344,7 @@ fn replace(dir: &Path, staging: &Path) -> io::Result<()> {
     let previous = tempfile::Builder::new()
         .prefix(".previous-")
         .tempdir_in(dir.parent().unwrap())?;
-    let backup = previous.path().join("checker");
+    let backup = previous.path().join("verify");
     fs::rename(dir, &backup)?;
     if let Err(e) = fs::rename(staging, dir) {
         if let Err(restore) = fs::rename(&backup, dir) {

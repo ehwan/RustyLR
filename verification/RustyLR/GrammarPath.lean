@@ -1,7 +1,7 @@
 import RustyLR.Rotation
 import RustyLR.Normalization
 
-/-! The grammar checker still enforces the precise transformation history.
+/-! The grammar verifier still enforces the precise transformation history.
     Use its intermediate snapshots as proposals for a second, semantic
     check. No property of the proposal generator is needed for soundness. -/
 namespace RustyLR.Language

@@ -1,6 +1,6 @@
 # Grammar differential tests
 
-Build the [Lean checker](../../verification/README.md) before running this harness. It validates every generated parser. The fixed grammar families also have a deliberately stricter differential comparison of tie order and diagnostic details. A difference there requires investigation against the [result](../../RUNTIME.md#result-order) and [failure](../../SYNTAX.md#reporting-failures) contracts.
+Build the [Lean verifier](../../verification/README.md) before running this harness. It validates every generated parser. The fixed grammar families also have a deliberately stricter differential comparison of tie order and diagnostic details. A difference there requires investigation against the [result](../../RUNTIME.md#result-order) and [failure](../../SYNTAX.md#reporting-failures) contracts.
 
 The [bootstrap script](../bootstrap_test.sh) and [nightly workflow](../../.github/workflows/grammar-diff-nightly.yml) use the same [batch runner](run_seeds.py).
 

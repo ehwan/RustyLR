@@ -1,7 +1,7 @@
-# Checking semantic results
+# Verifying semantic results
 
 The consumer supplies a total expression language over [original production
-occurrences](Paths.md#check-the-original-grammar-tree). The generator,
+occurrences](Paths.md#verify-the-original-grammar-tree). The generator,
 the Rust callback and the supplied result cannot choose the specification.
 Rust actions may do I/O, use mutable aliases, panic or diverge. A successful
 check proves the supplied canonical value satisfies the specification for
@@ -10,7 +10,7 @@ whether they terminate, or how a Rust object was converted to this value.
 
 ## Try a rejection and a value
 
-Run the [two-choice example](Paths.md#check-one-path) first. The grammar
+Run the [two-choice example](Paths.md#verify-one-path) first. The grammar
 has two paths for λ. For this example choose an independent semantics that
 rejects A, gives B the integer 7, and passes B's value through S. The
 example grammar has no Rust action that computes 7.
@@ -31,10 +31,10 @@ cat > "$out/spec.json" <<'JSON'
 JSON
 printf '%s\n' '{"version":1,"start":0,"slots":[0]}' > "$out/a.json"
 printf '%s\n' '{"value":{"integer":{"n":7}},"span":{"start":0,"stop":2},"occupied":true}' > "$out/result.json"
-"$RUSTYLR_CHECKER" --check-rejection "$out/choice.json" "$out/input.json" "$out/spec.json" "$out/a.json"
-"$RUSTYLR_CHECKER" --check-value "$out/choice.json" "$out/input.json" "$out/spec.json" "$out/path.json" "$out/result.json"
-"$RUSTYLR_CHECKER" --emit-values "$out/choice.json" "$out/input.json" "$out/spec.json" > "$out/values.json"
-"$RUSTYLR_CHECKER" --check-values --single "$out/choice.json" "$out/input.json" "$out/spec.json" "$out/values.json"
+target/debug/rustylr verify rejection "$out/choice.json" "$out/input.json" "$out/spec.json" "$out/a.json"
+target/debug/rustylr verify value "$out/choice.json" "$out/input.json" "$out/spec.json" "$out/path.json" "$out/result.json"
+target/debug/rustylr verify emit-values "$out/choice.json" "$out/input.json" "$out/spec.json" > "$out/values.json"
+target/debug/rustylr verify values --single "$out/choice.json" "$out/input.json" "$out/spec.json" "$out/values.json"
 ```
 
 A single result has a value, a half-open span and an occupancy bit. An
@@ -44,7 +44,7 @@ this list independently, using the witness returned with each ordinary
 value. [The integration test](paths.py) runs a generated Rust parser and
 compares its integers and addresses to [separate specifications](actions.py).
 
-## Check all productions without an input
+## Verify all productions without an input
 
 Use [the calculator grammar](../example/calculator/src/parser.rustylr)
 and its [complete contract](examples/calculator.actions.json) to check
@@ -57,7 +57,7 @@ target/debug/rustylr --require-action-contract verification/examples/calculator.
   example/calculator/src/parser.rustylr target/calculator.rs
 ```
 
-The checker must be available. The two path options are independent of
+The verifier must be available. The two path options are independent of
 the contract. Omit `--require-unique` for ambiguous grammars. The calculator
 specification models mathematical integers. It does not model overflow
 during Rust `i32` evaluation. A Cargo build script can use the same policy.
@@ -74,7 +74,7 @@ rusty_lr::build::Builder::new()
 The v4 certificate does not store this contract. Keep it as a separate
 input. To repeat the action check when checking the
 generated Rust, pass the same option with `--verify-certificate`. For an
-already exported certificate, `rustylr-check --check-action-contract` takes a generator certificate
+already exported certificate, `rustylr verify action-contract` takes a generator certificate
 and a complete specification. No parser input, spans, payloads, DFS budget
 or path witness are required. For the same two-choice grammar, run
 
@@ -93,7 +93,7 @@ cat > "$out/contract.json" <<'JSON'
   ]
 }
 JSON
-"$RUSTYLR_CHECKER" --check-action-contract "$out/choice.json" "$out/contract.json"
+target/debug/rustylr verify action-contract "$out/choice.json" "$out/contract.json"
 ```
 
 Expect `Certified action contract`. The same contract can supply all
@@ -108,7 +108,7 @@ case = dict(contract=json.loads((root / "contract.json").read_text()),
             spans=[dict(start=0, stop=2)], eof=2, payloads=[])
 (root / "case.json").write_text(json.dumps(case))
 PY
-"$RUSTYLR_CHECKER" --check-value "$out/choice.json" "$out/input.json" "$out/case.json" "$out/path.json" "$out/result.json"
+target/debug/rustylr verify value "$out/choice.json" "$out/input.json" "$out/case.json" "$out/path.json" "$out/result.json"
 ```
 
 - `nonterminals` gives one sort per original nonterminal in order,
@@ -127,9 +127,9 @@ PY
   fallback. A class containing different sorts has sort `any`.
 - Both branches of a conditional are checked. `allowReject: false`
   forbids even a syntactically unreachable `reject`. With `true`, a
-  rejection is allowed. The checker does not predict which branch wins.
+  rejection is allowed. The verifier does not predict which branch wins.
 
-[The expression checker](RustyLR/ActionTypes.lean) verifies the
+[The expression verifier](RustyLR/ActionTypes.lean) verifies the
 [contract](RustyLR/ActionContract.lean). [The proof](RustyLR/ActionTotality.lean)
 covers every original postorder with correctly sorted payloads. Each tree
 returns a frame of the start sort or explicitly rejects if allowed. The
@@ -140,18 +140,18 @@ out silently dropping an answer when rejection is forbidden. Restoration,
 valid spans and finding a path still have their own requirements. This
 does not prove that a Rust callback implements the specification.
 
-### Check merge operators during generation
+### Verify merge operators during generation
 
 For a grammar with `%merge`, wrap the action contract under `"actions"`
-and include the same `"merges"` array used by the [merge policy](#check-a-merge-graph).
+and include the same `"merges"` array used by the [merge policy](#verify-a-merge-graph).
 A plain action contract cannot certify a merge grammar. For the sum example
 below the action sorts are `"integer"`, and the addition operator consumes
 two integers and must produce an integer. Replacing it with `"unit"` fails
 even before a particular input has two competitors.
 
-Use the wrapped contract with `--check-action-contract`. Supply that same
+Use the wrapped contract with `action-contract`. Supply that same
 object in a `contract` member with `spans`, `eof` and `payloads` for
-`--emit-merges` or `--check-merges`. [MergeContract](RustyLR/MergeContract.lean)
+`emit-merges` or `merges`. [MergeContract](RustyLR/MergeContract.lean)
 checks that each marked nonterminal has exactly one operator. For a
 nonterminal of sort K, it must accept two K operands, return K and never
 reject. `fold_total` proves this for every intermediate accumulator given
@@ -161,7 +161,7 @@ and agreement with a particular graph are still checked per input.
 ## Specify operations
 
 Index `rules` by zero-based production IDs from the first typed snapshot.
-The checker evaluates one expression per reached production, in original
+The verifier evaluates one expression per reached production, in original
 postorder. Child indices count every original right-hand-side symbol from
 the left, starting at zero, even if a value or location was optimized away.
 An unknown or duplicate rule, a bad child index, a missing action on a
@@ -205,9 +205,9 @@ before the first token. A parent covers its first through last occupied
 children. These are explicit range semantics. A custom Rust location type
 must agree with this model to compare its output.
 
-For `--check-values` select `--prefix K`, `--all` or `--single`. The
+For `values` select `--prefix K`, `--all` or `--single`. The
 [syntax search](Paths.md#order-ambiguity-and-exhaustion) still visits the
-earlier paths. The checker restores each needed source tree and applies the
+earlier paths. The verifier restores each needed source tree and applies the
 consumer's expressions. Only a checked rejection removes a path. Missing
 evidence or exhausted budgets fail the request, including for a zero-length
 prefix that still needs a first success. Later branches are unnecessary for
@@ -222,14 +222,14 @@ process. Restrict resources separately for untrusted inputs.
 [ActionSpec](RustyLR/ActionSpec.lean) proves that a value consumes every
 step and that rejection follows a successful prefix ending at a rejecting
 reduction. [ActionResults](RustyLR/ActionResults.lean) connects these
-judgments to the restored production tree. Its ordered checker keeps errors
+judgments to the restored production tree. Its ordered verifier keeps errors
 in the stream until the requested prefix has been checked. It never treats
 a producer's rejection flag as a proof.
 
-## Check a merge graph
+## Verify a merge graph
 
 An ordinary path supplies only one participant. For [`%merge`](../SYNTAX.md#merge)
-ask the checker to build or verify a graph from **all** syntax occurrences.
+ask the verifier to build or verify a graph from **all** syntax occurrences.
 The independent policy contains an `actions` specification as above and a
 `merges` list keyed by zero-based nonterminal index in the original typed
 grammar. Give exactly one operator for each marked nonterminal, including
@@ -237,7 +237,7 @@ grammar. Give exactly one operator for each marked nonterminal, including
 next participant. Operators cannot contain `"reject"`.
 
 For example, count the two groupings of `n+n+n`. Run from the repository
-root with [the checker and CLI](README.md#verify-a-grammar) built.
+root with [the verifier and CLI](README.md#verify-a-grammar) built.
 
 ```sh
 out=target/certificates
@@ -267,8 +267,8 @@ cat > "$out/sum-policy.json" <<'JSON'
   "merges": [{"id":0,"expr":{"add":{"left":{"child":{"index":0}},"right":{"child":{"index":1}}}}}]
 }
 JSON
-"$RUSTYLR_CHECKER" --emit-merges "$out/sum.json" "$out/sum-input.json" "$out/sum-policy.json" > "$out/graph.json"
-"$RUSTYLR_CHECKER" --check-merges "$out/sum.json" "$out/sum-input.json" "$out/sum-policy.json" "$out/graph.json"
+target/debug/rustylr verify emit-merges "$out/sum.json" "$out/sum-input.json" "$out/sum-policy.json" > "$out/graph.json"
+target/debug/rustylr verify merges "$out/sum.json" "$out/sum-input.json" "$out/sum-policy.json" "$out/graph.json"
 ```
 
 Expect `Certified specified merge graph` and one integer result of 2.
@@ -299,12 +299,12 @@ folds. It requires strictly increasing, in-range sample IDs at each node.
 Every source walk must find its samples, and every stored sample in
 every node must occur in a walk. A node cannot be empty or duplicate a
 key. `Merging.Selection` specifies which attempts failed, which paths
-stayed live and which path first contributed a shape. The checker
+stayed live and which path first contributed a shape. The verifier
 indexes keys, samples, roots and live memberships. `Merging.cache_eq`
 relates the row index to ordinary list lookup.
 This is a specified source-level order. Rust permits [other fold
 orders](../SYNTAX.md#when-merging-happens). No Rust execution or physical
-stack sharing is attested. The checker refuses cyclic dependencies and
+stack sharing is attested. The verifier refuses cyclic dependencies and
 distinct addresses restored to identical entire source postorders. It
 does not combine this profile with panic recovery.
 
@@ -314,6 +314,6 @@ expression evaluation or report size. The path count can be exponential.
 Packing retains one sample per visited node and path. Scheduling can
 still rescan unresolved nodes and their dependencies.
 
-After [building the checker](README.md#build-and-replay), run
+After [building the verifier](README.md#build-and-replay), run
 `python3 -B verification/merges.py target/debug/rustylr` for comparisons
 with generated parsers and mutations of the graph, participants and values.

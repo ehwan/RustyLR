@@ -46,7 +46,7 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
             --target "wasm32-unknown-unknown,$TARGET"
       - run: python -B -m unittest discover -s scripts/dist
-      - name: Build and test the extracted pair
+      - name: Build and test rustylr and rustylr-verify from the archive
         env:
           RUSTYLR_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: python -B scripts/dist/build.py
@@ -83,13 +83,13 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           linux="rustylr-$TAG-linux-x86_64.tar.gz"
           windows="rustylr-$TAG-windows-x86_64.zip"
-          check_bundle() {
+          verify_bundle() {
             local dir="$1" name="$2"
             (cd "$dir" && sha256sum "$name" | cmp - "$name.sha256")
             cp "$dir/$name" "$name"
           }
-          check_bundle dist-linux-x86_64 "$linux"
-          check_bundle dist-windows-x86_64 "$windows"
+          verify_bundle dist-linux-x86_64 "$linux"
+          verify_bundle dist-windows-x86_64 "$windows"
           sha256sum "$linux" "$windows" > SHA256SUMS
           verify_ref() {
             local commit

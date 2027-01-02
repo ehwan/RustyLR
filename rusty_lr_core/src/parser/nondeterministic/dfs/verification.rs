@@ -1,4 +1,4 @@
-//! Test-only observations for the Lean recovery checker. Read the actual
+//! Test-only observations for the Lean recovery verifier. Read the actual
 //! storage order. Exercise destructive operations only on independent copies.
 
 use super::*;

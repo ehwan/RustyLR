@@ -150,7 +150,7 @@ set_option maxHeartbeats 3000000
 
 open Lookahead
 
--- The checker stores predecessor lists in a hash map. Expose just a
+-- The verifier stores predecessor lists in a hash map. Expose just a
 -- lookup as a fold for kernel evaluation, retaining the insertion order.
 private def arcs (rows : Array State) : List (Nat × Nat) :=
   (List.range rows.size).flatMap fun q =>

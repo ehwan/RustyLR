@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, ROOT, run
+from verify import VERIFIER, ROOT, run
 
 
 def check_runs(cert, executions, directory, controls):
@@ -18,7 +18,7 @@ def check_runs(cert, executions, directory, controls):
 
     def verify(execution, reject=False):
         report.write_text(json.dumps(execution))
-        result = run(CHECKER, "--check-bootstrap", cert, report, reject=reject)
+        result = run(VERIFIER, "bootstrap", cert, report, reject=reject)
         if not reject and result.stdout.strip() != b"Certified bootstrap execution":
             raise RuntimeError("missing bootstrap acknowledgement")
 

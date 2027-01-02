@@ -23,7 +23,7 @@ syn = { version = "3.0", features = ["extra-traits", "full", "visit"] }
 default = []
 # Carry source occurrences and list roles through Playground table optimization.
 playground-bindings = []
-# The browser can compare snapshots without the native checker.
+# The browser can compare snapshots without the native verifier.
 certificate-data = ["dep:serde_json"]
 verification = ["certificate-data", "rusty_lr_core/verification"]
 # Exercise every intermediate grammar in the generator's own unit tests.

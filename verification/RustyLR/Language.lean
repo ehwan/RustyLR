@@ -81,7 +81,7 @@ theorem derives_iff {g : Grammar} {i : Nat} {w : Word} :
   exact fun _ _ h => h.mono (least_closed g)
 
 /-- Explicit tree height. A derivation at height n+1 can only use
-    children of height at most n. No finite height is fixed by the checker. -/
+    children of height at most n. No finite height is fixed by the verifier. -/
 def bounded (g : Grammar) : Nat → Val
   | 0 => fun _ _ => False
   | n + 1 => fun i => Holds (bounded g n) (rules g i)

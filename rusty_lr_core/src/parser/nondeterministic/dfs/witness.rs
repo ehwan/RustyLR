@@ -1,12 +1,12 @@
 //! Record only the choices made on the current branch. Parser tables and
-//! input are independent arguments to the Lean checker.
+//! input are independent arguments to the Lean verifier.
 use super::*;
 use alloc::alloc::{Allocator, Global};
 use core::fmt;
 
 /// Unchecked syntax evidence for one accepting occurrence.
 ///
-/// `Display` writes the version 1 JSON consumed by `rustylr-check --check-path`.
+/// `Display` writes the version 1 JSON consumed by `rustylr verify path`.
 /// The input, expected start and generator certificate must be supplied
 /// independently. This evidence does not verify a Rust action or its result.
 #[derive(Debug, Clone)]

@@ -2,4 +2,4 @@ rusty_lr_executable/src/browser/viewer.js -text -diff linguist-generated=true
 rusty_lr_executable/src/browser/viewer-name.txt -text
 research/semantic-stack/check.sh text eol=lf
 scripts/bootstrap_test.sh text eol=lf
-verification/recovery/check.sh text eol=lf
+verification/recovery/verify.sh text eol=lf

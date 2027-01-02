@@ -9,13 +9,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check_bundle import check_bundle
+from verify_bundle import verify_bundle
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-CHECKER = Path(os.environ.get("RUSTYLR_CHECKER", HERE / ".lake/build/bin/rustylr-check"))
-if os.name == "nt" and not CHECKER.suffix:
-    CHECKER = CHECKER.with_suffix(".exe")
+VERIFIER = Path(os.environ.get("RUSTYLR_VERIFY", HERE / ".lake/build/bin/rustylr-verify"))
+if os.name == "nt" and not VERIFIER.suffix:
+    VERIFIER = VERIFIER.with_suffix(".exe")
 
 
 def run(*args, reject=False, data=None, env=None):
@@ -27,12 +27,12 @@ def run(*args, reject=False, data=None, env=None):
 
 def reject_at(document, expected, *, depth=False):
     data = json.dumps(document).encode()
-    result = run(CHECKER, data=data, reject=True)
+    result = run(VERIFIER, data=data, reject=True)
     if expected not in result.stderr.decode():
         raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
     if depth:
         # A bad certificate takes precedence over an impossible budget.
-        report = run(CHECKER, "--stack-depth", "--limit", "0", "0", data=data, reject=True)
+        report = run(VERIFIER, "stack-depth", "--limit", "0", "0", data=data, reject=True)
         if report.stdout or report.stderr != result.stderr:
             raise RuntimeError("Depth report bypassed certificate rejection")
 
@@ -40,15 +40,15 @@ def reject_at(document, expected, *, depth=False):
 def stack_depth(cli, tmp, certificates):
     """A complete replay with an optional logical frame budget."""
     def report(path, fixed, rate, *args):
-        result = run(CHECKER, "--stack-depth", *args, path)
+        result = run(VERIFIER, "stack-depth", *args, path)
         if json.loads(result.stdout) != {"fixed": fixed, "perToken": rate}:
             raise RuntimeError(f"Wrong stack bound for {path.name}: {result.stdout!r}")
         return result.stdout
 
-    help_text = run(CHECKER, "--help", data=b"").stdout
-    if b"--stack-depth" not in help_text or b"--limit TOKENS FRAMES" not in help_text:
+    help_text = run(VERIFIER, "--help", data=b"").stdout
+    if b"stack-depth" not in help_text or b"--limit TOKENS FRAMES" not in help_text:
         raise RuntimeError("Missing stack depth usage")
-    missing = run(CHECKER, "--stack-depth", tmp / "missing.json", reject=True)
+    missing = run(VERIFIER, "stack-depth", tmp / "missing.json", reject=True)
     if missing.stdout or b"cannot read certificate" not in missing.stderr:
         raise RuntimeError("An unreadable file must not produce a report")
 
@@ -80,12 +80,12 @@ A: ; B: ; C: ; D: ;
     report(certificates["dfs_folded"], 3, 1)
     active = tmp / "--active.json"
     data = active.read_bytes()
-    if run(CHECKER, data=data).stdout:
-        raise RuntimeError("The ordinary checker must be silent")
+    if run(VERIFIER, data=data).stdout:
+        raise RuntimeError("The ordinary verifier must be silent")
     # Use a token count beyond machine width to catch accidental wrapping.
     tokens = 2**64 + 1
     frames = 3 + 5 * tokens
-    limit = (CHECKER, "--stack-depth", "--limit", str(tokens))
+    limit = (VERIFIER, "stack-depth", "--limit", str(tokens))
     if run(*limit, str(frames), data=data).stdout != reports["active"]:
         raise RuntimeError("A passing budget changed the report")
     below = subprocess.run([*limit, str(frames - 1), "--", active.name], cwd=tmp, capture_output=True)
@@ -93,7 +93,7 @@ A: ; B: ; C: ; D: ;
         raise RuntimeError("Expected a conservative budget failure")
     for flags in [("--fragment",), ("--limit", "1"), ("--limit", "-1", "4"),
                   ("--limit", "0", "NaN"), ("--limit", "1", "4", "a", "b")]:
-        bad = subprocess.run([CHECKER, "--stack-depth", *flags], input=data, capture_output=True)
+        bad = subprocess.run([VERIFIER, "stack-depth", *flags], input=data, capture_output=True)
         if bad.returncode != 2 or bad.stdout or b"usage:" not in bad.stderr:
             raise RuntimeError(f"Expected usage error for {flags}")
     reject_at(json.loads(data)[-1:], "unsupported generator certificate version", depth=True)
@@ -223,7 +223,7 @@ def class_mutations(cli, tmp):
     def mutate(expected, edit):
         bad = deepcopy(encoding)
         edit(bad["continuation"])
-        result = run(CHECKER, "--fragment", data=json.dumps([["encoding", bad]]).encode(),
+        result = run(VERIFIER, "--fragment", data=json.dumps([["encoding", bad]]).encode(),
                      reject=True)
         if expected not in result.stderr.decode():
             raise RuntimeError(f"Expected {expected!r}, got {result.stderr.decode()[-300:]}")
@@ -567,7 +567,7 @@ def early_mutations(records, calculator, sparse, optional, chain, inline, ties, 
 
 
 def ambiguity_replay(cli, tmp):
-    """Exercise the normal generator and the standalone checker on a real diagnostic."""
+    """Exercise the normal generator and the standalone verifier on a real diagnostic."""
     grammar = ROOT / "example/diagnostics/multiple.rustylr"
     cert = tmp / "ambiguity.json"
     args = cli, grammar, tmp / "ambiguity.rs"
@@ -575,11 +575,11 @@ def ambiguity_replay(cli, tmp):
     if os.name == "posix":
         # Ordinary generation must check these same bytes without an export flag.
         capture = tmp / "ordinary.json"
-        probe = tmp / "observe-checker"
-        probe.write_text('#!/bin/sh\ncat > "$CAPTURE"\nexec "$CHECKER" "$@" < "$CAPTURE"\n')
+        probe = tmp / "observe-verifier"
+        probe.write_text('#!/bin/sh\ncat > "$CAPTURE"\nexec "$VERIFIER" "$@" < "$CAPTURE"\n')
         probe.chmod(0o755)
-        run(*args, env=dict(os.environ, RUSTYLR_CHECKER=str(probe),
-                            CAPTURE=str(capture), CHECKER=str(CHECKER)))
+        run(*args, env=dict(os.environ, RUSTYLR_VERIFY=str(probe),
+                            CAPTURE=str(capture), VERIFIER=str(VERIFIER)))
         envelope = capture.read_bytes()
         if not envelope.endswith(b"," + cert.read_bytes() + b"]"):
             raise RuntimeError("Ordinary generation checked different ambiguity evidence")
@@ -608,17 +608,17 @@ def ambiguity_replay(cli, tmp):
                 del bad["rows"][0]["probe"]
             else:
                 bad[field] = True
-            rejected = run(CHECKER, "--with-grammar-input", reject=True,
+            rejected = run(VERIFIER, "--with-grammar-input", reject=True,
                            data=json.dumps([bad, emitted]).encode())
             if rejected.stdout:
                 raise RuntimeError(f"acknowledged corrupt grammar input at {field}")
             if field == "model":
-                strict = run(CHECKER, "--with-grammar-input", "--require-unique", reject=True,
+                strict = run(VERIFIER, "--with-grammar-input", "--require-unique", reject=True,
                              data=json.dumps([bad, [emitted, None]]).encode())
                 if b"version mismatch" not in strict.stderr or b"Unknown" in strict.stderr:
                     raise RuntimeError("wrong diagnostic for an incompatible grammar parser")
-    run(CHECKER, cert)
-    if json.loads(run(CHECKER, "--stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
+    run(VERIFIER, cert)
+    if json.loads(run(VERIFIER, "stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
         raise RuntimeError("Wrong stack bound for the ambiguity example")
     run(*args, "--verify-certificate", cert)
     records = json.loads(cert.read_bytes())
@@ -658,20 +658,20 @@ def contract_policy(args, tmp, env, log, silent, cert, previous):
         assert log.read_text().splitlines() == [expected]
         silent.write_text("#!/bin/sh\ncat > /dev/null\necho 'Certified grammar input and generation'\n")
         failed = run(*args, *gate, *flags, "--emit-certificate", cert,
-                     env=dict(env, CHECKER=str(silent)), reject=True)
+                     env=dict(env, VERIFIER=str(silent)), reject=True)
         assert b"did not confirm the action contract" in failed.stderr, failed.stderr[-720:]
         if flags:
             # Confirm only the contract. Earlier checks must still be acknowledged.
             silent.write_text("#!/bin/sh\ncat >/dev/null\necho 'Certified grammar input and generation"
                               " with action contract'\n")
-            run(*args, *gate, *flags, "--emit-certificate", cert, env=dict(env, CHECKER=str(silent)),
+            run(*args, *gate, *flags, "--emit-certificate", cert, env=dict(env, VERIFIER=str(silent)),
                 reject=True)
     # Low-level generation from GrammarArgs has no live grammar report.
     records = json.loads(cert.read_bytes())
     raw = json.dumps([contract.read_text(), records]).encode()
-    answer = run(CHECKER, "--with-action-contract", data=raw)
+    answer = run(VERIFIER, "--with-action-contract", data=raw)
     assert answer.stdout.strip() == b"Certified with action contract"
-    bad_flags = subprocess.run([CHECKER, "--with-action-contract", "--with-action-contract"],
+    bad_flags = subprocess.run([VERIFIER, "--with-action-contract", "--with-action-contract"],
                                input=raw, capture_output=True)
     assert bad_flags.returncode == 2 and not bad_flags.stdout
     assert previous == (args[2].read_bytes(), cert.read_bytes())
@@ -701,7 +701,7 @@ def contract_policy(args, tmp, env, log, silent, cert, previous):
     req = tmp / "calc-input.json"
     req.write_text(json.dumps(request))
     contract.write_text(json.dumps(case))
-    answers = json.loads(run(CHECKER, "--emit-values", cert, req, contract).stdout)
+    answers = json.loads(run(VERIFIER, "emit-values", cert, req, contract).stdout)
     assert len(answers) == 1 and answers[0]["result"]["value"] == signed(14)
     print("Checked action contracts during generation, combined proofs and calculator evaluation")
 
@@ -711,14 +711,14 @@ def generation_policy(cli, tmp):
     grammar = ROOT / "example/calculator/src/parser.rustylr"
     parser = tmp / "policy.rs"
     cert = tmp / "policy.json"
-    missing = dict(os.environ, RUSTYLR_CHECKER=str(tmp / "absent"))
+    missing = dict(os.environ, RUSTYLR_VERIFY=str(tmp / "absent"))
     args = cli, grammar, parser
     skipped = b"RustyLR skipped verification"
     warning = run(*args, env=missing).stderr
     if (warning.count(skipped) != 1 or b"PATH" not in warning
             or b"https://github.com/ehwan/RustyLR/releases" not in warning
-            or b"verification/README.md#install-the-checker" not in warning):
-        raise RuntimeError("expected one warning with a link to the checker setup")
+            or b"verification/README.md#install-the-verifier" not in warning):
+        raise RuntimeError("expected one warning with a link to the verifier setup")
     run(*args, "--check", env=missing)
     original = parser.read_bytes()
     cert.write_bytes(b"previous")
@@ -728,10 +728,10 @@ def generation_policy(cli, tmp):
                   ["--emit-certificate", cert],
                   ["--verify-certificate", cert]):
         failed = run(*args, *flags, env=missing, reject=True)
-        if b"RUSTYLR_CHECKER" not in failed.stderr:
-            raise RuntimeError("failed for a reason other than the missing checker")
+        if b"RUSTYLR_VERIFY" not in failed.stderr:
+            raise RuntimeError("failed for a reason other than the missing verifier")
     # An existing directory cannot be executed. Never downgrade this error.
-    broken = dict(os.environ, RUSTYLR_CHECKER=str(tmp))
+    broken = dict(os.environ, RUSTYLR_VERIFY=str(tmp))
     run(*args, env=broken, reject=True)
     if cert.read_bytes() != b"previous" or parser.read_bytes() != original:
         raise RuntimeError("failed verification changed the outputs")
@@ -742,18 +742,18 @@ def generation_policy(cli, tmp):
     reject.write_text("#!/bin/sh\nexit 1\n")
     reject.chmod(0o755)
     log = tmp / "checks"
-    wrapper = tmp / "checker"
+    wrapper = tmp / "verifier"
     wrapper.write_text("""#!/bin/sh
 if [ "$RUSTYLR_TEST_CLIENT" = macro ]; then
     echo macro "$@" >> "$LOG"
-    exec "$MACRO_CHECKER" "$@"
+    exec "$MACRO_VERIFIER" "$@"
 fi
 echo checked "$@" >> "$LOG"
-exec "$CHECKER" "$@"
+exec "$VERIFIER" "$@"
 """)
     wrapper.chmod(0o755)
-    env = dict(os.environ, RUSTYLR_CHECKER=str(wrapper), LOG=str(log), CHECKER=str(CHECKER),
-               RUSTYLR_TEST_CLIENT="", MACRO_CHECKER=str(CHECKER))
+    env = dict(os.environ, RUSTYLR_VERIFY=str(wrapper), LOG=str(log), VERIFIER=str(VERIFIER),
+               RUSTYLR_TEST_CLIENT="", MACRO_VERIFIER=str(VERIFIER))
     for flags in ([], ["--require-verification"], ["--require-unique"],
                   ["--require-path-equivalence"], ["--require-path-equivalence", "--require-unique"],
                   ["--emit-certificate", cert],
@@ -769,20 +769,20 @@ exec "$CHECKER" "$@"
             raise RuntimeError(f"expected one complete verification for {flags}")
     # Low-level generation must receive a positive answer even without
     # a parser report. Ordinary file replay stays silent.
-    assert run(CHECKER, "--check-generation", data=cert.read_bytes()).stdout.strip() == b"Certified generation"
-    assert not run(CHECKER, cert).stdout
-    bad = subprocess.run([CHECKER, "--check-generation", "--with-grammar-input"],
+    assert run(VERIFIER, "--verify-generation", data=cert.read_bytes()).stdout.strip() == b"Certified generation"
+    assert not run(VERIFIER, cert).stdout
+    bad = subprocess.run([VERIFIER, "--verify-generation", "--with-grammar-input"],
                          input=cert.read_bytes(), capture_output=True)
     assert bad.returncode == 2 and not bad.stdout
-    run(CHECKER, "--check-generation", data=b"[]", reject=True)
-    # A checker predating the protocol might exit successfully without
+    run(VERIFIER, "--verify-generation", data=b"[]", reject=True)
+    # A verifier predating the protocol might exit successfully without
     # confirming both checks. No parser or certificate may be installed.
-    silent = tmp / "silent-checker"
+    silent = tmp / "silent-verifier"
     silent.write_text("#!/bin/sh\ncat > /dev/null\n")
     silent.chmod(0o755)
     previous = parser.read_bytes(), cert.read_bytes()
     for flags in ([], ["--require-verification"], ["--emit-certificate", cert]):
-        failed = run(*args, *flags, env=dict(env, CHECKER=str(silent)), reject=True)
+        failed = run(*args, *flags, env=dict(env, VERIFIER=str(silent)), reject=True)
         if (b"did not confirm the grammar input" not in failed.stderr
                 or previous != (parser.read_bytes(), cert.read_bytes())):
             raise RuntimeError("failed open on a missing grammar-input acknowledgement")
@@ -793,15 +793,15 @@ exec "$CHECKER" "$@"
         (["--require-path-equivalence", "--require-unique"], " with path equivalence"),
     ]:
         silent.write_text(f"#!/bin/sh\ncat > /dev/null\necho 'Certified grammar input and generation{old}'\n")
-        run(*args, *flags, "--emit-certificate", cert, env=dict(env, CHECKER=str(silent)), reject=True)
+        run(*args, *flags, "--emit-certificate", cert, env=dict(env, VERIFIER=str(silent)), reject=True)
         if previous != (parser.read_bytes(), cert.read_bytes()):
             raise RuntimeError("installed output after a partial acknowledgement")
     contract_policy(args, tmp, env, log, silent, cert, previous)
     # Reject valid input to show that a failed check prevents replacement.
     parser.write_bytes(b"untouched")
-    run(*args, env=dict(env, CHECKER=str(reject)), reject=True)
+    run(*args, env=dict(env, VERIFIER=str(reject)), reject=True)
     if parser.read_bytes() != b"untouched":
-        raise RuntimeError("published a parser after checker failure")
+        raise RuntimeError("published a parser after verifier failure")
     mixed_consumer(tmp, grammar, env, log, reject)
 
 
@@ -828,7 +828,7 @@ rusty_lr = {{ path = {dep}, features = ["build"] }}
     legacy.write_text(grammar.read_text().replace("%%", "%%\n%lalr;", 1))
     (app / "build.rs").write_text(f"""
 fn main() {{
-    println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");
+    println!("cargo::rerun-if-env-changed=RUSTYLR_VERIFY");
     println!("cargo::rustc-env=RUSTYLR_TEST_CLIENT=macro");
     println!("cargo::rerun-if-env-changed=TEST_REQUIRE_UNIQUE");
     println!("cargo::rerun-if-env-changed=TEST_REQUIRE_EQUIVALENCE");
@@ -878,7 +878,7 @@ fn main() {{
     if initial.stderr.count(b"`%lalr;` is no longer supported") != 3:
         raise RuntimeError(f"expected three compatibility warnings\n{initial.stderr.decode()[-1200:]}")
     if log.read_text().splitlines() != ["checked --with-grammar-input"]:
-        raise RuntimeError("expected only the build script to run the checker")
+        raise RuntimeError("expected only the build script to run the verifier")
     source.write_text(source.read_text() + expansion("lr1_with_verification"))
     log.write_text("")
     run(*cmd, env=env)
@@ -906,10 +906,10 @@ fn main() {{
                 or b"proc macro panicked" in result.stderr):
             raise RuntimeError(result.stderr.decode()[-1200:])
 
-    rejected(dict(env, MACRO_CHECKER=str(reject)), b"lr1_with_verification!")
-    # A changed checker location forces the build script to run first.
-    rejected(dict(env, RUSTYLR_CHECKER=str(reject)), b"failed to run custom build command")
-    absent = dict(env, RUSTYLR_CHECKER=str(tmp / "absent"))
+    rejected(dict(env, MACRO_VERIFIER=str(reject)), b"lr1_with_verification!")
+    # A changed verifier location forces the build script to run first.
+    rejected(dict(env, RUSTYLR_VERIFY=str(reject)), b"failed to run custom build command")
+    absent = dict(env, RUSTYLR_VERIFY=str(tmp / "absent"))
     if run(*cmd, env=absent).stderr.count(b"RustyLR skipped verification") != 2:
         raise RuntimeError("expected warnings for the build script and explicit macro only")
 
@@ -947,7 +947,7 @@ Never: 't' Never;
         run(cli, grammar, tmp / "empty-set.rs", "--optimize", mode,
             "--require-verification", "--emit-certificate", path)
         records = json.loads(path.read_bytes())
-        run(CHECKER, path)
+        run(VERIFIER, path)
         if records[2][0] != "emptySets":
             raise RuntimeError("Missing original grammar before empty set lowering")
         reject_at(records[:2] + records[3:], "missing or unexpected empty set evidence")
@@ -989,7 +989,7 @@ def query_certificates(cli, tmp):
             grammar.write_text("%%\n" + body)
             cert = tmp / f"{name}.json"
             run(cli, grammar, tmp / f"{name}.rs", "--no-format", "--emit-certificate", cert)
-            run(CHECKER, cert)
+            run(VERIFIER, cert)
             files[name] = cert
 
     # The ordinary input budget omits empty pushes triggered only by error.
@@ -1002,7 +1002,7 @@ A: ; B: ; C: ; D: ;
 """)
     cert = tmp / "error_depth.json"
     run(cli, "--optimize", "none", "--emit-certificate", cert, grammar, tmp / "error_depth.rs")
-    if json.loads(run(CHECKER, "--stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
+    if json.loads(run(VERIFIER, "stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
         raise RuntimeError("Unexpected budget for the error-only reductions")
     files["error_depth"] = cert
     return files
@@ -1048,7 +1048,7 @@ def classifier_mutations(files):
 
 
 def main(cli, tmp):
-    check_bundle(cli, CHECKER)
+    verify_bundle(cli, VERIFIER)
     generation_policy(cli, tmp)
     ambiguity = ambiguity_replay(cli, tmp)
     empty_set_mutations(cli, tmp)
@@ -1277,7 +1277,7 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
         rust = tmp / f"{name}.rs"
         generate = (cli, *options, ROOT / grammar, rust)
         run(*generate, "--emit-certificate", cert)
-        run(CHECKER, cert)
+        run(VERIFIER, cert)
         run(*generate, "--verify-certificate", cert)
         certificates[name] = cert
 
@@ -1300,7 +1300,7 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
                     certificates["real-fork"], certificates["eof-fork"],
                     certificates["counted"]], cwd=HERE, check=True)
 
-    # The file checker must reject broken links even when each swapped
+    # The file verifier must reject broken links even when each swapped
     # section would be a perfectly good witness for another grammar.
     def read(name):
         return json.loads(certificates[name].read_bytes())
@@ -1351,7 +1351,7 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
     lr_mutations(read("minimal"), read("dense"), read("choices"))
     # Verify both sides of the counted boundary in a complete certificate.
     counted_doc = read("counted")
-    run(CHECKER, "--stack-depth", certificates["counted"])
+    run(VERIFIER, "stack-depth", certificates["counted"])
     reject_at([r for r in counted_doc if r[0] != "counted"], "missing counted witness")
     dict(counted_doc)["counted"]["actions"][0] ^= 1
     # Counted layout is checked after DFS. A tentative bound must stay private.
@@ -1407,8 +1407,8 @@ S: S 'a' S | S 'b' S | S 'c' S | S 'd' S | 'x';
     rule["rhs"].pop()
     invalid.append(damaged)
     for records in invalid:
-        run(CHECKER, data=json.dumps(records).encode(), reject=True)
-    run(CHECKER, data=b"[", reject=True)
+        run(VERIFIER, data=json.dumps(records).encode(), reject=True)
+    run(VERIFIER, data=b"[", reject=True)
     print(f"Rejected {len(invalid) + 1} malformed or disconnected certificates")
 
     # Replay must bind evidence and generated bytes, without repairing them.
