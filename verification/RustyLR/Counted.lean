@@ -267,6 +267,34 @@ def counter (r : Region) : List Nat → Nat → Option Trace
     if n < r.field.max && k == r.field.key then counter r ks (n+1)
     else finish n k (exterior r n k)
 
+/-- A successful counter visit reads exactly the matching prefix and
+    the next lookahead. The rest of the caller's input is irrelevant. -/
+theorem stopped {r : Region} {start n look : Nat} {v : Value} {input : List Nat}
+    (ok : counter r input start = some (.stop n look (some v))) :
+    start ≤ n ∧ v = result r.field n ∧ (n < r.field.max → look ≠ r.field.key) ∧
+    counter r (input.take (n-start+1)) start = some (.stop n look (some v)) := by
+  induction input generalizing start with
+  | nil => simp [counter] at ok
+  | cons k ks ih =>
+    rw [counter] at ok
+    split at ok
+    · rename_i cont
+      obtain ⟨le,value,stop,short⟩ := ih ok
+      refine ⟨by omega,value,stop,?_⟩
+      rw [show n-start+1 = n-(start+1)+1+1 by omega, List.take_succ_cons, counter,
+        ite_eq_left cont]
+      exact short
+    · rename_i stop
+      have before := ok
+      unfold exterior handoff at ok
+      dsimp only at ok
+      split at ok <;> simp only [finish, Option.some.injEq, Trace.stop.injEq,
+        reduceCtorEq, and_false] at ok
+      · obtain ⟨rfl,rfl,rfl⟩ := ok
+        refine ⟨Nat.le_refl _,rfl,by simpa using stop,?_⟩
+        rw [Nat.sub_self,Nat.zero_add,List.take_succ_cons,counter,ite_eq_right stop]
+        exact before
+
 theorem walk_sound {r : Region} {n fuel : Nat} {s : Stack}
     (ok : walk r fuel n s = true) (bound : n+fuel = r.field.max)
     (input : List Nat) (legal : ∀ k ∈ input, k ∈ alphabet r.source) :
@@ -545,11 +573,152 @@ theorem resume_sound {r : Region} {m : Nat} (ok : replay r = true)
   exact fun input legal cap =>
     (walk_sound next (by omega) input legal).trans (projection_sound _ _ cap bound)
 
+def phase (f : Field) (exit n : Nat) : Nat :=
+  match project f n with
+  | .early _ => f.early
+  | .ready _ => f.openRow
+  | .full => exit
+
+/-- The compiled batch arm runs before ordinary action dispatch. The
+    first shift establishes a slot. A discarded run can consume additional
+    matching tokens before publishing the row. Counts reset at the upper
+    bound, even if a chunk ends there. -/
+def dispatch (f : Field) (src dst row offset key extra : Nat) : Option (Nat × Nat) :=
+  if (row == src || row == f.early || row == f.openRow) && key == f.key then
+    let first := row != f.early && row != f.openRow
+    let n := (if first then 0 else offset) + 1 + extra
+    let next := if n == f.max then dst else if n < f.min then f.early else f.openRow
+    some (next, if n == f.max then 0 else n)
+  else none
+
+def position (f : Field) (dst n : Nat) := (phase f dst n, if n == f.max then 0 else n)
+
+/-- A miss can commit a private reduction before reporting the caller's
+    expected symbols. This does not consume the pending token. -/
+def commitMiss (f : Field) (dst row offset key : Nat) : Nat × Nat :=
+  if row == f.openRow && f.failedReturns.contains key then (dst,0) else (row,offset)
+
+/-- Obligations at the physical rows, independent of any particular
+    call, length, input or packing of a retained value. -/
+structure Rows (p : Plan) (width : Nat) (f : Field) (src dst : Nat) : Prop where
+  entry : p.image[f.entry]? = some (some src)
+  exit : p.image[f.exit]? = some (some dst)
+  separate : src ≠ f.early ∧ src ≠ f.openRow ∧ dst ≠ f.early ∧ dst ≠ f.openRow
+  failed : ∀ k ∈ f.failedReturns.toList, k < width ∧ k ≠ f.key ∧ p.actions[dst*width+k]? = some 0
+  first : phase f dst 1 = f.early
+  positive : 1 ≤ f.min
+  bounds : f.min < f.max
+  key : f.key < width
+  initial : p.actions[src*width+f.key]? = some (shiftWord 1 f.early f.keep)
+  early : p.actions[f.early*width+f.key]? = some (shiftWord 1 f.openRow f.keep)
+  ready : p.actions[f.openRow*width+f.key]? = some (shiftWord 1 f.openRow f.keep)
+  full : p.actions[dst*width+f.key]? = some 0
+  other : ∀ k < width, k ≠ f.key → ∃ w, p.actions[dst*width+k]? = some w ∧
+    p.actions[f.openRow*width+k]? = some w ∧
+    p.actions[f.early*width+k]? = some (if 1 < f.min then 0 else w)
+
+def verifyRows (p : Plan) (width : Nat) (f : Field) : Bool :=
+  match p.image[f.entry]?, p.image[f.exit]? with
+  | some (some src), some (some dst) =>
+    let shift := some (shiftWord 1 f.openRow f.keep)
+    (src != f.early && src != f.openRow && dst != f.early && dst != f.openRow) &&
+      (f.failedReturns.toList.all fun k =>
+        k < width && k != f.key && p.actions[dst*width+k]? == some 0) &&
+      phase f dst 1 == f.early && 1 ≤ f.min && f.min < f.max && f.key < width &&
+      p.actions[src*width+f.key]? == some (shiftWord 1 f.early f.keep) &&
+      p.actions[f.early*width+f.key]? == shift && p.actions[f.openRow*width+f.key]? == shift &&
+      p.actions[dst*width+f.key]? == some 0 && (List.range width).all fun k =>
+        k == f.key || p.actions[dst*width+k]?.any fun w =>
+          p.actions[f.openRow*width+k]? == some w &&
+          p.actions[f.early*width+k]? == some (if 1 < f.min then 0 else w)
+  | _,_ => false
+
+theorem verifyRows_sound {p width f} (ok : verifyRows p width f = true) :
+    ∃ src dst, Rows p width f src dst := by
+  unfold verifyRows at ok
+  split at ok <;> try contradiction
+  rename_i src dst entry exit
+  simp only [Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true,List.mem_range] at ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨sep,failed⟩,first⟩,lo⟩,hi⟩,key⟩,initial⟩,early⟩,ready⟩,full⟩,other⟩ := ok
+  refine ⟨src,dst,entry,exit,?_,?_,first,lo,hi,key,initial,early,ready,full,?_⟩
+  · simpa [and_assoc] using sep
+  · simpa [and_assoc] using failed
+  intro k lt ne
+  specialize other k lt
+  cases h : p.actions[dst*width+k]? with
+  | none => simp [ne,h] at other
+  | some w => exact ⟨w,rfl,by simpa [ne,h] using other⟩
+
+theorem Rows.enter {p width f src dst} (ok : Rows p width f src dst)
+    {extra : Nat} (bound : 1 + extra ≤ f.max) :
+    p.actions[src*width+f.key]? = some (shiftWord 1 f.early f.keep) ∧
+    dispatch f src dst src 0 f.key extra = some (position f dst (1+extra)) := by
+  refine ⟨ok.initial,?_⟩
+  obtain ⟨a,b,_⟩ := ok.separate
+  simp only [dispatch,position,phase,project]
+  by_cases full : 1 + extra = f.max
+  · simp [a,b,full]
+  · have := Nat.lt_of_le_of_ne bound full
+    by_cases early : 1 + extra < f.min <;> simp [a,b,full,early]
+
+theorem Rows.loop {p width f src dst n} (ok : Rows p width f src dst)
+    (short : n < f.max) :
+    p.actions[phase f dst n * width + f.key]? = some (shiftWord 1 f.openRow f.keep) := by
+  unfold phase project
+  rw [ite_eq_right (by simpa using Nat.ne_of_lt short)]
+  by_cases h : n < f.min
+  · simpa only [ite_eq_left h] using ok.early
+  · simpa only [ite_eq_right h] using ok.ready
+
+theorem Rows.resume {p width f src dst n extra} (ok : Rows p width f src dst)
+    (bound : n+1+extra ≤ f.max) :
+    p.actions[phase f dst n * width + f.key]? = some (shiftWord 1 f.openRow f.keep) ∧
+    dispatch f src dst (phase f dst n) n f.key extra =
+      some (position f dst (n+1+extra)) := by
+  refine ⟨ok.loop (by omega),?_⟩
+  have active : phase f dst n = f.early ∨ phase f dst n = f.openRow := by
+    by_cases h : n < f.min <;> simp [phase,project,show n ≠ f.max by omega,h]
+  have taken : (phase f dst n == src || phase f dst n == f.early ||
+      phase f dst n == f.openRow) = true := by rcases active with h|h <;> simp [h]
+  have first : (phase f dst n != f.early && phase f dst n != f.openRow) = false := by
+    rcases active with h|h <;> simp [h]
+  rw [dispatch,taken,first]
+  by_cases full : n+1+extra = f.max
+  · simp [position,phase,project,full]
+  · by_cases early : n+1+extra < f.min <;> simp [position,phase,project,full,early]
+
+theorem Rows.tooShort {p width f src dst n k} (ok : Rows p width f src dst)
+    (positive : 0 < n) (short : n < f.min) (letter : k < width) (ne : k ≠ f.key) :
+    p.actions[phase f dst n * width + k]? = some 0 := by
+  have := ok.bounds
+  obtain ⟨_,_,_,early⟩ := ok.other k letter ne
+  simpa [phase,project,show n ≠ f.max by omega,short,show 1 < f.min by omega] using early
+
+theorem Rows.handoff {p width f src dst n k} (ok : Rows p width f src dst)
+    (lo : f.min ≤ n) (hi : n ≤ f.max) (letter : k < width) (stop : n < f.max → k ≠ f.key) :
+    p.actions[phase f dst n * width + k]? = p.actions[dst*width+k]? := by
+  by_cases eq : n = f.max
+  · simp [phase,project,eq]
+  obtain ⟨w,exit,ready,_⟩ := ok.other k letter (stop (by omega))
+  simp [phase,project,eq,Nat.not_lt_of_ge lo,ready,exit]
+
+theorem Rows.failedReturn {p width f src dst n k} (ok : Rows p width f src dst)
+    (lo : f.min ≤ n) (hi : n ≤ f.max) (bad : k ∈ f.failedReturns.toList) :
+    p.actions[phase f dst n * width + k]? = some 0 ∧
+    commitMiss f dst (phase f dst n) (position f dst n).2 k = (dst,0) := by
+  obtain ⟨lt,ne,zero⟩ := ok.failed k bad
+  refine ⟨(ok.handoff lo hi lt (fun _ => ne)).trans zero,?_⟩
+  have has : k ∈ f.failedReturns := by simpa using bad
+  by_cases full : n = f.max
+  · simp [commitMiss,position,phase,project,full]
+  · simp [commitMiss,phase,project,full,Nat.not_lt_of_ge lo,has]
+
 def check (g : Values.Snapshot) (e : Payload) (p : Plan) : Check Unit :=
   match layout g e p with
   | .error msg => .error msg
   | .ok () =>
-    if p.fields.toList.all (fun f => replay (region g e.source p f)) then .ok ()
+    if p.fields.toList.all (verifyRows p e.width) = false then .error "invalid counted phase rows"
+    else if p.fields.toList.all (fun f => replay (region g e.source p f)) then .ok ()
     else .error "counted field does not simulate LR execution"
 
 /-- Every accepted field agrees with its LR subtrace on every finite
@@ -563,6 +732,7 @@ theorem check_sound {g : Values.Snapshot} {e : Payload} {p : Plan}
   unfold check at ok
   split at ok
   · contradiction
+  split at ok <;> try contradiction
   split at ok
   · rename_i pass
     have h := List.all_eq_true.mp pass f present
@@ -581,6 +751,7 @@ def Valid (g : Values.Snapshot) (e : Payload) : Option Plan → Prop
   | none => e.packing ≠ "counted"
   | some p => e.packing = "counted" ∧ layout g e p = .ok () ∧
       (∀ f ∈ p.fields.toList, replay (region g e.source p f) = true) ∧
+      (∀ f ∈ p.fields.toList, ∃ src dst, Rows p e.width f src dst) ∧
       ∀ f ∈ p.fields.toList, ∀ input : List Nat, (∀ k ∈ input, k ∈ alphabet e.source) →
         ∀ cap : Nat, let r := region g e.source p f
         original r input 1 (start r) = drive r cap input (project f 1) (stored f cap 1)
@@ -596,7 +767,7 @@ theorem verify_sound {g : Values.Snapshot} {e : Payload} {plan : Option Plan}
   | some p =>
     simp only [verify] at ok
     split at ok
-    · refine ⟨by assumption,?_,?_,fun _ h xs legal => check_sound ok h xs legal⟩
+    · refine ⟨by assumption,?_,?_,?_,fun _ h xs legal => check_sound ok h xs legal⟩
       · unfold check at ok
         split at ok
         · contradiction
@@ -604,9 +775,16 @@ theorem verify_sound {g : Values.Snapshot} {e : Payload} {plan : Option Plan}
       · unfold check at ok
         split at ok
         · contradiction
+        split at ok <;> try contradiction
         split at ok
         · exact List.all_eq_true.mp (by assumption)
         · contradiction
+      · unfold check at ok
+        split at ok <;> try contradiction
+        split at ok <;> try contradiction
+        rename_i passed
+        have all : p.fields.toList.all (verifyRows p e.width) = true := by simpa using passed
+        exact fun _ h => verifyRows_sound (List.all_eq_true.mp all _ h)
     · contradiction
 
 end RustyLR.Counted

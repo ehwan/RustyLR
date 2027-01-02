@@ -231,21 +231,47 @@ fn ident_to_keyword(ident: Ident) -> Option<Lexed> {
     }
 }
 
+// The ordinary parser and LSP instantiate this with (). Only generation
+// collects the decisions of the *same* lexer and parser that produced the
+// GrammarArgs, including probes that caused a group to be split.
+pub(crate) trait Observe {
+    fn initial(&mut self, _context: &GrammarContext) {}
+    fn candidate(&mut self, _term: &Lexed) {}
+    fn probe(&mut self, _term: &Lexed, _answer: bool) {}
+    fn token(&mut self, _term: &Lexed) {}
+    fn shifted(&mut self, _context: &GrammarContext) {}
+}
+
+impl Observe for () {}
+
+fn can_feed(
+    observer: &mut impl Observe,
+    context: &mut GrammarContext,
+    term: &Lexed,
+) -> Result<bool, ParseError> {
+    let answer = context.try_can_feed(term)?;
+    observer.probe(term, answer);
+    Ok(answer)
+}
+
 fn feed_location(
+    observer: &mut impl Observe,
     context: &mut GrammarContext,
     term: Lexed,
     location: std::ops::Range<usize>,
 ) -> Result<(), ParseError> {
-    // The grammar lexer only needs fatal parse errors here. In GLR builds, successful feeds may
-    // carry pruned-branch diagnostics, but lexer fallback decisions are driven by `can_feed`.
-    context.feed_location(term, location).map(|_| ())
+    observer.token(&term);
+    context.feed_location(term, location)?;
+    observer.shifted(context);
+    Ok(())
 }
 
 /// lex & feed stream to parser
 /// For '%' directives and 'Group' variants,
 /// First tries to feed the Compound token
 /// if it failed, then feed the internal splitted tokens recursively
-pub fn feed_recursive(
+pub(crate) fn feed_recursive(
+    observer: &mut impl Observe,
     input: TokenStream,
     context: &mut GrammarContext,
     spans: &mut super::location::SpanManager,
@@ -260,14 +286,15 @@ pub fn feed_recursive(
                 let location = location..location + 1;
                 match ident_to_keyword(ident.clone()) {
                     Some(keyword) => {
-                        if context.try_can_feed(&keyword)? {
-                            feed_location(context, keyword, location)?;
+                        observer.candidate(&keyword);
+                        if can_feed(observer, context, &keyword)? {
+                            feed_location(observer, context, keyword, location)?;
                         } else {
-                            feed_location(context, Lexed::Ident(ident), location)?;
+                            feed_location(observer, context, Lexed::Ident(ident), location)?;
                         }
                     }
                     _ => {
-                        feed_location(context, Lexed::Ident(ident), location)?;
+                        feed_location(observer, context, Lexed::Ident(ident), location)?;
                     }
                 }
             }
@@ -276,30 +303,31 @@ pub fn feed_recursive(
                 let location = location..location + 1;
 
                 match punct.as_char() {
-                    ':' => feed_location(context, Lexed::Colon(punct), location)?,
-                    ';' => feed_location(context, Lexed::Semicolon(punct), location)?,
-                    '|' => feed_location(context, Lexed::Pipe(punct), location)?,
-                    '+' => feed_location(context, Lexed::Plus(punct), location)?,
-                    '*' => feed_location(context, Lexed::Star(punct), location)?,
-                    '?' => feed_location(context, Lexed::Question(punct), location)?,
-                    '^' => feed_location(context, Lexed::Caret(punct), location)?,
-                    '-' => feed_location(context, Lexed::Minus(punct), location)?,
-                    '=' => feed_location(context, Lexed::Equal(punct), location)?,
-                    '!' => feed_location(context, Lexed::Exclamation(punct), location)?,
-                    '.' => feed_location(context, Lexed::Dot(punct), location)?,
-                    '%' => feed_location(context, Lexed::Percent(punct), location)?,
-                    '$' => feed_location(context, Lexed::Dollar(punct), location)?,
-                    ',' => feed_location(context, Lexed::Comma(punct), location)?,
-                    _ => feed_location(context, Lexed::OtherPunct(punct), location)?,
+                    ':' => feed_location(observer, context, Lexed::Colon(punct), location)?,
+                    ';' => feed_location(observer, context, Lexed::Semicolon(punct), location)?,
+                    '|' => feed_location(observer, context, Lexed::Pipe(punct), location)?,
+                    '+' => feed_location(observer, context, Lexed::Plus(punct), location)?,
+                    '*' => feed_location(observer, context, Lexed::Star(punct), location)?,
+                    '?' => feed_location(observer, context, Lexed::Question(punct), location)?,
+                    '^' => feed_location(observer, context, Lexed::Caret(punct), location)?,
+                    '-' => feed_location(observer, context, Lexed::Minus(punct), location)?,
+                    '=' => feed_location(observer, context, Lexed::Equal(punct), location)?,
+                    '!' => feed_location(observer, context, Lexed::Exclamation(punct), location)?,
+                    '.' => feed_location(observer, context, Lexed::Dot(punct), location)?,
+                    '%' => feed_location(observer, context, Lexed::Percent(punct), location)?,
+                    '$' => feed_location(observer, context, Lexed::Dollar(punct), location)?,
+                    ',' => feed_location(observer, context, Lexed::Comma(punct), location)?,
+                    _ => feed_location(observer, context, Lexed::OtherPunct(punct), location)?,
                 }
             }
             TokenTree::Group(group) => match group.delimiter() {
                 Delimiter::Parenthesis => {
                     let token = Lexed::ParenGroup(group);
-                    if context.try_can_feed(&token)? {
+                    observer.candidate(&token);
+                    if can_feed(observer, context, &token)? {
                         let location = spans.add_span(span);
                         let location = location..location + 1;
-                        feed_location(context, token, location)?;
+                        feed_location(observer, context, token, location)?;
                     } else {
                         let Lexed::ParenGroup(group) = token else {
                             unreachable!();
@@ -310,13 +338,13 @@ pub fn feed_recursive(
                         let open_location = open_location..open_location + 1;
 
                         // feed the splitted tokens
-                        feed_location(context, Lexed::LParen, open_location)?;
-                        feed_recursive(group.stream(), context, spans)?;
+                        feed_location(observer, context, Lexed::LParen, open_location)?;
+                        feed_recursive(observer, group.stream(), context, spans)?;
 
                         let close_span = group.span_close();
                         let close_location = spans.add_span(close_span.clone());
                         let close_location = close_location..close_location + 1;
-                        feed_location(context, Lexed::RParen, close_location)?;
+                        feed_location(observer, context, Lexed::RParen, close_location)?;
                     }
                 }
                 Delimiter::Brace => {
@@ -324,20 +352,26 @@ pub fn feed_recursive(
                     let location = location..location + 1;
                     // Whitespace is not reliable in a macro token stream. A numeric
                     // group is a suffix only where a pattern can actually continue.
-                    if let Some(counts) = super::args::Bounds::parse(group.stream())
-                        && context.can_feed(&Lexed::Bounds(group.clone(), counts))
-                    {
-                        feed_location(context, Lexed::Bounds(group, counts), location)?;
+                    let term = if let Some(counts) = super::args::Bounds::parse(group.stream()) {
+                        let candidate = Lexed::Bounds(group.clone(), counts);
+                        observer.candidate(&candidate);
+                        if can_feed(observer, context, &candidate)? {
+                            candidate
+                        } else {
+                            Lexed::BraceGroup(group)
+                        }
                     } else {
-                        feed_location(context, Lexed::BraceGroup(group), location)?;
-                    }
+                        Lexed::BraceGroup(group)
+                    };
+                    feed_location(observer, context, term, location)?;
                 }
                 Delimiter::Bracket => {
                     let token = Lexed::BracketGroup(group);
-                    if context.try_can_feed(&token)? {
+                    observer.candidate(&token);
+                    if can_feed(observer, context, &token)? {
                         let location = spans.add_span(span);
                         let location = location..location + 1;
-                        feed_location(context, token, location)?;
+                        feed_location(observer, context, token, location)?;
                     } else {
                         let Lexed::BracketGroup(group) = token else {
                             unreachable!();
@@ -346,20 +380,20 @@ pub fn feed_recursive(
                         let open_location = spans.add_span(open_span.clone());
                         let open_location = open_location..open_location + 1;
                         // feed the splitted tokens
-                        feed_location(context, Lexed::LBracket, open_location)?;
-                        feed_recursive(group.stream(), context, spans)?;
+                        feed_location(observer, context, Lexed::LBracket, open_location)?;
+                        feed_recursive(observer, group.stream(), context, spans)?;
 
                         let close_span = group.span_close();
                         let close_location = spans.add_span(close_span.clone());
                         let close_location = close_location..close_location + 1;
-                        feed_location(context, Lexed::RBracket, close_location)?;
+                        feed_location(observer, context, Lexed::RBracket, close_location)?;
                     }
                 }
                 _ => {
                     let location = spans.add_span(span);
                     let location = location..location + 1;
                     // for now, compound for nonegroup is not in syntax, so ignore it
-                    feed_location(context, Lexed::NoneGroup(group), location)?;
+                    feed_location(observer, context, Lexed::NoneGroup(group), location)?;
                 }
             },
             TokenTree::Literal(literal) => {
@@ -383,7 +417,7 @@ pub fn feed_recursive(
                 };
                 let location = spans.add_span(span);
                 let location = location..location + 1;
-                feed_location(context, term, location)?
+                feed_location(observer, context, term, location)?
             }
         };
     }

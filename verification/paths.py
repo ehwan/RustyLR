@@ -77,12 +77,18 @@ def ordered(tmp, cert, request, paths):
     check("--check-all", paths, "--steps", str(high))
     check("--check-all", paths, "--steps", str(low), error="step limit")
     check("--check-first", paths[0], "--steps", str(low))
+    # The full search cannot finish at this budget. Seeing two answers
+    # suffices to refute a singleton or an exhaustive empty list.
+    check("--check-prefix 2", paths[:2], "--steps", str(low))
+    check("--check-single", paths[0], "--steps", str(low), error=different)
+    check("--check-all", [], "--steps", str(low), error=different)
     save(i, dict(request, tokens=[ord("x")]))
     check("--check-single", dict(paths[0], slots=[]))
     save(i, dict(request, tokens=[]))
     check("--check-all", [])
     check("--check-prefix 0", [], error=different)
     print("Checked ordered prefixes, ambiguity, single, exhaustion and exact step limits")
+    return low
 
 
 def rust_client(app, source, name):
@@ -150,19 +156,20 @@ fn main() {
         word = ("x-x-x-x", "w!", "λ")[start]
         check_path(app, cert, dict(start=start, kind="char", tokens=list(map(ord, word))), p)
     print("Checked nine witnesses from a generated Rust parser")
-    ordered(app, cert, dict(start=0, kind="char", tokens=list(map(ord, "x-x-x-x"))), paths[:5])
+    budget = ordered(app, cert, dict(start=0, kind="char", tokens=list(map(ord, "x-x-x-x"))), paths[:5])
     # Opaque rejection in Rust cannot justify skipping the first syntax path.
     i = save(app / "input.json", dict(start=1, kind="char", tokens=list(map(ord, "w!"))))
     run(CHECKER, "--check-first", cert, i, save(app / "b.json", paths[5]), reject=True)
     run(CHECKER, "--check-all", cert, i, save(app / "bc.json", paths[5:7]), reject=True)
     from actions import runtime_values
-    runtime_values(app, cert, answers)
+    runtime_values(app, cert, answers, budget)
 
 
 def main(cli, tmp):
     runtime(cli, tmp)
-    from actions import locations
+    from actions import contracts, locations
     locations(cli, tmp, emit)
+    contracts(cli, tmp, emit)
     subprocess.run(["lake", "env", "lean", "PathTests.lean"], cwd=HERE, check=True)
     word = dict(start=0, kind="char", tokens=[ord("λ")])
     first = dict(version=1, start=0, slots=[0])
@@ -179,8 +186,9 @@ def main(cli, tmp):
         """, "--layout", layout)
         check_path(tmp, cert, word, first)
         check_path(tmp, cert, word, dict(first, slots=[1]))
-        for slots in ([], [2], [0, 1], [1, 0]):
-            check_path(tmp, cert, word, dict(first, slots=slots), error="choice")
+        for slots, cause in [([], "missing choice"), ([2], "invalid choice 2 for 2"),
+                             ([0, 1], "extra choices"), ([1, 0], "extra choices")]:
+            check_path(tmp, cert, word, dict(first, slots=slots), error=cause)
         for tokens in ([], [0], [ord("λ")] * 2):
             check_path(tmp, cert, dict(word, tokens=tokens), first, error="blocked")
         for request in (dict(word, start=2), dict(word, tokens=[0xD800]),

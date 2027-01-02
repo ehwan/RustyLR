@@ -10,6 +10,8 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 | --- | --- |
 | CLI generation, `--check` and `--locate` | Automatically when available. Pass `--require-verification` to fail on absence. |
 | `--emit-certificate FILE` and `--verify-certificate FILE` | Always required. |
+| [`--require-path-equivalence` or `Builder::require_path_equivalence(true)`](Paths.md#compare-syntax-paths-for-every-input) | Compare every start and word with optimization level `none`. Ambiguity is permitted. |
+| [`--require-action-contract FILE` or `Builder::require_action_contract(path)`](Actions.md#check-all-productions-without-an-input) | Check pure expressions for every original production and declared merge. |
 | [`--require-unique` or `Builder::require_unique(true)`](Uniqueness.md) | Requires a proof of at most one accepting path per start and complete input. Optimized builds also require transfer from `none`. |
 | `build.rs` | Automatically during generation. Use `Builder::new().require_verification(true)` for a required check. |
 | `lr1!` and `lr1_with_diagnostics!` | Off by default even with all features. The [test suite](#development-checks) opts in explicitly. |
@@ -20,18 +22,35 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 
 `rustylr-check` is a separate native program built from the Lean proofs and checks in this directory. Use a trusted checker built for the computer running code generation, from the same revision as the generator. It receives grammar and Rust action text on standard input.
 
-On [GitHub Releases](https://github.com/ehwan/RustyLR/releases), look for the `linux-x86_64.tar.gz` or `windows-x86_64.zip` bundle for your revision. Check the SHA-256 digest and extract the directory intact. The tag follows the `rusty_lr` library version. `BUILD.json` records the `rustylr` CLI version and commit. A bundled checker runs without Lean. `cargo install rustylr` installs only the CLI. When no bundle matches, use the source build below.
+On Linux x86-64 (glibc) and Windows x64, install the CLI and the matching checker with these commands.
+
+```sh
+cargo install rustylr
+rustylr checker install
+rustylr checker status
+```
+
+Only `checker install` downloads a checker. It uses `curl` and `tar` to fetch the [GitHub Releases](https://github.com/ehwan/RustyLR/releases) bundle for the generator's target `rusty_lr` version. The CLI has its own version number. The installer checks the archive against `SHA256SUMS`, checks the platform, release and executable digest against `BUILD.json`, then verifies a small grammar before replacing the user copy. The checksums come from the same release. See the [binary release guide](../scripts/dist/README.md) for platform requirements.
+
+There is one installation per user in `~/.rustylr/checker` (`%USERPROFILE%\.rustylr\checker` on Windows). Run `rustylr checker install` again after updating the CLI. The generator skips a user installation whose release tag or certificate version in `install.json` differs from its own. For projects on different releases, select a specific trusted checker with `RUSTYLR_CHECKER`.
+
+`rustylr checker status` checks the installed file's digest and shows which executable the CLI selects. `rustylr checker uninstall` removes only the managed executable and its installation record. Neither command downloads or runs a checker. A bundled or separately configured checker can still be selected after removal.
+
+If the installation record is damaged, rerun `rustylr checker install`. It preserves the old files under `~/.rustylr/.previous-*/checker` and prints their location. An interrupted installation can leave a partial download in `.install-*` or a previous copy in `.previous-*`. Once all installers have stopped, check `rustylr checker status` and reinstall if necessary before removing leftover directories.
+
+You can also download the matching bundle manually, check its SHA-256 digest and extract the directory intact. A bundled checker runs without Lean. When no bundle matches, use the source build below.
 
 The CLI finds the checker in this order.
 
 1. If set, `RUSTYLR_CHECKER` must be an absolute path to the executable. A missing file there disables all fallbacks. Correct the setting or unset it.
 2. Look for `rustylr-check` (`rustylr-check.exe` on Windows) beside the running `rustylr` executable.
 3. For a generator running inside the checkout that built it, look in that checkout's `verification/.lake/build/bin`.
-4. Try absolute directories in `PATH` in order. Empty and relative entries are ignored.
+4. Use the compatible copy installed by `rustylr checker install`.
+5. Try absolute directories in `PATH` in order. Empty and relative entries are ignored.
 
 Keep both files in a trusted directory. The generator never implicitly searches the working directory or the grammar's directory. A selected executable that cannot run or rejects a certificate stops generation. RustyLR never downloads a checker automatically.
 
-A Cargo build script skips step 2. Macros run inside the compiler. For either, add the installation directory to `PATH` by its absolute path or set `RUSTYLR_CHECKER`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
+Cargo build scripts and verified macros skip step 2. They find the user installation without a change to `PATH` the next time they generate a parser. To invoke `rustylr-check` directly in a shell, use its path or add its directory to `PATH`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
 
 To build it from source, install [elan](https://github.com/leanprover/elan). It selects the [pinned Lean toolchain](lean-toolchain). From the root of a matching [RustyLR checkout](https://github.com/ehwan/RustyLR), run the following commands on Linux, macOS or WSL.
 
@@ -60,10 +79,14 @@ target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 
 * **Standalone replay** consumes one JSON document from a file or standard input. Success exits with code 0. A rejected witness exits with code 1. The file contains grammar facts, action text, type names, tables, row maps and encoding data. Treat it like source code. It is local build evidence and may change across revisions.
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
-* **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique` send their `none` reference in the same invocation. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
+* **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique`, `--require-path-equivalence` or both send a single `none` reference in the same invocation. An action contract travels beside the translation in that invocation. Keep it with the grammar if replay must require the same specification. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
 
 To check an individual parse on a chosen input, use
 [`rustylr-check --check-path`](Paths.md). This reuses the exported certificate.
+
+During verified generation the checker also
+[checks the grammar parser's execution](Frontend.md) on the concrete
+grammar input. Saved certificates still describe the translation alone.
 
 ### Optional logical stack bound
 
@@ -197,7 +220,8 @@ ranges, pattern order and empty fallback to the generator header. Older
 certificates lack this evidence. Rebuild the generator and checker together
 and regenerate older files.
 
-All builds include normalization, early LR states, pruning and encoding.
+All builds include normalization, early LR states, pruning, encoding and
+[production occurrence checks](Grammar.md#production-occurrence-maps).
 An [empty terminal set](Grammar.md#empty-terminal-sets) also requires a
 source snapshot before lowering in every optimization mode.
 Optimized builds also include the grammar trace between two value passes, minimization and chain compression.
@@ -218,6 +242,7 @@ must use the checked rows and production metadata.
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 | [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
 | [Syntax recognition](Grammar.md#syntax-recognition) | Check equality of the unfiltered grammar languages and preservation of success and failure under the declared conflict policy for every start and finite input. |
+| [Optional path comparison](Paths.md#compare-syntax-paths-for-every-input) | Prove equal syntax path counts across builds for every input, including ambiguous words, and compare ordered builder choices. |
 | [Optional uniqueness](Uniqueness.md) | Exclude simultaneous successes at each first split and transfer this bound through a checked stack relation across grammar rewrites. |
 | [Ordered syntax paths](#ordered-syntax-paths) | Check virtual starts, EOF, decoded choices, stack safety and termination on all finite inputs. |
 | [Checkpoint queries](#checkpoint-queries) | Check classification, one-token shifts, goto reports, buffered alternatives, EOF and diagnostic scope. |
@@ -551,8 +576,10 @@ execution and implementation of the query loops remain outside this proof.
 
 [Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
-The trusted steps include parsing and typing the original grammar, extracting
-the declarations, Rust emission, compilation and the runtime. The checker
+The [grammar input check](Frontend.md) covers the recorded syntax run.
+Tokenization, the construction of typed arguments by Rust actions,
+declaration extraction, Rust emission, compilation and runtime behavior
+remain trusted. The checker
 reconstructs the builder's LR rows from the recorded productions and policy.
 The [recognition proof](Grammar.md#syntax-recognition) compares syntax
 on the original token identities. The classifier proof uses the recorded

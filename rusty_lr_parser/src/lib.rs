@@ -2,6 +2,9 @@
 //!
 //! Use these APIs through [`rusty_lr`](https://docs.rs/rusty_lr).
 
+#[cfg(feature = "verification")]
+#[doc(hidden)]
+pub mod checker;
 pub mod error;
 pub mod grammar;
 pub(crate) mod nonterminal_info;

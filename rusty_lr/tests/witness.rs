@@ -172,6 +172,7 @@ macro_rules! compare_partitions {
                     start = end;
                 }
             }
+            let mut pending = ctx.try_clone().unwrap();
             let split = ctx
                 .parse_all_with_witness(&word[start..])
                 .unwrap()
@@ -181,6 +182,21 @@ macro_rules! compare_partitions {
                 })
                 .collect::<Vec<_>>();
             assert_eq!(split, recorded, "partition {mask}");
+
+            pending.feed_many(&word[start..]).unwrap();
+            pending.feed_many("").unwrap();
+            let saved = pending.try_clone().unwrap();
+            for mut branch in [pending, saved] {
+                let from_eof = branch
+                    .accept_all_with_witness()
+                    .unwrap()
+                    .map(|item| {
+                        let v = item.unwrap();
+                        (v.value, v.witness.to_string())
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(from_eof, recorded, "cloned partition {mask}");
+            }
         }
     }};
 }

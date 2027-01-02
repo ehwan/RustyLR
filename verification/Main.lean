@@ -1,10 +1,12 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
-import RustyLR.ActionResults
+import RustyLR.ActionTotality
+import RustyLR.OrderedComparison
 import RustyLR.Correspondence
-import RustyLR.RecoveryPaths
-import RustyLR.MergeResults
+import RustyLR.RecoveryEvents
+import RustyLR.MergeContract
 import RustyLR.CountedPaths
+import RustyLR.Generation
 
 open Lean RustyLR RustyLR.Generator
 
@@ -99,6 +101,18 @@ private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify syntax results: {e}"
     return 1
 
+private def contractUsage := "--check-action-contract CERT CONTRACT"
+
+private def contractCheck (files : List String) : IO UInt32 := do
+  let [cert,contract] := files | do IO.eprintln contractUsage; return 2
+  try
+    IO.ofExcept (MergeContract.verifyJson (← document cert) (← document contract))
+    IO.println "Certified action contract"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify action contract: {e}"
+    return 1
+
 private def valueUsage := "  --check-value CERT INPUT SPEC WITNESS RESULT [--steps N]\n" ++
   "  --check-rejection CERT INPUT SPEC WITNESS [--steps N]\n" ++
   "  --emit-values CERT INPUT SPEC [--steps N]\n" ++
@@ -123,7 +137,11 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
-    let d ← IO.ofExcept (ActionResults.prepare s i (← document spec))
+    let json ← IO.ofExcept (Json.parse (← IO.FS.readFile spec))
+    let d ← IO.ofExcept (do
+      if (json.getObjVal? "contract").isOk then
+        ActionContract.bindInput s i (← decode json)
+      else ActionResults.prepare s i (← decode json))
     match mode with
     | .emit =>
       let results ← IO.ofExcept (ActionResults.collect s i d fuel none)
@@ -141,6 +159,18 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
     return 0
   catch e =>
     IO.eprintln s!"Cannot certify semantic result: {e}"
+    return 1
+
+private def staticUsage := "  --check-path-equivalence CERT_A CERT_B"
+
+private def staticCheck (files : List String) : IO UInt32 := do
+  let [x,y] := files | do IO.eprintln staticUsage; return 2
+  try
+    IO.ofExcept (OrderedGraph.verify (← document x) (← document y))
+    IO.println "Certified ordered syntax path equivalence for every input"
+    return 0
+  catch e =>
+    IO.eprintln s!"Unknown — {e}"
     return 1
 
 private def compareUsage := "  --compare-paths [--ties] CERT_A CERT_B INPUT [--steps N]\n" ++
@@ -209,7 +239,9 @@ private def recoveryCheck := reportCheck recoveryUsage "syntax recovery paths"
 private def countedCheck := reportCheck countedUsage "counted execution"
   CountedPaths.output CountedPaths.check
 
-private def mergeCheck := reportCheck mergeUsage "specified merge graph" Merging.output Merging.check
+private def mergeCheck := reportCheck mergeUsage "specified merge graph"
+  (fun s i j fuel => do Merging.output s i (← MergeContract.readPolicy s i j) fuel)
+  (fun s i j fuel r => do Merging.check s i (← MergeContract.readPolicy s i j) fuel r)
 
 private inductive Mode
   | prove
@@ -235,6 +267,49 @@ private def unique (files : List String) (mode : Mode) : IO UInt32 := do
     return 0
   catch e =>
     IO.eprintln s!"Unknown — {e}"
+    return 1
+
+-- Keep exported certificates independent of how the grammar was supplied.
+-- Confirm exactly which claims were checked, including when this interface
+-- is used by a low-level builder with no grammar parser report.
+private def generation (frontend unique equivalent contract : Bool) : IO UInt32 := do
+  try
+    let json ← IO.ofExcept (Json.parse (← (← IO.getStdin).readToEnd))
+    let (json,policy) ← if contract then do
+        let (text,json) ← IO.ofExcept (decode (α := String × Json) json)
+        pure (json,some text)
+      else pure (json,none)
+    let (data,report) ← if frontend then do
+        let (r,data) ← IO.ofExcept (decode (α := Frontend.Report × Json) json)
+        pure (data,some r)
+      else pure (json,none)
+    let (base,target) ← if unique || equivalent then
+        IO.ofExcept (decode (α := Records × Option Records) data)
+      else pure (← IO.ofExcept (decode (α := Records) data),none)
+    if let .error why := Generation.verify report base target unique equivalent policy then
+      IO.eprintln why
+      return 1
+    let header := if frontend then "Certified grammar input and generation" else "Certified"
+    let suffix := match unique, equivalent with
+      | true,true => " with path equivalence and uniqueness"
+      | false,true => " with path equivalence"
+      | true,false => " with path uniqueness"
+      | _,_ => ""
+    let action := if contract then (if suffix.isEmpty then " with" else " and") ++ " action contract" else ""
+    IO.println (header ++ suffix ++ action)
+    return 0
+  catch e =>
+    IO.eprintln s!"generation rejected: {e}"
+    return 1
+
+private def bootstrap (cert report : String) : IO UInt32 := do
+  try
+    IO.ofExcept (Frontend.bootstrap (← IO.ofExcept Frontend.current)
+      (← document cert) (← document report))
+    IO.println "Certified bootstrap execution"
+    return 0
+  catch e =>
+    IO.eprintln s!"bootstrap execution rejected: {e}"
     return 1
 
 private inductive Request
@@ -266,8 +341,23 @@ private def replay (mode : Request) (input : String) :
   | .fragment => fragment records; return none
   | .depth | .limit .. => return some (← validateDepth records)
 
+-- The generator emits flags in this order. A stale or duplicated option
+-- must not accidentally select a weaker generation request.
+private def generationFlags (contract : Bool) (flags : List String) : IO UInt32 := do
+  let frontend := flags.head? == some "--with-grammar-input"
+  match (if frontend then flags.tail else flags) with
+  | [] => generation frontend false false contract
+  | ["--require-unique"] => generation frontend true false contract
+  | ["--require-path-equivalence"] => generation frontend false true contract
+  | ["--require-unique","--require-path-equivalence"] => generation frontend true true contract
+  | _ => IO.eprintln usage; return 2
+
 def main (args : List String) : IO UInt32 := do
   match args with
+  | "--with-action-contract" :: flags => return ← generationFlags true flags
+  | "--with-grammar-input" :: _ | ["--require-path-equivalence"]
+  | ["--require-unique","--require-path-equivalence"] => return ← generationFlags false args
+  | ["--check-bootstrap",cert,report] => return ← bootstrap cert report
   | "--check-path" :: files => return ← pathCheck files
   | "--emit-counted" :: files => return ← countedCheck false files
   | "--check-counted" :: files => return ← countedCheck true files
@@ -275,8 +365,10 @@ def main (args : List String) : IO UInt32 := do
   | "--check-merges" :: files => return ← mergeCheck true files
   | "--emit-recovery" :: files => return ← recoveryCheck false files
   | "--check-recovery" :: files => return ← recoveryCheck true files
+  | "--check-path-equivalence" :: files => return ← staticCheck files
   | "--compare-paths" :: files => return ← compareCheck false files
   | "--check-correspondence" :: files => return ← compareCheck true files
+  | "--check-action-contract" :: files => return ← contractCheck files
   | "--check-value" :: files => return ← valueCheck .one files
   | "--check-rejection" :: files => return ← valueCheck .reject files
   | "--emit-values" :: files => return ← valueCheck .emit files
@@ -307,9 +399,12 @@ def main (args : List String) : IO UInt32 := do
     IO.println usage
     IO.println "Verify a complete certificate from FILE or standard input."
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
+    IO.println "  --check-bootstrap CERT REPORT   Check the rebuilt grammar parser execution."
     IO.println orderUsage
     IO.println treeUsage
+    IO.println ("  " ++ contractUsage)
     IO.println valueUsage
+    IO.println staticUsage
     IO.println compareUsage
     IO.println recoveryUsage
     IO.println mergeUsage

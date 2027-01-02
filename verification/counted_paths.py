@@ -3,6 +3,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
@@ -20,6 +21,8 @@ def main(cli, tmp):
         %tokentype u8;
         S(Vec<u8, $allocator>): xs=[b'0'-b'9']{2,128} b';'! { xs };
     """)
+    subprocess.run(["lake", "env", "lean", "--run", "CountedTests.lean", retained.resolve()],
+                   cwd=Path(__file__).resolve().parent, check=True)
     rust = rust_client(tmp, """
 mod retained;
 use rusty_lr::parser::{Parser, table::ParserTables};
@@ -55,7 +58,13 @@ fn main() {
         assert result.stdout.strip() == b"Certified counted execution"
         visits = [s["visit"] for s in out["segments"] if s["visit"] is not None]
         assert [(v["left"], v["right"], v["kept"]) for v in visits] == expected, visits
-        assert all(len(v["rows"]) == v["right"] - v["left"] for v in visits)
+        plan = dict(json.loads(cert.read_bytes()))["counted"]
+        for v in visits:
+            f = plan["fields"][v["field"]]
+            rows = [plan["image"][f["exit"]] if count == f["max"]
+                    else f["early"] if count < f["min"] else f["openRow"]
+                    for count in range(1, v["right"] - v["left"] + 1)]
+            assert v["rows"] == rows, (v, f)
         moves = [m for seg in out["segments"] for m in seg["moves"]]
         assert moves.count(0) == len(word) + 2 and moves[0] == moves[-1] == 0
         assert all(len(seg["moves"]) == 1 for seg in out["segments"] if seg["visit"] is None)
@@ -95,12 +104,98 @@ fn main() {
     verify(optional, "", [])
     verify(optional, "1", [(0, 1, [0])])
     verify(optional, "12", [(0, 2, [0, 1])])
-    shared = counted("shared", """
+    for n in (127, 128):
+        verify(optional, "1"*n, [(0, n, list(range(n)))])
+    run(CHECKER, "--emit-counted", *args(optional, "1"*129), reject=True)
+
+    short = counted("short", "%tokentype u8; S: [b'0'-b'9']{3,8}! b';'!;")
+    for n in (3, 7, 8):
+        verify(short, "0"*n + ";", [(0, n, None)])
+    for n in (2, 9):
+        run(CHECKER, "--emit-counted", *args(short, "0"*n + ";"), reject=True)
+
+    shared_grammar = """
         %tokentype u8;
         S((Vec<u8, $allocator>, Vec<u8, $allocator>)):
             a=[b'0'-b'9']{2,128} b':'! b=[b'0'-b'9']{2,128} b';'! {(a,b)};
-    """)
+    """
+    shared = counted("shared", shared_grammar)
+    assert all(f["failedReturns"] for f in dict(json.loads(shared.read_bytes()))["counted"]["fields"])
+    emit(cli, tmp, "control", "%start S;\n" + shared_grammar, "--optimize", "none")
     verify(shared, "12:345;", [(0, 2, [0, 1]), (3, 6, [3, 4, 5])])
+    # Distinct fields can start in one row. Exercise both at each boundary.
+    fields = counted("fields", """
+        %tokentype u8;
+        S: Record+;
+        Record: [b'0'-b'9']{2,128}! b';'! | [b'a'-b'z']{3,128}! b';'!;
+    """)
+    plan = dict(json.loads(fields.read_bytes()))["counted"]["fields"]
+    parts = ["55", "zzz", "1"*127, "x"*127, "0"*128, "y"*128]
+    word = ";".join(parts) + ";"
+    results = rust_client(tmp, """
+mod fields;
+mod shared;
+mod control;
+mod short;
+fn main() {
+    for n in [2, 3, 7, 8, 9] {
+        let mut input = vec![b'0'; n];
+        input.push(b';');
+        for split in 0..=input.len() {
+            let mut c = short::SContext::new();
+            let ok = c.feed_many(&input[..split]).is_ok()
+                && c.feed_many(&input[split..]).is_ok() && c.accept().is_ok();
+            assert_eq!(ok, (3..=8).contains(&n), "length {n}, split {split}");
+        }
+    }
+    macro_rules! expected {
+        ($ctx:ty, $wrong:expr) => {{
+            let mut ctx = <$ctx>::new();
+            ctx.feed_many(&b"12"[..]).unwrap();
+            let err = ctx.feed($wrong).unwrap_err();
+            assert_eq!(err.input_index(), Some(2));
+            err.as_syntax().unwrap().expected_token_str().unwrap()
+                .map(|s| s.to_string()).collect::<Vec<_>>()
+        }}
+    }
+    for wrong in [b';', b'x'] {
+        let terms = expected!(shared::SContext, wrong);
+        assert_eq!(terms, expected!(control::SContext, wrong));
+        if wrong == b';' {
+            assert_eq!(terms, ["b':'"]);
+        } else {
+            assert_eq!(terms, ["[b'0'-b'9']", "b':'"]);
+        }
+    }
+    let input = b"WORD";
+    let x = fields::SContext::new().parse_with_witness(input.as_slice()).unwrap();
+    println!("{}", x.witness);
+}
+""".replace("WORD", word), "shared-counter-client")
+    assert results == [dict(version=1, start=0, slots=[])]
+    save(path, results[0])
+    expected = []
+    left = 0
+    for item in parts:
+        expected.append((left, left + len(item), None))
+        left += len(item) + 1
+    out = verify(fields, word, expected)
+    visits = [s["visit"] for s in out["segments"] if s["visit"] is not None]
+    for v, item in zip(visits, parts, strict=True):
+        f = plan[v["field"]]
+        assert f["min"] == (2 if item.isdigit() else 3)
+    request = args(fields, word)
+    first = plan[visits[0]["field"]]
+    wrong = next(i for i, f in enumerate(plan)
+                 if f["entry"] == first["entry"] and f["key"] != first["key"])
+    damaged(lambda s, v: v.update(field=wrong))
+    damaged(lambda s, v: v.update(kept=[]))
+    damaged(lambda s, v: v.update(rows=list(reversed(v["rows"]))))
+    damaged(lambda s, v: s.update(key=plan[wrong]["key"]))
+    for key in ("version", "start"):
+        bad = dict(out)
+        bad[key] += 1
+        run(CHECKER, "--check-counted", *request, save(tmp / "bad.json", bad), reject=True)
     text = counted("text", """
         %tokentype char;
         S(Vec<char, $allocator>): xs=['α'-'ω' '한' '😉']{5,256} ';'! {xs};

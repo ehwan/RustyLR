@@ -580,8 +580,43 @@ def ambiguity_replay(cli, tmp):
         probe.chmod(0o755)
         run(*args, env=dict(os.environ, RUSTYLR_CHECKER=str(probe),
                             CAPTURE=str(capture), CHECKER=str(CHECKER)))
-        if capture.read_bytes() != cert.read_bytes():
+        envelope = capture.read_bytes()
+        if not envelope.endswith(b"," + cert.read_bytes() + b"]"):
             raise RuntimeError("Ordinary generation checked different ambiguity evidence")
+        observed, emitted = json.loads(envelope)
+        if observed["recovered"] or not observed["rows"]:
+            raise RuntimeError("missing concrete grammar input")
+        for field in ("initial", "position", "pattern", "column", "probe", "version", "model",
+                      "recovered", "missing", "unknown"):
+            bad = deepcopy(observed)
+            if field == "initial":
+                bad[field][0] += 1
+            elif field == "model":
+                bad["model"] = "stale"
+            elif field == "position":
+                bad["rows"][0]["state"][0] += 1
+            elif field == "pattern":
+                bad["rows"][0]["token"] = 99999
+            elif field == "column":
+                bad["rows"][0]["column"] += 1
+            elif field == "probe":
+                answer = next(row["probe"] for row in bad["rows"] if row["probe"])
+                answer[1] = not answer[1]
+            elif field == "version":
+                bad[field] += 1
+            elif field == "missing":
+                del bad["rows"][0]["probe"]
+            else:
+                bad[field] = True
+            rejected = run(CHECKER, "--with-grammar-input", reject=True,
+                           data=json.dumps([bad, emitted]).encode())
+            if rejected.stdout:
+                raise RuntimeError(f"acknowledged corrupt grammar input at {field}")
+            if field == "model":
+                strict = run(CHECKER, "--with-grammar-input", "--require-unique", reject=True,
+                             data=json.dumps([bad, [emitted, None]]).encode())
+                if b"version mismatch" not in strict.stderr or b"Unknown" in strict.stderr:
+                    raise RuntimeError("wrong diagnostic for an incompatible grammar parser")
     run(CHECKER, cert)
     if json.loads(run(CHECKER, "--stack-depth", cert).stdout) != {"fixed": 3, "perToken": 1}:
         raise RuntimeError("Wrong stack bound for the ambiguity example")
@@ -608,6 +643,69 @@ def ambiguity_replay(cli, tmp):
     return cert
 
 
+CALCULATOR_CONTRACT = HERE / "examples/calculator.actions.json"
+
+
+def contract_policy(args, tmp, env, log, silent, cert, previous):
+    contract = tmp / "calculator actions.json"
+    contract.write_bytes(CALCULATOR_CONTRACT.read_bytes())
+    gate = ["--require-action-contract", contract]
+    for flags in ([], ["--require-unique"], ["--require-path-equivalence"],
+                  ["--require-unique", "--require-path-equivalence"]):
+        log.write_text("")
+        run(*args, *gate, *flags, "--verify-certificate", cert, env=env)
+        expected = " ".join(["checked --with-action-contract --with-grammar-input", *flags])
+        assert log.read_text().splitlines() == [expected]
+        silent.write_text("#!/bin/sh\ncat > /dev/null\necho 'Certified grammar input and generation'\n")
+        failed = run(*args, *gate, *flags, "--emit-certificate", cert,
+                     env=dict(env, CHECKER=str(silent)), reject=True)
+        assert b"did not confirm the action contract" in failed.stderr, failed.stderr[-720:]
+        if flags:
+            # Confirm only the contract. Earlier checks must still be acknowledged.
+            silent.write_text("#!/bin/sh\ncat >/dev/null\necho 'Certified grammar input and generation"
+                              " with action contract'\n")
+            run(*args, *gate, *flags, "--emit-certificate", cert, env=dict(env, CHECKER=str(silent)),
+                reject=True)
+    # Low-level generation from GrammarArgs has no live grammar report.
+    records = json.loads(cert.read_bytes())
+    raw = json.dumps([contract.read_text(), records]).encode()
+    answer = run(CHECKER, "--with-action-contract", data=raw)
+    assert answer.stdout.strip() == b"Certified with action contract"
+    bad_flags = subprocess.run([CHECKER, "--with-action-contract", "--with-action-contract"],
+                               input=raw, capture_output=True)
+    assert bad_flags.returncode == 2 and not bad_flags.stdout
+    assert previous == (args[2].read_bytes(), cert.read_bytes())
+    # A contract must not be replaced by the parser or its certificate.
+    run(*args[:2], contract, *gate, env=env, reject=True)
+    run(*args, *gate, "--emit-certificate", contract, env=env, reject=True)
+    assert contract.read_bytes() == CALCULATOR_CONTRACT.read_bytes()
+    data = json.loads(contract.read_bytes())
+    data["rules"][0]["expr"] = "unit"
+    for text in (json.dumps(data), "null, []]", "{}", "not JSON"):
+        contract.write_text(text)
+        rejected = run(*args, *gate, "--emit-certificate", cert, env=env, reject=True)
+        assert b"Action contract" in rejected.stderr and b"calculator actions.json" in rejected.stderr
+        assert b"matches the generator revision" not in rejected.stderr
+        if text == json.dumps(data):
+            assert b"ill-typed or forbidden action for production 0" in rejected.stderr
+        assert previous == (args[2].read_bytes(), cert.read_bytes())
+    missing = run(*args, "--require-action-contract", tmp / "missing-policy", env=env, reject=True)
+    assert b"Cannot read action contract" in missing.stderr and b"missing-policy" in missing.stderr
+    assert previous == (args[2].read_bytes(), cert.read_bytes())
+    # Execute the same policy with pattern payloads. Multiplication binds tighter.
+    signed = lambda n: {"integer": {"n": n}}
+    request = dict(start=0, kind="patterns", tokens=[0, 1, 0, 2, 0])
+    case = dict(contract=json.loads(CALCULATOR_CONTRACT.read_bytes()), eof=5,
+                spans=[dict(start=i, stop=i+1) for i in range(5)],
+                payloads=[signed(2), "unit", signed(3), "unit", signed(4)])
+    req = tmp / "calc-input.json"
+    req.write_text(json.dumps(request))
+    contract.write_text(json.dumps(case))
+    answers = json.loads(run(CHECKER, "--emit-values", cert, req, contract).stdout)
+    assert len(answers) == 1 and answers[0]["result"]["value"] == signed(14)
+    print("Checked action contracts during generation, combined proofs and calculator evaluation")
+
+
 def generation_policy(cli, tmp):
     """Optional absence must be distinguishable from a failed or required check."""
     grammar = ROOT / "example/calculator/src/parser.rustylr"
@@ -624,7 +722,10 @@ def generation_policy(cli, tmp):
     run(*args, "--check", env=missing)
     original = parser.read_bytes()
     cert.write_bytes(b"previous")
-    for flags in (["--require-verification"], ["--require-unique"], ["--emit-certificate", cert],
+    for flags in (["--require-verification"], ["--require-unique"],
+                  ["--require-action-contract", CALCULATOR_CONTRACT],
+                  ["--require-path-equivalence"], ["--require-path-equivalence", "--require-unique"],
+                  ["--emit-certificate", cert],
                   ["--verify-certificate", cert]):
         failed = run(*args, *flags, env=missing, reject=True)
         if b"RUSTYLR_CHECKER" not in failed.stderr:
@@ -653,13 +754,41 @@ exec "$CHECKER" "$@"
     wrapper.chmod(0o755)
     env = dict(os.environ, RUSTYLR_CHECKER=str(wrapper), LOG=str(log), CHECKER=str(CHECKER),
                RUSTYLR_TEST_CLIENT="", MACRO_CHECKER=str(CHECKER))
-    for flags in ([], ["--require-verification"], ["--require-unique"], ["--emit-certificate", cert],
+    for flags in ([], ["--require-verification"], ["--require-unique"],
+                  ["--require-path-equivalence"], ["--require-path-equivalence", "--require-unique"],
+                  ["--emit-certificate", cert],
                   ["--verify-certificate", cert]):
         log.write_text("")
         run(*args, *flags, env=env)
-        expected = "checked --require-unique" if "--require-unique" in flags else "checked"
+        expected = "checked --with-grammar-input"
+        if "--require-unique" in flags:
+            expected += " --require-unique"
+        if "--require-path-equivalence" in flags:
+            expected += " --require-path-equivalence"
         if log.read_text().splitlines() != [expected] or parser.read_bytes() != original:
             raise RuntimeError(f"expected one complete verification for {flags}")
+    # A checker predating the protocol might exit successfully without
+    # confirming both checks. No parser or certificate may be installed.
+    silent = tmp / "silent-checker"
+    silent.write_text("#!/bin/sh\ncat > /dev/null\n")
+    silent.chmod(0o755)
+    previous = parser.read_bytes(), cert.read_bytes()
+    for flags in ([], ["--require-verification"], ["--emit-certificate", cert]):
+        failed = run(*args, *flags, env=dict(env, CHECKER=str(silent)), reject=True)
+        if (b"did not confirm the grammar input" not in failed.stderr
+                or previous != (parser.read_bytes(), cert.read_bytes())):
+            raise RuntimeError("failed open on a missing grammar-input acknowledgement")
+    # A positive acknowledgement for only part of the request is stale.
+    for flags, old in [
+        (["--require-unique"], ""),
+        (["--require-path-equivalence"], ""),
+        (["--require-path-equivalence", "--require-unique"], " with path equivalence"),
+    ]:
+        silent.write_text(f"#!/bin/sh\ncat > /dev/null\necho 'Certified grammar input and generation{old}'\n")
+        run(*args, *flags, "--emit-certificate", cert, env=dict(env, CHECKER=str(silent)), reject=True)
+        if previous != (parser.read_bytes(), cert.read_bytes()):
+            raise RuntimeError("installed output after a partial acknowledgement")
+    contract_policy(args, tmp, env, log, silent, cert, previous)
     # Reject valid input to show that a failed check prevents replacement.
     parser.write_bytes(b"untouched")
     run(*args, env=dict(env, CHECKER=str(reject)), reject=True)
@@ -694,9 +823,16 @@ fn main() {{
     println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");
     println!("cargo::rustc-env=RUSTYLR_TEST_CLIENT=macro");
     println!("cargo::rerun-if-env-changed=TEST_REQUIRE_UNIQUE");
-    rusty_lr::build::Builder::new()
-        .file({json.dumps(str(legacy))})
+    println!("cargo::rerun-if-env-changed=TEST_REQUIRE_EQUIVALENCE");
+    println!("cargo::rerun-if-env-changed=TEST_ACTION_CONTRACT");
+    let mut builder = rusty_lr::build::Builder::new();
+    if let Some(path) = std::env::var_os("TEST_ACTION_CONTRACT") {{
+        println!("cargo::rerun-if-changed={{}}", std::path::Path::new(&path).display());
+        builder.require_action_contract(path);
+    }}
+    builder.file({json.dumps(str(legacy))})
         .require_unique(std::env::var_os("TEST_REQUIRE_UNIQUE").is_some())
+        .require_path_equivalence(std::env::var_os("TEST_REQUIRE_EQUIVALENCE").is_some())
         .build_impl().unwrap();
 }}
 """)
@@ -710,18 +846,30 @@ fn main() {{
     env = dict(env, CARGO_TARGET_DIR=str(Path(target).resolve()))
     env.pop("RUSTYLR_REQUIRE_MACRO_VERIFICATION", None)
     env.pop("TEST_REQUIRE_UNIQUE", None)
+    env.pop("TEST_REQUIRE_EQUIVALENCE", None)
+    env.pop("TEST_ACTION_CONTRACT", None)
     cmd = "cargo", "check", "--offline", "--manifest-path", app / "Cargo.toml"
     # Exercise both policies in the same consumer. Only the build script
     # should request the extra proof, even when macro features are unified.
     log.write_text("")
-    run(*cmd, env=dict(env, TEST_REQUIRE_UNIQUE="1"))
-    if log.read_text().splitlines() != ["checked --require-unique"]:
+    contract = app / "actions.json"
+    contract.write_bytes(CALCULATOR_CONTRACT.read_bytes())
+    strict = dict(env, TEST_REQUIRE_UNIQUE="1", TEST_REQUIRE_EQUIVALENCE="1",
+                  TEST_ACTION_CONTRACT=str(contract))
+    run(*cmd, env=strict)
+    if log.read_text().splitlines() != [
+            "checked --with-action-contract --with-grammar-input --require-unique --require-path-equivalence"]:
         raise RuntimeError("expected one strict build-script verification")
+    # Keep all environment variables and the grammar unchanged. Cargo must
+    # react to a changed contract alone.
+    contract.write_text("{}")
+    failed = subprocess.run(cmd, env=strict, capture_output=True)
+    assert failed.returncode and b"Action contract" in failed.stderr and b"actions.json" in failed.stderr
     log.write_text("")
     initial = run(*cmd, env=env)
     if initial.stderr.count(b"`%lalr;` is no longer supported") != 3:
         raise RuntimeError(f"expected three compatibility warnings\n{initial.stderr.decode()[-1200:]}")
-    if log.read_text().splitlines() != ["checked"]:
+    if log.read_text().splitlines() != ["checked --with-grammar-input"]:
         raise RuntimeError("expected only the build script to run the checker")
     source.write_text(source.read_text() + expansion("lr1_with_verification"))
     log.write_text("")
@@ -729,7 +877,7 @@ fn main() {{
     # Coarse filesystem timestamps can make Cargo rerun build.rs even
     # after a lib.rs-only edit. Attribute each check to its actual caller.
     calls = log.read_text().splitlines()
-    if calls not in (["macro"], ["checked", "macro"]):
+    if calls not in (["macro"], ["checked --with-grammar-input", "macro"]):
         raise RuntimeError(f"expected exactly one opted-in macro check, got {calls}")
     # Reject only the macro, independently of Cargo's build script cache.
     source.write_text(source.read_text() + "// expand the macros again\n")

@@ -28,3 +28,5 @@ certificate-data = ["dep:serde_json"]
 verification = ["certificate-data", "rusty_lr_core/verification"]
 # Exercise every intermediate grammar in the generator's own unit tests.
 verification-tests = ["verification"]
+# Only bootstrap tests need the DFS execution observer and path recorder.
+bootstrap-verification = ["verification", "rusty_lr_core/verification-tests", "rusty_lr_core/witness"]

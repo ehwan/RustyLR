@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "terminals": ["integer", "unit", "unit", "unit", "unit", "any"],
+  "nonterminals": ["integer", "integer", "integer", "integer", "integer"],
+  "allowReject": false,
+  "rules": [
+    {"id": 0, "expr": {"add": {"left": {"child": {"index": 0}}, "right": {"child": {"index": 2}}}}},
+    {"id": 1, "expr": {"child": {"index": 0}}},
+    {"id": 2, "expr": {"mul": {"left": {"child": {"index": 0}}, "right": {"child": {"index": 2}}}}},
+    {"id": 3, "expr": {"child": {"index": 0}}},
+    {"id": 4, "expr": {"child": {"index": 0}}},
+    {"id": 5, "expr": {"child": {"index": 0}}},
+    {"id": 6, "expr": {"child": {"index": 1}}},
+    {"id": 7, "expr": {"child": {"index": 0}}}
+  ]
+}

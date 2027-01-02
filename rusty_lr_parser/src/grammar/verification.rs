@@ -4,6 +4,7 @@ pub(super) mod values;
 
 use super::certificate::{row, term};
 use super::{Grammar, TerminalClass};
+use crate::checker::locate_checker;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
 #[cfg(all(test, feature = "verification-tests"))]
@@ -296,11 +297,7 @@ impl Grammar {
     pub fn verify_emission(&self) -> Result<Option<String>, String> {
         self.checker
             .as_ref()
-            .map(|path| {
-                let text = self.certificate_json()?;
-                run_checker(path, false, &text)?;
-                Ok(text)
-            })
+            .map(|_| self.verify_required(None, VerificationRequirements::default()))
             .transpose()
     }
 
@@ -313,11 +310,41 @@ impl Grammar {
         &self,
         reference: Option<crate::GrammarArgs>,
     ) -> Result<String, String> {
+        self.verify_required(
+            reference,
+            VerificationRequirements {
+                unique: true,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Check one generation and every requested property before returning
+    /// certificate bytes. For either path property, pass the same original
+    /// arguments as [Self::verify_unique_emission]. Otherwise pass `None`.
+    pub fn verify_required(
+        &self,
+        reference: Option<crate::GrammarArgs>,
+        requirements: VerificationRequirements<'_>,
+    ) -> Result<String, String> {
         let path = self.checker.as_deref().ok_or("Missing Lean checker")?;
-        if self.optimize != reference.is_some() {
-            return Err("An optimized build needs an unoptimized reference".into());
+        let compare = requirements.unique || requirements.path_equivalence;
+        if (self.optimize && compare) != reference.is_some() {
+            return Err("Only optimized path checks need an unoptimized reference".into());
         }
         let text = self.certificate_json()?;
+        let report = self
+            .grammar_input
+            .as_ref()
+            .map(|input| input.report().to_string());
+        let check = |parts: &[&str]| {
+            invoke(
+                path,
+                Check::Generation(requirements),
+                report.as_deref(),
+                parts,
+            )
+        };
         // Check both emissions in one invocation. No intermediate files or
         // Rust action execution are needed to construct the reference.
         if let Some(mut args) = reference {
@@ -329,9 +356,11 @@ impl Grammar {
             drop(baseline.emit_compiletime());
             let before = baseline.certificate_json()?;
             drop(baseline);
-            invoke(path, Check::Unique, &["[", &before, ",", &text, "]"])?;
+            check(&["[", &before, ",", &text, "]"])?;
+        } else if compare {
+            check(&["[", &text, ",null]"])?;
         } else {
-            invoke(path, Check::Unique, &["[", &text, ",null]"])?;
+            check(&[&text])?;
         }
         Ok(text)
     }
@@ -374,101 +403,78 @@ fn check_fragments(records: &[Value]) -> Result<(), String> {
     )
 }
 
-// Never discover a binary by looking next to an input grammar or in the
-// editor's current directory. An explicit setting overrides every fallback.
 pub(super) fn find_checker() -> std::io::Result<PathBuf> {
     locate_checker(false)
 }
 
-fn locate_checker(cli: bool) -> std::io::Result<PathBuf> {
-    use std::io::{Error, ErrorKind};
-    let missing = |detail: &str| {
-        let install = if cli {
-            "Keep both executables together or add the checker directory to PATH."
-        } else {
-            "Add the checker directory to PATH or set RUSTYLR_CHECKER to its absolute path."
-        };
-        Error::new(
-            ErrorKind::NotFound,
-            format!(
-                "{detail} Download the matching bundle from https://github.com/ehwan/RustyLR/releases \
-                 or build rustylr-check from source (https://github.com/ehwan/RustyLR/blob/main/verification/README.md#install-the-checker). \
-                 {install}"
-            ),
-        )
-    };
-    if let Some(value) = std::env::var_os("RUSTYLR_CHECKER") {
-        let path = PathBuf::from(value);
-        if !path.is_absolute() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "RUSTYLR_CHECKER must be an absolute path",
-            ));
-        }
-        return if path.try_exists()? {
-            Ok(path)
-        } else {
-            Err(missing(&format!(
-                "No rustylr-check at {}. Update RUSTYLR_CHECKER or unset it to resume automatic discovery.",
-                path.display()
-            )))
-        };
-    }
-    let name = format!("rustylr-check{}", std::env::consts::EXE_SUFFIX);
-    let exe = std::env::current_exe().ok();
-    if cli && let Some(exe) = &exe {
-        let companion = exe.with_file_name(&name);
-        // A broken symlink is a broken installation. Do not silently run a
-        // different checker from PATH when the companion cannot execute.
-        match companion.symlink_metadata() {
-            Ok(_) => return Ok(companion),
-            Err(err) if err.kind() == ErrorKind::NotFound => (),
-            Err(err) => return Err(err),
-        }
-    }
-    // Keep source builds convenient without trusting a developer-machine
-    // path baked into a CLI installed on another computer.
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    if exe.is_some_and(|exe| exe.starts_with(checkout)) {
-        let local = checkout.join("verification/.lake/build/bin").join(&name);
-        if local.try_exists()? {
-            return Ok(local);
-        }
-    }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths).filter(|dir| dir.is_absolute()) {
-            let path = dir.join(&name);
-            if path.is_file() {
-                return Ok(path);
-            }
-        }
-    }
-    Err(missing("Could not find rustylr-check."))
-}
-
+#[cfg(all(test, feature = "verification-tests"))]
 fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
     let check = if fragment {
         Check::Fragment
     } else {
-        Check::Emission
+        Check::Generation(VerificationRequirements::default())
     };
-    invoke(path, check, &[text])
+    invoke(path, check, None, &[text])
 }
 
-enum Check {
-    Emission,
+/// Extra checks for a verified translation. All requested properties
+/// must be confirmed by the same checker process.
+#[derive(Clone, Copy, Default)]
+pub struct VerificationRequirements<'a> {
+    /// At most one successful syntax path for each input and start.
+    pub unique: bool,
+    /// Equal syntax counts and ordered builder choices before and after optimization.
+    pub path_equivalence: bool,
+    /// A complete JSON specification of pure actions and optional merge operators.
+    /// This does not constrain arbitrary Rust code.
+    pub action_contract: Option<&'a str>,
+}
+
+enum Check<'a> {
+    Generation(VerificationRequirements<'a>),
+    #[cfg(all(test, feature = "verification-tests"))]
     Fragment,
-    Unique,
 }
 
-fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
+fn invoke(
+    path: &Path,
+    check: Check<'_>,
+    report: Option<&str>,
+    parts: &[&str],
+) -> Result<(), String> {
     use std::io::Write;
     let mut cmd = Command::new(path);
-    match check {
-        Check::Emission => cmd.stdout(Stdio::null()),
-        Check::Fragment => cmd.arg("--fragment").stdout(Stdio::null()),
-        Check::Unique => cmd.arg("--require-unique").stdout(Stdio::piped()),
+    let (requirements, fragment) = match check {
+        Check::Generation(req) => (req, false),
+        #[cfg(all(test, feature = "verification-tests"))]
+        Check::Fragment => (VerificationRequirements::default(), true),
     };
+    let VerificationRequirements {
+        unique,
+        path_equivalence,
+        action_contract,
+    } = requirements;
+    let confirm = report.is_some() || unique || path_equivalence || action_contract.is_some();
+    if fragment {
+        cmd.arg("--fragment");
+    }
+    if action_contract.is_some() {
+        cmd.arg("--with-action-contract");
+    }
+    if report.is_some() {
+        cmd.arg("--with-grammar-input");
+    }
+    if unique {
+        cmd.arg("--require-unique");
+    }
+    if path_equivalence {
+        cmd.arg("--require-path-equivalence");
+    }
+    cmd.stdout(if confirm {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
     let mut child = cmd
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
@@ -476,12 +482,37 @@ fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
         .map_err(|e| format!("could not start {} ({e})", path.display()))?;
     let sent = {
         let mut input = child.stdin.take().unwrap();
-        parts.iter().try_for_each(|s| input.write_all(s.as_bytes()))
+        (|| -> std::io::Result<()> {
+            if let Some(contract) = action_contract {
+                // Quote the entire file. Even malformed JSON cannot alter
+                // the grammar report or either translation in this request.
+                input.write_all(b"[")?;
+                serde_json::to_writer(&mut input, contract)?;
+                input.write_all(b",")?;
+            }
+            if let Some(report) = report {
+                input.write_all(b"[")?;
+                input.write_all(report.as_bytes())?;
+                input.write_all(b",")?;
+            }
+            for part in parts {
+                input.write_all(part.as_bytes())?;
+            }
+            if report.is_some() {
+                input.write_all(b"]")?;
+            }
+            if action_contract.is_some() {
+                input.write_all(b"]")?;
+            }
+            Ok(())
+        })()
     };
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let reason = String::from_utf8_lossy(&out.stderr);
-        if matches!(check, Check::Unique) && reason.starts_with("Unknown") {
+        if ((unique || path_equivalence) && reason.starts_with("Unknown"))
+            || (action_contract.is_some() && reason.starts_with("action contract rejected:"))
+        {
             return Err(reason.trim_end().into());
         }
         return Err(format!(
@@ -491,8 +522,38 @@ fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
         ));
     }
     sent.map_err(|e| e.to_string())?;
-    if matches!(check, Check::Unique) && out.stdout.trim_ascii() != b"Certified" {
-        return Err("Unknown — the checker did not confirm path uniqueness".into());
+    if !confirm {
+        return Ok(());
+    }
+    let mut expected = if report.is_some() {
+        "Certified grammar input and generation".to_owned()
+    } else {
+        "Certified".to_owned()
+    };
+    if path_equivalence {
+        expected.push_str(" with path equivalence");
+        if unique {
+            expected.push_str(" and uniqueness");
+        }
+    } else if unique && (report.is_some() || action_contract.is_some()) {
+        expected.push_str(" with path uniqueness");
+    }
+    let claim = if action_contract.is_some() {
+        expected.push_str(if unique || path_equivalence {
+            " and action contract"
+        } else {
+            " with action contract"
+        });
+        "the action contract and generation"
+    } else if path_equivalence {
+        "all requested path properties"
+    } else if unique {
+        "path uniqueness"
+    } else {
+        "the grammar input and generation"
+    };
+    if out.stdout.trim_ascii() != expected.as_bytes() {
+        return Err(format!("Unknown — the checker did not confirm {claim}"));
     }
     Ok(())
 }

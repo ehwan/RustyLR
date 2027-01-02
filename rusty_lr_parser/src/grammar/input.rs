@@ -37,6 +37,47 @@ use crate::terminal_info::TerminalInfo;
 use crate::terminal_info::TerminalName;
 use crate::utils;
 
+/// One parse of a grammar, retained with its own input observations.
+/// The CLI and macro may apply generation options before lowering it.
+#[doc(hidden)]
+pub struct ParsedGrammar {
+    pub args: GrammarArgs,
+    #[cfg(feature = "verification")]
+    evidence: Option<super::grammar_input::GrammarInput>,
+}
+
+impl ParsedGrammar {
+    pub fn parse(input: TokenStream, record: bool) -> Result<Self, (ParseArgError, SpanManager)> {
+        #[cfg(feature = "verification")]
+        if record {
+            let mut evidence = super::grammar_input::GrammarInput::default();
+            let args = Grammar::parse_observed(input, &mut evidence)?;
+            evidence.recovered |= !args.error_recovered.is_empty();
+            return Ok(Self {
+                args,
+                evidence: Some(evidence),
+            });
+        }
+        #[cfg(not(feature = "verification"))]
+        let _ = record;
+        Ok(Self {
+            args: Grammar::parse_args(input)?,
+            #[cfg(feature = "verification")]
+            evidence: None,
+        })
+    }
+
+    pub fn lower(self) -> Result<Grammar, (ParseError, Option<Box<super::RenderedDiagnostic>>)> {
+        let grammar = Grammar::from_grammar_args_with_diagnostics(self.args)?;
+        #[cfg(feature = "verification")]
+        let grammar = Grammar {
+            grammar_input: self.evidence,
+            ..grammar
+        };
+        Ok(grammar)
+    }
+}
+
 impl Grammar {
     pub(crate) fn negate_terminal_set(
         &self,
@@ -48,12 +89,21 @@ impl Grammar {
     }
 
     pub fn parse_args(input: TokenStream) -> Result<GrammarArgs, (ParseArgError, SpanManager)> {
+        Self::parse_observed(input, &mut ())
+    }
+
+    fn parse_observed(
+        input: TokenStream,
+        observer: &mut impl crate::parser::lexer::Observe,
+    ) -> Result<GrammarArgs, (ParseArgError, SpanManager)> {
         // The lexer owns the span table even if a fatal error consumes the parse stack.
         let mut spans = SpanManager::new();
         let mut context = GrammarContext::try_new()
             .map_err(|error| (ParseArgError::Allocation(error), SpanManager::new()))?;
-        let parsed = crate::parser::lexer::feed_recursive(input, &mut context, &mut spans)
-            .and_then(|()| context.accept());
+        observer.initial(&context);
+        let parsed =
+            crate::parser::lexer::feed_recursive(observer, input, &mut context, &mut spans)
+                .and_then(|()| context.accept());
         match parsed {
             Ok(mut args) => {
                 args.span_manager = spans;
@@ -729,6 +779,8 @@ impl Grammar {
             state_certificates: Vec::new(),
             #[cfg(feature = "verification")]
             evidence: Default::default(),
+            #[cfg(feature = "verification")]
+            grammar_input: None,
             #[cfg(feature = "verification")]
             // Generator unit tests exercise the intermediate checks as well as
             // complete emissions. Library callers always opt in per grammar.

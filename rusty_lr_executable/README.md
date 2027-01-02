@@ -63,7 +63,13 @@ rustylr --check --layout sparse src/grammar.rustylr src/parser.rs
 
 Use the same CLI build and options locally and in CI. RustyLR generates the complete module in memory and compares bytes, including comments, formatting and line endings. The output defaults to `out.tab.rs`. It must be a readable regular file or a link to one. The check never creates, replaces or writes the output. If the file is missing or stale, rerun the command without `--check` and commit the result.
 
-**Unreleased.** Generation and `--check` use [`rustylr-check`](../verification/README.md#build-and-replay) when available. Extract both files from the matching [release bundle](https://github.com/ehwan/RustyLR/releases) together. The CLI looks beside its own executable before searching `PATH`. See [checker installation and overrides](../verification/README.md#install-the-checker). A missing checker produces a warning. Use `--require-verification` in CI to fail if it is missing. Use `--emit-certificate FILE` to record the checked translation or `--verify-certificate FILE` to check both the evidence and the generated module. Both certificate commands require the checker.
+**Unreleased.** Generation and `--check` use [`rustylr-check`](../verification/README.md#build-and-replay) when available. Run `rustylr checker install` to install or update the user copy, `rustylr checker status` to inspect discovery and `rustylr checker uninstall` to remove that copy. See [supported platforms and search order](../verification/README.md#install-the-checker).
+
+A missing checker produces a warning. Use `--require-verification` in CI to fail if it is missing. Use `--emit-certificate FILE` to record the checked translation or `--verify-certificate FILE` to check both the evidence and the generated module. Both certificate commands require the checker.
+
+Use [`--require-path-equivalence`](../verification/Paths.md#compare-syntax-paths-for-every-input) to compare syntax path counts and ordered builder choices with the unoptimized grammar for every start and input, including ambiguous inputs.
+
+Pass [`--require-action-contract FILE`](../verification/Actions.md#check-all-productions-without-an-input) to check the sorts and rejection policy of a complete pure-action specification during generation. The option combines with both path checks and leaves the generated module and certificate format unchanged.
 
 Pass [`--require-unique`](../verification/Uniqueness.md) to require a proof that every start and complete input has at most one accepting LR path. For optimized builds this includes a comparison with `none`. An unknown result leaves both output files untouched.
 

@@ -45,12 +45,24 @@ expanded="$rustylr_path/$parser_rel"
 
 process_and_compare() {
     local config="$1"
-    cargo run --quiet --bin rustylr -- --require-verification "$grammar" out.tab.rs $config > /dev/null || exit 1
+    # The first generation still uses the previous parser. Save the exact
+    # certificate for the layout installed below.
+    cargo run --quiet --bin rustylr -- --require-verification --emit-certificate "$self_cert" \
+        "$grammar" out.tab.rs $config > /dev/null || exit 1
     mv out.tab.rs "$expanded" || exit 1
     # Exercise the optional path with the same binary and a missing checker.
     RUSTYLR_CHECKER="$rustylr_path/target/missing-bootstrap-checker" \
         cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
     compare_files "$expanded" out.tab.rs || exit 1
+    # Recheck with the new parser in the regular CLI as well. The
+    # instrumented test below deliberately enables extra features.
+    cargo run --quiet --bin rustylr -- --require-verification --verify-certificate "$self_cert" \
+        "$grammar" "$expanded" $config > /dev/null || exit 1
+    # Compile the new parser and observe its own strict execution. A byte
+    # comparison alone cannot see the runtime take a different reduction.
+    local controls=""
+    if [ "$config" = "--layout auto" ]; then controls="--controls"; fi
+    python3 -B "$rustylr_path/verification/bootstrap.py" "$self_cert" $controls || exit 1
     local test_out=$(mktemp)
     # Each bootstrapped parser must parse the grammar language. Exercise
     # the full optimizer and its witnesses separately below.
@@ -99,7 +111,7 @@ if [ "$is_from_github_actions" = "true" ]; then
 fi
 
 # Always rebuild after source changes. Lake reuses the CI build when current.
-(cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean) || exit 1
+(cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean && lake env lean FrontendTests.lean) || exit 1
 export RUSTYLR_CHECKER="$rustylr_path/verification/.lake/build/bin/rustylr-check"
 sh "$rustylr_path/verification/recovery/check.sh" || exit 1
 cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
@@ -123,6 +135,9 @@ check_diff_sample "benchmark/grammars/large_dsl_sparse.rustylr" "large_dsl_spars
 check_diff_sample "benchmark/grammars/repetition_stress.rustylr" "repetition_stress"
 check_diff_sample "benchmark/grammars/token_lang.rustylr" "token_lang"
 
+self_cert=$(mktemp) || exit 1
+trap 'rm -f "$self_cert"' EXIT
+
 echo "Setting Layout = sparse (DFS)"
 process_and_compare "--layout sparse"
 
@@ -138,7 +153,7 @@ process_and_compare "--layout auto"
 # The CLI rebuilt with the auto parser must emit the same bytes by default.
 # This lets us reuse the parser test above without another rebuild.
 echo "Normal configuration (checking the default layout against auto)"
-if ! cargo run --quiet --bin rustylr -- --check "$grammar" "$expanded" > /dev/null; then
+if ! cargo run --quiet --bin rustylr -- --require-verification --check "$grammar" "$expanded" > /dev/null; then
     echo "Error: could not verify the default parser against --layout auto" >&2
     exit 1
 fi

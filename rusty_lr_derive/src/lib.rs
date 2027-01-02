@@ -43,13 +43,20 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
     let per_group = mode == Expansion::All;
     let input = input.into();
     use rusty_lr_parser::grammar::Grammar;
-    let grammar_args = match Grammar::parse_args(input) {
-        Ok(grammar_args) => grammar_args,
+    #[cfg(feature = "verification")]
+    let required = matches!(option_env!("RUSTYLR_REQUIRE_MACRO_VERIFICATION"), Some("1"));
+    #[cfg(feature = "verification")]
+    let verify = required || mode == Expansion::Verify;
+    #[cfg(not(feature = "verification"))]
+    let verify = false;
+    let parsed = match rusty_lr_parser::grammar::ParsedGrammar::parse(input, verify) {
+        Ok(parsed) => parsed,
         Err((e, span_manager)) => return e.to_compile_error(&span_manager).into(),
     };
 
+    let grammar_args = &parsed.args;
     let span_manager = grammar_args.span_manager.clone();
-    match Grammar::arg_check_error(&grammar_args) {
+    match Grammar::arg_check_error(grammar_args) {
         Ok(_) => {}
         Err(e) => return e.to_compile_error(&span_manager).into(),
     };
@@ -69,7 +76,7 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
         return output.into();
     }
 
-    let mut grammar = match Grammar::from_grammar_args_with_diagnostics(grammar_args) {
+    let mut grammar = match parsed.lower() {
         Ok(grammar) => grammar,
         Err((_, Some(report))) => {
             // Stable macros have one primary span. Include all alternatives
@@ -84,9 +91,7 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
     // Require an explicit invocation or a dedicated verification build of
     // the test suite. Cargo tracks option_env! when reusing the proc macro.
     #[cfg(feature = "verification")]
-    let required = matches!(option_env!("RUSTYLR_REQUIRE_MACRO_VERIFICATION"), Some("1"));
-    #[cfg(feature = "verification")]
-    if required || mode == Expansion::Verify {
+    if verify {
         match grammar.prepare_verification(required) {
             Ok(Some(warning)) => eprintln!("warning: {warning}"),
             Ok(None) => {}
@@ -154,9 +159,7 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
 
     let mut output = grammar.emit_compiletime();
     #[cfg(feature = "verification")]
-    if (required || mode == Expansion::Verify)
-        && let Err(err) = grammar.verify_emission()
-    {
+    if verify && let Err(err) = grammar.verify_emission() {
         let message = format!("Generator verification failed: {err}");
         return quote! { compile_error!(#message); }.into();
     }

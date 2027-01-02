@@ -68,6 +68,8 @@ pub struct Builder {
     track_ambiguity: bool,
     require_verification: bool,
     require_unique: bool,
+    require_path_equivalence: bool,
+    action_contract: Option<std::path::PathBuf>,
 
     /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     note_conflicts: bool,
@@ -103,6 +105,8 @@ impl Builder {
             track_ambiguity: false,
             require_verification: false,
             require_unique: false,
+            require_path_equivalence: false,
+            action_contract: None,
             note_conflicts: true,
             cargo_conflict_warnings: None,
             note_conflicts_resolving: true,
@@ -120,7 +124,8 @@ impl Builder {
 
     /// Fail generation if the Lean checker is missing. The default is to
     /// warn and continue. A checker failure always stops generation.
-    /// Set `RUSTYLR_CHECKER` to its absolute path on the build host.
+    /// Run `rustylr checker install` on the build host or set
+    /// `RUSTYLR_CHECKER` to the absolute path of a trusted checker.
     /// This option requires code generation, so it cannot be combined with [`Self::analyze`].
     pub fn require_verification(&mut self, required: bool) -> &mut Self {
         self.require_verification = required;
@@ -137,6 +142,40 @@ impl Builder {
     pub fn require_unique(&mut self, required: bool) -> &mut Self {
         self.require_unique = required;
         self
+    }
+
+    /// Compare this grammar with the same parsed input at [Optimization::None].
+    /// Require equal numbers of accepting syntax paths and equal ordered
+    /// builder choices for every start and finite input, including ambiguous
+    /// words. Unsupported comparisons and incomplete proofs fail generation.
+    /// This does not compare Rust values, callbacks, recovery or merges.
+    ///
+    /// Implies strict verification. Can be combined with [Self::require_unique].
+    /// Incompatible with [Self::analyze].
+    pub fn require_path_equivalence(&mut self, required: bool) -> &mut Self {
+        self.require_path_equivalence = required;
+        self
+    }
+
+    /// Require the checker to verify a complete JSON action contract for
+    /// all original grammar trees. Checks the supplied pure expressions,
+    /// including any merge operators, without running user Rust callbacks.
+    /// Implies strict verification and combines with both path properties.
+    /// Incompatible with [Self::analyze].
+    ///
+    /// In a build script, include the contract in `cargo::rerun-if-changed`
+    /// alongside the grammar. Use a separate file from the generated Rust.
+    pub fn require_action_contract(&mut self, path: impl Into<std::path::PathBuf>) -> &mut Self {
+        self.action_contract = Some(path.into());
+        self
+    }
+
+    fn requires_paths(&self) -> bool {
+        self.require_unique || self.require_path_equivalence
+    }
+
+    fn requires_verification(&self) -> bool {
+        self.require_verification || self.requires_paths() || self.action_contract.is_some()
     }
 
     /// Retain one conflict analysis row before compression without changing
@@ -339,7 +378,7 @@ impl Builder {
         &self,
         notes: Option<&mut DiagnosticNotes<'_>>,
     ) -> Result<rusty_lr_parser::grammar::Grammar, String> {
-        if self.require_verification || self.require_unique {
+        if self.requires_verification() {
             return Err("verification requires generating a parser".into());
         }
         self.analyze_impl(false, notes).map(|a| a.grammar)
@@ -414,8 +453,8 @@ impl Builder {
             }
         };
 
-        let mut grammar_args = match rusty_lr_parser::grammar::Grammar::parse_args(macro_stream) {
-            Ok(grammar_args) => grammar_args,
+        let mut parsed = match rusty_lr_parser::grammar::ParsedGrammar::parse(macro_stream, emit) {
+            Ok(parsed) => parsed,
             Err((e, sm)) => {
                 let diag = match e {
                     ParseArgError::Allocation(error) => {
@@ -438,6 +477,7 @@ impl Builder {
             }
         };
 
+        let grammar_args = &mut parsed.args;
         for error in &grammar_args.error_recovered {
             let range = grammar_args
                 .span_manager
@@ -459,7 +499,7 @@ impl Builder {
             return Err("Syntax error in grammar".to_string());
         }
 
-        match rusty_lr_parser::grammar::Grammar::arg_check_error(&grammar_args) {
+        match rusty_lr_parser::grammar::Grammar::arg_check_error(grammar_args) {
             Ok(_) => {}
             Err(e) => {
                 let diag = match e {
@@ -698,12 +738,11 @@ impl Builder {
         let span_manager = grammar_args.span_manager.clone();
         // Use the very same parsed source and overrides, even if a file on
         // disk changes while the optimized build is in progress.
-        let reference = (self.require_unique && grammar_args.optimization != Optimization::None)
+        let reference = (self.requires_paths() && grammar_args.optimization != Optimization::None)
             .then(|| Box::new(grammar_args.clone()));
 
         // parse lines
-        use rusty_lr_parser::grammar::Grammar;
-        let mut grammar = match Grammar::from_grammar_args_with_diagnostics(grammar_args) {
+        let mut grammar = match parsed.lower() {
             Ok(grammar) => grammar,
             Err((e, report)) => {
                 let diag = match e {
@@ -1038,7 +1077,7 @@ impl Builder {
         };
 
         if emit {
-            let required = self.require_verification || self.require_unique;
+            let required = self.requires_verification();
             let warning = if self.is_executable {
                 grammar.prepare_cli_verification(required)
             } else {
@@ -1308,14 +1347,43 @@ impl Builder {
         let expanded_stream = grammar.emit_compiletime();
         // The envelope covers every intermediate transformation. Retain the
         // exact bytes we checked so export and replay need only one process.
-        let certificate = if self.require_unique {
+        let certificate = if self.requires_paths() || self.action_contract.is_some() {
+            let contract = self
+                .action_contract
+                .as_ref()
+                .map(|path| {
+                    std::fs::read_to_string(path).map_err(|e| {
+                        self.verification_error(format!(
+                            "Cannot read action contract {}: {e}",
+                            path.display()
+                        ))
+                    })
+                })
+                .transpose()?;
+            let requirements = rusty_lr_parser::grammar::VerificationRequirements {
+                unique: self.require_unique,
+                path_equivalence: self.require_path_equivalence,
+                action_contract: contract.as_deref(),
+            };
             grammar
-                .verify_unique_emission(reference.map(|args| *args))
+                .verify_required(reference.map(|args| *args), requirements)
                 .map(Some)
         } else {
             grammar.verify_emission()
         }
-        .map_err(|err| self.verification_error(format!("Generator verification failed: {err}")))?;
+        .map_err(|err| {
+            if let (Some(path), Some(reason)) = (
+                &self.action_contract,
+                err.strip_prefix("action contract rejected: "),
+            ) {
+                self.verification_error(format!(
+                    "Action contract {} rejected: {reason}",
+                    path.display()
+                ))
+            } else {
+                self.verification_error(format!("Generator verification failed: {err}"))
+            }
+        })?;
 
         let num_classes = grammar.terminal_classes.len();
         let num_states = grammar.states.len();

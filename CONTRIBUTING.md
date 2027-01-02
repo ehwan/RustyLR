@@ -6,7 +6,11 @@ Before proposing a design or optimization, check the [research log](research/REA
 
 ## Check a change
 
-Use stable Rust and Python 3. Run tests for the code you changed and `cargo fmt --all -- --check`. Check affected examples, links and generated files. [CI](.github/workflows/bootstrap-test.yml) runs the full bootstrap suite on pull requests and pushes to `main`.
+Use stable Rust and Python 3. Run tests for the code you changed and `cargo fmt --all -- --check`. Check affected examples, links and generated files.
+
+Every pull request to `main` reports [CI required](.github/workflows/bootstrap-test.yml). The [selection script](scripts/ci.py) compares the proposed merge with its base and selects bootstrap, minimum Rust version, Playground and offline packaging checks. All selected checks must pass. Most documentation changes need no builds. Bootstrap checks the tutorials in the root and diagnostics READMEs.
+
+On `main`, CI skips repeat tests when the push matches a merged PR, the latest required check passed and the merged tree matches the PR head. Direct pushes, merges with additional changes and unconfirmed merges run the checks for the changed files. Only changes to [Playground inputs](playground/README.md) trigger automatic deployment. To test the selection rules locally, run `python3 -B scripts/test_ci.py`.
 
 Run the full suite locally only when a narrower check cannot cover the change, for example to refresh generated files or reproduce a CI failure.
 
@@ -17,7 +21,7 @@ git diff
 
 The script rewrites RustyLR's own parser and the [parser snapshots](scripts/diff) locally. Review the diff and include only relevant changes. CI checks the snapshots and compares the formatted parser with the committed file.
 
-Bootstrap regenerates the parser twice per table layout, compares verified and ordinary output and runs grammar parsing tests with each resulting parser. The workspace step uses the ordinary feature set. Separate checks enable Lean for the generator tests and the integration grammars. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
+Bootstrap regenerates the parser twice per table layout, compares verified and ordinary output and [checks the rebuilt parser's execution](verification/Frontend.md#bootstrap-and-model-updates) on the self grammar and lexer fixtures. The workspace step uses the ordinary feature set. Separate checks enable Lean for the generator tests and the integration grammars. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
 
 If a change affects a terminal image or the first parser tutorial, follow the [example maintenance instructions](example/diagnostics/README.md#maintaining-the-examples). The [animation scripts](scripts/lr_animation/README.md) generate the parsing animations separately.
 
