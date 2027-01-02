@@ -850,6 +850,19 @@ impl<
             .expect("state() requires an active parse branch")
     }
 
+    /// Position reported by the generator's own grammar parser. Chain
+    /// states can consume several tokens before the state number changes.
+    #[doc(hidden)]
+    #[cfg(feature = "verification")]
+    pub fn verification_position(&self) -> Option<(usize, u16)> {
+        self.active.as_ref().map(|branch| {
+            (
+                self.pool.state(branch.node),
+                self.pool.sub_offset(branch.node),
+            )
+        })
+    }
+
     /// Get the current parser state of the active branch as an iterator.
     pub fn states(&self) -> impl Iterator<Item = usize> + '_ {
         self.active
@@ -1328,6 +1341,8 @@ impl<
                 pool.release_node_recursive(node);
                 return Err(Failure::Syntax(ReduceFailure { state, source }));
             }
+            #[cfg(feature = "verification-tests")]
+            verification::reduced(step.rule);
             if Data::HAS_MERGES {
                 Self::finish_linear_merge(tables, step.rule, top);
             }
@@ -1421,6 +1436,10 @@ impl<
                     fold,
                 )?
             {
+                // This is still an explicit LR reduction. The fold only
+                // avoids materializing an intermediate semantic value.
+                #[cfg(feature = "verification-tests")]
+                verification::reduced(step.rule);
                 continue;
             }
             match Self::execute_reduce(
@@ -1567,6 +1586,8 @@ impl<
             crate::profile::reject::<P>(Some(rule));
         }
         result?;
+        #[cfg(feature = "verification-tests")]
+        verification::reduced(rule);
         node.state_stack.push_checked(goto.state)?;
         node.sub_offset = 0;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
@@ -2230,6 +2251,8 @@ impl<
                         source,
                     })));
                 }
+                #[cfg(feature = "verification-tests")]
+                verification::reduced(run.rule);
             }
         }
         debug_assert_eq!(remaining, depth);
@@ -3752,6 +3775,8 @@ impl<
                         if fold != FoldAction::None
                             && top.try_fold_list::<P>(self.tables, item, goto, fold)?
                         {
+                            #[cfg(feature = "verification-tests")]
+                            verification::reduced(rule);
                             continue;
                         }
                     }
@@ -4168,6 +4193,8 @@ impl<
                             Some(source),
                         )?));
                     }
+                    #[cfg(feature = "verification-tests")]
+                    verification::reduced(rule);
                     if !Data::ELIDE_NOOP_LOCATION_STACK {
                         locations.push_checked(reduced)?;
                     }

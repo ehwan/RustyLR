@@ -41,6 +41,42 @@ pub fn record<T>(steps: bool, run: impl FnOnce() -> T) -> (T, Log) {
     (result, LOG.take().unwrap())
 }
 
+// This log is only for the deterministic, recovery-free bootstrap run.
+// It would not describe a final path across a rollback or a merge.
+std::thread_local! {
+    static MOVES: RefCell<Option<Vec<usize>>> = const { RefCell::new(None) };
+}
+
+pub fn record_moves<T>(run: impl FnOnce() -> T) -> (T, Vec<usize>) {
+    struct Scope(Option<Vec<usize>>);
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            MOVES.set(self.0.take());
+        }
+    }
+    let _scope = Scope(MOVES.replace(Some(Vec::new())));
+    let result = run();
+    (result, MOVES.take().unwrap())
+}
+
+// A successful feed shifts exactly once in strict mode. The caller
+// reports that boundary, including the virtual start and EOF.
+pub fn shifted() {
+    MOVES.with_borrow_mut(|log| {
+        if let Some(moves) = log {
+            moves.push(0);
+        }
+    });
+}
+
+pub(super) fn reduced(rule: usize) {
+    MOVES.with_borrow_mut(|log| {
+        if let Some(moves) = log {
+            moves.push(rule + 1);
+        }
+    });
+}
+
 pub(super) fn entered(gate: impl FnOnce() -> Gate) {
     LOG.with_borrow_mut(|log| {
         if let Some(log) = log {

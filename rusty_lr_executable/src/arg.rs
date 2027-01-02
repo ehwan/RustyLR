@@ -180,6 +180,18 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub require_unique: bool,
 
+    /// Prove equal syntax path counts and ordered builder choices against
+    /// optimization level none, for every start and input. Allows ambiguity.
+    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub require_path_equivalence: bool,
+
+    /// Verify the sorts and rejection policy of a complete pure action
+    /// contract, including merge operators, over all original derivations.
+    /// Does not check whether Rust callbacks implement the contract.
+    #[arg(long, value_name = "FILE", requires = "input_file",
+          conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub require_action_contract: Option<std::path::PathBuf>,
+
     /// Verify and write a versioned Lean certificate alongside the generated Rust.
     #[arg(long, value_name = "FILE", requires = "input_file",
           conflicts_with_all = ["check", "verify_certificate", "locate", "analyze", "conflict_baseline"])]

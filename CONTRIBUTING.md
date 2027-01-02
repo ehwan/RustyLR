@@ -21,7 +21,7 @@ git diff
 
 The script rewrites RustyLR's own parser and the [parser snapshots](scripts/diff) locally. Review the diff and include only relevant changes. CI checks the snapshots and compares the formatted parser with the committed file.
 
-Bootstrap regenerates the parser twice per table layout, compares verified and ordinary output and runs grammar parsing tests with each resulting parser. The workspace step uses the ordinary feature set. Separate checks enable Lean for the generator tests and the integration grammars. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
+Bootstrap regenerates the parser twice per table layout, compares verified and ordinary output and [checks the rebuilt parser's execution](verification/Frontend.md#bootstrap-and-model-updates) on the self grammar and lexer fixtures. The workspace step uses the ordinary feature set. Separate checks enable Lean for the generator tests and the integration grammars. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
 
 If a change affects a terminal image or the first parser tutorial, follow the [example maintenance instructions](example/diagnostics/README.md#maintaining-the-examples). The [animation scripts](scripts/lr_animation/README.md) generate the parsing animations separately.
 

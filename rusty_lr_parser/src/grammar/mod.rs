@@ -27,6 +27,8 @@ pub use bindings::{ListOperand, SyntaxRule};
 mod certificate;
 mod diagnostics;
 mod emit;
+#[cfg(feature = "verification")]
+mod grammar_input;
 mod input;
 mod layout;
 mod normalize;
@@ -41,6 +43,9 @@ mod tests;
 mod type_inference;
 #[cfg(feature = "verification")]
 mod verification;
+pub use input::ParsedGrammar;
+#[cfg(feature = "verification")]
+pub use verification::VerificationRequirements;
 
 pub use rendered_diagnostics::{DiagnosticLabel, DiagnosticLevel, RenderedDiagnostic};
 
@@ -217,6 +222,8 @@ pub struct Grammar {
     /// Only the caller building this grammar may request evidence.
     #[cfg(feature = "verification")]
     checker: Option<std::path::PathBuf>,
+    #[cfg(feature = "verification")]
+    grammar_input: Option<grammar_input::GrammarInput>,
     /// Evidence retained only for the requested grammar.
     #[cfg(feature = "verification")]
     evidence: std::cell::RefCell<Vec<serde_json::Value>>,

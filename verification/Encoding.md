@@ -65,6 +65,9 @@ of the lookup semantics.
 
 ## Counted repetitions
 
+Use [a counted execution report](Paths.md#counted-repetitions) to expand
+the runs on one input and check the complete path through the caller.
+
 Consider a byte field `[b'0'-b'9']{2,128}` followed by `b';'`.
 After one digit only another digit is possible. After two digits a semicolon
 can also end the field. After 128 digits the next digit is an error at its
@@ -123,6 +126,18 @@ Each exterior shift maps to the same logical target or a checked field. A delete
 goto must be private and unused by every surviving reduction. The checker
 also compares expected terminal classes after a failed lookahead has
 triggered partial reductions.
+
+At generation, `Counted.verifyRows_sound` gives a field's physical entry,
+exit and phase obligations. The loop word names the open row. The batch
+arm uses the count to choose the actual row before ordinary dispatch.
+`Rows.enter` and `Rows.resume` prove the projected row and offset for a
+single shift or any in-bounds batch of matching tokens. `Rows.tooShort`
+covers premature delimiters. `Rows.handoff` equates every permitted
+delimiter cell with the exit cell, and `Rows.failedReturn` proves that
+a declared failed return with a zero action publishes the exit and clears
+the offset. These are properties of the modeled dispatch. The diagnostics
+proof concerns the next query at a failure, without assuming a subsequent
+retry or any user repair.
 
 `Counted.check_sound` proves by induction that, after the shared first shift,
 every finite suffix of legal classes gives the same pending count or the

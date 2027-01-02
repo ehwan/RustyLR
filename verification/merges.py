@@ -95,6 +95,16 @@ fn main() {{
             assert r.stdout.strip() == b"Certified action contract"
 
     check_contract(static)
+    parser = tmp / "recursive.rs"
+    before = parser.read_bytes()
+    strict = [cli, tmp / "recursive.rustylr", parser, "--no-format", "--require-action-contract", path]
+    run(*strict)
+    assert parser.read_bytes() == before
+    for wrong, message in [(actions, b"contract with merge operators"),
+                           (dict(static, merges=[dict(id=0, expr="unit")]), b"preserve")]:
+        save(path, wrong)
+        rejected = run(*strict, reject=True)
+        assert message in rejected.stderr and parser.read_bytes() == before
     check_contract(actions, "contract with merge operators")
     check_contract(dict(static, merges=[]), "missing merge operator")
     check_contract(dict(static, merges=[dict(id=0, expr="unit")]), "preserve")

@@ -170,6 +170,13 @@ total inverse or that every path across builds has a unique counterpart.
 
 ## Compare syntax paths for every input
 
+Use `rustylr --require-path-equivalence` or
+`Builder::new().require_path_equivalence(true)` to check an optimized
+build against the same parsed input at optimization level `none`.
+At level `none` the reference is the build itself. The checker is
+required. Both this option and `--require-unique` can be enabled together.
+A missing proof fails generation before either output is replaced.
+
 Run the following check on two version 4 certificates for the same original
 grammar, policy and alphabet. There is no input file, witness or depth bound.
 
@@ -320,6 +327,54 @@ require separate evidence. A `--steps N` limit here bounds the depth of
 each single-lookahead probe. Total work and report size can be exponential.
 Run `python3 -B verification/recovery_paths.py target/debug/rustylr` to
 compare the ranges with a generated Rust parser.
+
+## Counted repetitions
+
+For the [counted driver](Encoding.md#counted-repetitions), a deterministic
+path can have no slots even though a compact loop replaces a large private
+LR region. Request its expansion explicitly. For a field of two or more
+digits followed by a semicolon, check the input `34;` with
+
+```sh
+out=target/certificates
+mkdir -p "$out"
+cat > "$out/field.rustylr" <<'GRAMMAR'
+%%
+%tokentype u8;
+%start S;
+S(Vec<u8, $allocator>): xs=[b'0'-b'9']{2,128} b';'! { xs };
+GRAMMAR
+target/debug/rustylr --emit-certificate "$out/field.json" "$out/field.rustylr" "$out/field.rs"
+printf '%s\n' '{"start":0,"kind":"u8","tokens":[51,52,59]}' > "$out/field-input.json"
+printf '%s\n' '{"version":1,"start":0,"slots":[]}' > "$out/field-path.json"
+"$RUSTYLR_CHECKER" --emit-counted "$out/field.json" "$out/field-input.json" "$out/field-path.json" > "$out/run.json"
+"$RUSTYLR_CHECKER" --check-counted "$out/field.json" "$out/field-input.json" "$out/field-path.json" "$out/run.json"
+```
+
+Expect `Certified counted execution`. Every segment has its compact
+action word, row, lookahead class and expanded decoded moves. These
+include the virtual start and EOF. Zero denotes a shift, and a positive
+number denotes one plus a decoded production index.
+
+Each positive run has a `visit` with the field index, half-open token
+interval, projected row after each shift, pending lookahead and retained
+input indices. The example retains `[0,1]`. Discarded runs use null.
+An optional empty run keeps its ordinary reductions and has no visit.
+
+[CountedPaths](RustyLR/CountedPaths.lean) checks the ordinary path,
+entry, caller stack and pending class on return, exterior actions and
+gotos, and the final accepting row. The [generation proof](Encoding.md#counted-repetitions)
+already covers every loop count and class. `handoff_sound` uses it to
+derive each projected row and the same return for the ordinary region and
+counter at any inline capacity. This avoids replaying that region a second
+time. `Execution.expansion` proves that the segments concatenate to the
+requested moves, so the checker need not rebuild the full trace for a
+second comparison. `output_sound` connects the moves to the requested
+path and the original language. A non-counted certificate, blocked path,
+truncated run or exhausted path budget fails this request. Selection of a
+particular Rust driver at runtime and outer action values remain outside
+the claim. Run `python3 -B verification/counted_paths.py target/debug/rustylr`
+to exercise the generated driver with split input.
 
 ## Evidence and limits
 

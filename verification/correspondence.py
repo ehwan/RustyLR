@@ -2,13 +2,14 @@
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from check import CHECKER, HERE, run
-from paths import emit, save
+from paths import emit, rust_client, save
 
 
 def static_comparison(cli, tmp):
@@ -37,6 +38,27 @@ def static_comparison(cli, tmp):
     bad = save(tmp / "broken.json", json.loads(b.read_text())[:-1])
     assert b"Unknown" in run(CHECKER, flag, a, bad, reject=True).stderr
 
+    # The live option works even when the grammar is ambiguous. Both
+    # flags are conjunctive, and a refusal preserves both old outputs.
+    env = dict(os.environ, RUSTYLR_CHECKER=str(CHECKER))
+    cert, parser = tmp / "strict.json", tmp / "strict.rs"
+    args = cli, "--require-path-equivalence", "--no-format", "--emit-certificate", cert
+    source = tmp / "first0.rustylr"
+    for level in ("none", "speed"):
+        run(*args, "--optimize", level, source, parser, env=env)
+        original = parser.read_bytes(), cert.read_bytes()
+        failed = run(*args, "--optimize", level, "--require-unique", source, parser,
+                     env=env, reject=True)
+        assert b"Unknown" in failed.stderr and original == (parser.read_bytes(), cert.read_bytes())
+    unsupported = tmp / "unsupported.rustylr"
+    unsupported.write_text("%%\n%tokentype char; %start S; S: $sep(Item, ',', +) ';'; Item: '(' ')';")
+    failed = run(*args, "--optimize", "speed", unsupported, parser, env=env, reject=True)
+    assert b"Unknown" in failed.stderr and original == (parser.read_bytes(), cert.read_bytes())
+    # A low-level request cannot use an optimized reference as its own baseline.
+    failed = run(CHECKER, "--require-path-equivalence", reject=True,
+                 data=json.dumps([json.loads(cert.read_bytes()), None]).encode())
+    assert b"unoptimized reference" in failed.stderr and not failed.stdout
+
     crossed = emit(cli, tmp, "crossings", """
         %tokentype char;
         %start R; %start S;
@@ -55,10 +77,14 @@ def main(cli, tmp):
         %start E;
         %start S;
         %start T;
+        %start Greedy;
+        %start Lazy;
         E(i32): l=E '-' r=E { l-r } | 'x' {{1}};
         S: $sep(Item, ',', +) ';';
         Item: '(' ')';
         T: 'q' | 'q' | 'q';
+        Greedy(usize): xs='a'{2,4} 'a'+! { xs.len() };
+        Lazy(usize): xs='a'{2,4}? 'a'+! { xs.len() };
     """
     base = emit(cli, tmp, "base", grammar, "--optimize", "none", "--layout", "dense")
     fast = emit(cli, tmp, "fast", grammar, "--optimize", "speed", "--layout", "sparse")
@@ -71,11 +97,35 @@ def main(cli, tmp):
     assert b"Unknown" in unknown.stderr and not unknown.stdout
     wrong = run(CHECKER, flag, base, foreign, reject=True)
     assert b"different original grammars" in wrong.stderr
-    for start, word, count in [(0, "x-x-x-x", 5), (1, "(),(),();", 1), (2, "q", 3), (0, "-", 0)]:
+    rust = rust_client(tmp, """
+mod base;
+mod fast;
+macro_rules! emit {
+    ($p:ident, $context:ident) => {
+        for a in $p::$context::new().parse_all_with_witness("aaaaa").unwrap() {
+            let a = a.unwrap();
+            println!("[{},{}]", a.witness, a.value);
+        }
+    };
+}
+fn main() {
+    emit!(base, GreedyContext);
+    emit!(fast, GreedyContext);
+    emit!(base, LazyContext);
+    emit!(fast, LazyContext);
+}
+""", "preference-client")
+    assert [n for _, n in rust] == [4, 3, 2] * 2 + [2, 3, 4] * 2
+    for start, word, count in [(0, "x-x-x-x", 5), (1, "(),(),();", 1), (2, "q", 3),
+                               (0, "-", 0), (3, "aaaaa", 3), (4, "aaaaa", 3)]:
         i = save(tmp / "input.json", dict(start=start, kind="char", tokens=list(map(ord, word))))
         args = base, fast, i
         report = json.loads(run(CHECKER, "--compare-paths", *args).stdout)
         links = report["pairs"]
+        if start in (3, 4):
+            paths = [w for w, _ in rust if w["start"] == start]
+            assert [p["left"] for p in links] == paths[:3]
+            assert [p["right"] for p in links] == paths[3:]
         assert report["version"] == 1 and len(links) == count
         assert len({tuple(link["left"]["slots"]) for link in links}) == count
         assert len({tuple(link["right"]["slots"]) for link in links}) == count

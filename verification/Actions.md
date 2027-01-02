@@ -46,7 +46,35 @@ compares its integers and addresses to [separate specifications](actions.py).
 
 ## Check all productions without an input
 
-The optional `--check-action-contract` check takes a generator certificate
+Use [the calculator grammar](../example/calculator/src/parser.rustylr)
+and its [complete contract](examples/calculator.actions.json) to check
+the action specification before writing any Rust. From the repository
+root, run
+
+```sh
+target/debug/rustylr --require-action-contract verification/examples/calculator.actions.json \
+  --require-unique --require-path-equivalence \
+  example/calculator/src/parser.rustylr target/calculator.rs
+```
+
+The checker must be available. The two path options are independent of
+the contract. Omit `--require-unique` for ambiguous grammars. The calculator
+specification models mathematical integers. It does not model overflow
+during Rust `i32` evaluation. A Cargo build script can use the same policy.
+
+```rust
+println!("cargo::rerun-if-changed=src/parser.rustylr");
+println!("cargo::rerun-if-changed=src/actions.json");
+rusty_lr::build::Builder::new()
+    .file("src/parser.rustylr")
+    .require_action_contract("src/actions.json")
+    .build(&output);
+```
+
+The v4 certificate does not store this contract. Keep it as a separate
+input. To repeat the action check when checking the
+generated Rust, pass the same option with `--verify-certificate`. For an
+already exported certificate, `rustylr-check --check-action-contract` takes a generator certificate
 and a complete specification. No parser input, spans, payloads, DFS budget
 or path witness are required. For the same two-choice grammar, run
 
@@ -86,7 +114,8 @@ PY
 - `nonterminals` gives one sort per original nonterminal in order,
   including pattern helpers. Omit the final synthetic `Augmented`
   nonterminal and its virtual dispatch rules. The first `values` record
-  contains the original snapshot at index zero. Read `ir.nts` there and
+  normally contains the original snapshot at index zero. If an `emptySets`
+  record precedes it, use that earlier snapshot instead. Read `ir.nts` and
   enumerate each entry's `rules` in order to obtain production IDs.
   Duplicate productions need separate entries, including alternatives
   eliminated later.
@@ -110,6 +139,24 @@ succeed, `judge_total` rules out evaluation errors and `select_total` rules
 out silently dropping an answer when rejection is forbidden. Restoration,
 valid spans and finding a path still have their own requirements. This
 does not prove that a Rust callback implements the specification.
+
+### Check merge operators during generation
+
+For a grammar with `%merge`, wrap the action contract under `"actions"`
+and include the same `"merges"` array used by the [merge policy](#check-a-merge-graph).
+A plain action contract cannot certify a merge grammar. For the sum example
+below the action sorts are `"integer"`, and the addition operator consumes
+two integers and must produce an integer. Replacing it with `"unit"` fails
+even before a particular input has two competitors.
+
+Use the wrapped contract with `--check-action-contract`. Supply that same
+object in a `contract` member with `spans`, `eof` and `payloads` for
+`--emit-merges` or `--check-merges`. [MergeContract](RustyLR/MergeContract.lean)
+checks that each marked nonterminal has exactly one operator. For a
+nonterminal of sort K, it must accept two K operands, return K and never
+reject. `fold_total` proves this for every intermediate accumulator given
+well-sorted contributions. The choice of live contributions, their order
+and agreement with a particular graph are still checked per input.
 
 ## Specify operations
 
@@ -178,24 +225,6 @@ reduction. [ActionResults](RustyLR/ActionResults.lean) connects these
 judgments to the restored production tree. Its ordered checker keeps errors
 in the stream until the requested prefix has been checked. It never treats
 a producer's rejection flag as a proof.
-
-### Check merge operators during generation
-
-For a grammar with `%merge`, wrap the action contract under `"actions"`
-and include the same `"merges"` array used by the [merge policy](#check-a-merge-graph).
-A plain action contract cannot certify a merge grammar. For the sum example
-below the action sorts are `"integer"`, and the addition operator consumes
-two integers and must produce an integer. Replacing it with `"unit"` fails
-even before a particular input has two competitors.
-
-Use the wrapped contract with `--check-action-contract`. Supply that same
-object in a `contract` member with `spans`, `eof` and `payloads` for
-`--emit-merges` or `--check-merges`. [MergeContract](RustyLR/MergeContract.lean)
-checks that each marked nonterminal has exactly one operator. For a
-nonterminal of sort K, it must accept two K operands, return K and never
-reject. `fold_total` proves this for every intermediate accumulator given
-well-sorted contributions. The choice of live contributions, their order
-and agreement with a particular graph are still checked per input.
 
 ## Check a merge graph
 

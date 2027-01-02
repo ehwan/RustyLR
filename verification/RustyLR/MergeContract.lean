@@ -157,8 +157,37 @@ def readPolicy (s : Path.Session) (i : Path.Input) (json : Json) : Except String
 
 /-- Select the contract format explicitly. Unknown or superfluous fields
     still fail the strict typed decoder in either case. -/
+def checkJson (a : Generator.Emission) (json : Json) : Except String Unit := do
+  if (json.getObjVal? "merges").isOk then lint a (← Generator.decode json)
+  else
+    unless ordinary a do throw "expected a contract with merge operators"
+    let _ ← ActionContract.prepare a (← Generator.decode json)
+    return ()
+
 def verifyJson (records : Generator.Records) (json : Json) : Except String Unit := do
-  if (json.getObjVal? "merges").isOk then verify records (← Generator.decode json)
-  else ActionContract.verify records (← Generator.decode json)
+  let a ← Generator.validatedPayload records
+  a.check
+  checkJson a json
+
+/-- The in-process check and standalone replay have exactly the same
+    contract obligations once generation has been verified. -/
+theorem checkJson_sound {records a json} (parsed : Generator.validatedPayload records = .ok a)
+    (valid : Generator.validate records = .ok ()) (ok : checkJson a json = .ok ()) :
+    (∃ c : Contract, Generator.decode json = .ok c ∧ verify records c = .ok ()) ∨
+    (∃ c : ActionContract.Contract, Generator.decode json = .ok c ∧ ActionContract.verify records c = .ok ()) := by
+  simp only [Generator.validate,parsed] at valid
+  simp only [checkJson,bind,Except.bind] at ok
+  split at ok
+  · split at ok <;> try contradiction
+    rename_i c found
+    exact .inl ⟨c,found,by simp [verify,parsed,valid,ok,bind,Except.bind]⟩
+  · split at ok <;> try contradiction
+    rename_i unmarked
+    split at ok <;> try contradiction
+    rename_i c found
+    split at ok <;> try contradiction
+    rename_i actions ready
+    exact .inr ⟨c,found,by simp [ActionContract.verify,parsed,valid,unmarked,ready,
+      bind,Except.bind,pure,Except.pure]⟩
 
 end RustyLR.MergeContract

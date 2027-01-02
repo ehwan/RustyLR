@@ -2,6 +2,34 @@ use super::*;
 use crate::grammar::tests::build_full;
 use quote::quote;
 
+#[test]
+fn programmatic_grammar_requires_acknowledgement_and_cannot_replace_a_parsed_input() {
+    let mut g = crate::grammar::tests::build_grammar_only(quote! {
+        %tokentype char; %start S; S: 'a';
+    });
+    g.prepare_verification(true).unwrap();
+    g.optimize(100);
+    g.builder = g.create_builder().unwrap();
+    g.build_grammar();
+    drop(g.emit_compiletime());
+    assert_eq!(
+        g.verify_emission().unwrap().unwrap(),
+        g.certificate_json().unwrap()
+    );
+    let err = g
+        .verify_parsed_emission(None, Default::default())
+        .unwrap_err();
+    assert!(err.contains("Missing grammar input"), "{err}");
+
+    // No bytes to write, so a broken pipe cannot mask a missing reply.
+    #[cfg(unix)]
+    assert!(
+        run_checker(Path::new("true"), false, "")
+            .unwrap_err()
+            .contains("did not confirm generation")
+    );
+}
+
 // Collect the two independent lists actually sent to the checker. Requiring
 // an exact size prevents a disabled hook from satisfying a positive fixture.
 fn witnesses<const N: usize>(g: &Grammar) -> ([Value; N], [Value; N]) {

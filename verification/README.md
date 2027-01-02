@@ -10,6 +10,8 @@ The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable o
 | --- | --- |
 | CLI generation, `--check` and `--locate` | Automatically when available. Pass `--require-verification` to fail on absence. |
 | `--emit-certificate FILE` and `--verify-certificate FILE` | Always required. |
+| [`--require-path-equivalence` or `Builder::require_path_equivalence(true)`](Paths.md#compare-syntax-paths-for-every-input) | Compare every start and word with optimization level `none`. Ambiguity is permitted. |
+| [`--require-action-contract FILE` or `Builder::require_action_contract(path)`](Actions.md#check-all-productions-without-an-input) | Check pure expressions for every original production and declared merge. |
 | [`--require-unique` or `Builder::require_unique(true)`](Uniqueness.md) | Requires a proof of at most one accepting path per start and complete input. Optimized builds also require transfer from `none`. |
 | `build.rs` | Automatically during generation. Use `Builder::new().require_verification(true)` for a required check. |
 | `lr1!` and `lr1_with_diagnostics!` | Off by default even with all features. The [test suite](#development-checks) opts in explicitly. |
@@ -77,10 +79,14 @@ target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 
 * **Standalone replay** consumes one JSON document from a file or standard input. Success exits with code 0. A rejected witness exits with code 1. The file contains grammar facts, action text, type names, tables, row maps and encoding data. Treat it like source code. It is local build evidence and may change across revisions.
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
-* **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique` send their `none` reference in the same invocation. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
+* **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique`, `--require-path-equivalence` or both send a single `none` reference in the same invocation. An action contract travels beside the translation in that invocation. Keep it with the grammar if replay must require the same specification. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
 
 To check an individual parse on a chosen input, use
 [`rustylr-check --check-path`](Paths.md). This reuses the exported certificate.
+
+During verified generation the checker also
+[checks the grammar parser's execution](Frontend.md) on the concrete
+grammar input. Saved certificates still describe the translation alone.
 
 ### Optional logical stack bound
 
@@ -570,8 +576,10 @@ execution and implementation of the query loops remain outside this proof.
 
 [Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
-The trusted steps include parsing and typing the original grammar, extracting
-the declarations, Rust emission, compilation and the runtime. The checker
+The [grammar input check](Frontend.md) covers the recorded syntax run.
+Tokenization, the construction of typed arguments by Rust actions,
+declaration extraction, Rust emission, compilation and runtime behavior
+remain trusted. The checker
 reconstructs the builder's LR rows from the recorded productions and policy.
 The [recognition proof](Grammar.md#syntax-recognition) compares syntax
 on the original token identities. The classifier proof uses the recorded

@@ -8,6 +8,12 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 
+const CHECKER: &str = r#"#!/bin/sh
+test "$#" -eq 1 && test "$1" = --with-grammar-input || exit 1
+cat >/dev/null
+echo 'Certified grammar input and generation'
+"#;
+
 fn cli(home: &Path) -> Command {
     let mut cmd = Command::new(home.join("rustylr"));
     cmd.current_dir(home)
@@ -104,7 +110,7 @@ fn install_discover_update_and_remove() {
 
     assert!(checker("status", 0).contains("No user installation"));
     assert!(!dir.exists());
-    let good = "#!/bin/sh\ncat >/dev/null\n";
+    let good = CHECKER;
     bundle(root, good);
     checker("install", 0);
     fs::write(&fallback, "broken PATH entry").unwrap();
@@ -117,8 +123,10 @@ fn install_discover_update_and_remove() {
     assert!(checker("install", 1).contains("exactly one"));
     fs::write(sums, format!("{}{}", "0".repeat(64), &list[64..])).unwrap();
     assert!(checker("install", 1).contains("SHA-256 mismatch"));
-    bundle(root, "#!/bin/sh\nexit 1\n");
-    assert!(checker("install", 1).contains("failed a test generation"));
+    for bad in ["#!/bin/sh\nexit 1\n", "#!/bin/sh\ncat >/dev/null\n"] {
+        bundle(root, bad);
+        assert!(checker("install", 1).contains("failed a test generation"));
+    }
     assert_eq!(fs::read_to_string(&exe).unwrap(), good);
     generate(0);
 
@@ -190,7 +198,7 @@ fn repair_a_damaged_receipt_without_deleting_the_previous_files() {
     fs::write(dir.join(RECEIPT), "{").unwrap();
     fs::write(dir.join("rustylr-check"), "unknown").unwrap();
     assert!(run(cli(root).args(["checker", "uninstall"]), 1).contains("to repair"));
-    bundle(root, "#!/bin/sh\ncat >/dev/null\n");
+    bundle(root, CHECKER);
     assert!(run(cli(root).args(["checker", "install"]), 0).contains("preserved"));
     run(cli(root).args(["checker", "status"]), 0);
     let saved = fs::read_dir(dir.parent().unwrap())

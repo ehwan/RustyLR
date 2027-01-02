@@ -53,6 +53,10 @@ fn run(args: arg::GenerateArgs, links: bool) -> Result<(), ()> {
     builder.is_executable = true;
     builder.file(input_file);
     builder.require_unique(args.require_unique);
+    builder.require_path_equivalence(args.require_path_equivalence);
+    if let Some(contract) = &args.require_action_contract {
+        builder.require_action_contract(contract);
+    }
     builder.require_verification(
         args.require_verification
             || args.emit_certificate.is_some()
@@ -169,6 +173,27 @@ fn run(args: arg::GenerateArgs, links: bool) -> Result<(), ()> {
         "Generated Codes End"
     );
     let path = Path::new(&args.output_file);
+    if let Some(contract) = &args.require_action_contract
+        && !args.check
+        && args.locate.is_none()
+    {
+        for output in std::iter::once(path).chain(args.emit_certificate.as_deref()) {
+            if output
+                .try_exists()
+                .map_err(|e| eprintln!("{}: {e}", output.display()))?
+                && same_file::is_same_file(output, contract).map_err(|e| {
+                    eprintln!(
+                        "Cannot compare {} with {}: {e}",
+                        output.display(),
+                        contract.display()
+                    )
+                })?
+            {
+                eprintln!("Use separate files for the action contract and generated output");
+                return Err(());
+            }
+        }
+    }
     if let Some(file) = args
         .emit_certificate
         .as_ref()

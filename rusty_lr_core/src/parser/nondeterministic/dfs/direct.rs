@@ -443,6 +443,8 @@ impl<
                     source,
                 })));
             }
+            #[cfg(feature = "verification-tests")]
+            super::verification::reduced(step.rule());
         }
         if !steps.is_empty() {
             states.truncate(depth);
@@ -529,6 +531,8 @@ impl<
                 crate::profile::reject::<P>(Some(step.rule()));
                 return Ok(Some(Err((base.into_usize(), Some(source)))));
             }
+            #[cfg(feature = "verification-tests")]
+            super::verification::reduced(step.rule());
         }
         Ok(Some(Ok(())))
     }

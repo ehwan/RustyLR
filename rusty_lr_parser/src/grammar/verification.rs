@@ -297,12 +297,29 @@ impl Grammar {
     pub fn verify_emission(&self) -> Result<Option<String>, String> {
         self.checker
             .as_ref()
-            .map(|path| {
-                let text = self.certificate_json()?;
-                run_checker(path, false, &text)?;
-                Ok(text)
-            })
+            .map(|_| self.verify_required(None, VerificationRequirements::default()))
             .transpose()
+    }
+
+    /// Source-based entry points must never fall back to verifying only
+    /// the translation if the parser observation is lost during lowering.
+    #[doc(hidden)]
+    pub fn verify_parsed_emission(
+        &self,
+        reference: Option<crate::GrammarArgs>,
+        requirements: VerificationRequirements<'_>,
+    ) -> Result<Option<String>, String> {
+        if self.grammar_input.is_none() {
+            return Err("Missing grammar input for verified generation".into());
+        }
+        if requirements.unique
+            || requirements.path_equivalence
+            || requirements.action_contract.is_some()
+        {
+            self.verify_required(reference, requirements).map(Some)
+        } else {
+            self.verify_emission()
+        }
     }
 
     /// Check the complete emission and require a static proof of uniqueness
@@ -314,11 +331,41 @@ impl Grammar {
         &self,
         reference: Option<crate::GrammarArgs>,
     ) -> Result<String, String> {
+        self.verify_required(
+            reference,
+            VerificationRequirements {
+                unique: true,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Check one generation and every requested property before returning
+    /// certificate bytes. For either path property, pass the same original
+    /// arguments as [Self::verify_unique_emission]. Otherwise pass `None`.
+    pub fn verify_required(
+        &self,
+        reference: Option<crate::GrammarArgs>,
+        requirements: VerificationRequirements<'_>,
+    ) -> Result<String, String> {
         let path = self.checker.as_deref().ok_or("Missing Lean checker")?;
-        if self.optimize != reference.is_some() {
-            return Err("An optimized build needs an unoptimized reference".into());
+        let compare = requirements.unique || requirements.path_equivalence;
+        if (self.optimize && compare) != reference.is_some() {
+            return Err("Only optimized path checks need an unoptimized reference".into());
         }
         let text = self.certificate_json()?;
+        let report = self
+            .grammar_input
+            .as_ref()
+            .map(|input| input.report().to_string());
+        let check = |parts: &[&str]| {
+            invoke(
+                path,
+                Check::Generation(requirements),
+                report.as_deref(),
+                parts,
+            )
+        };
         // Check both emissions in one invocation. No intermediate files or
         // Rust action execution are needed to construct the reference.
         if let Some(mut args) = reference {
@@ -330,9 +377,11 @@ impl Grammar {
             drop(baseline.emit_compiletime());
             let before = baseline.certificate_json()?;
             drop(baseline);
-            invoke(path, Check::Unique, &["[", &before, ",", &text, "]"])?;
+            check(&["[", &before, ",", &text, "]"])?;
+        } else if compare {
+            check(&["[", &text, ",null]"])?;
         } else {
-            invoke(path, Check::Unique, &["[", &text, ",null]"])?;
+            check(&[&text])?;
         }
         Ok(text)
     }
@@ -379,29 +428,78 @@ pub(super) fn find_checker() -> std::io::Result<PathBuf> {
     locate_checker(false)
 }
 
+#[cfg(all(test, feature = "verification-tests"))]
 fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
     let check = if fragment {
         Check::Fragment
     } else {
-        Check::Emission
+        Check::Generation(VerificationRequirements::default())
     };
-    invoke(path, check, &[text])
+    invoke(path, check, None, &[text])
 }
 
-enum Check {
-    Emission,
+/// Extra checks for a verified translation. All requested properties
+/// must be confirmed by the same checker process.
+#[derive(Clone, Copy, Default)]
+pub struct VerificationRequirements<'a> {
+    /// At most one successful syntax path for each input and start.
+    pub unique: bool,
+    /// Equal syntax counts and ordered builder choices before and after optimization.
+    pub path_equivalence: bool,
+    /// A complete JSON specification of pure actions and optional merge operators.
+    /// This does not constrain arbitrary Rust code.
+    pub action_contract: Option<&'a str>,
+}
+
+enum Check<'a> {
+    Generation(VerificationRequirements<'a>),
+    #[cfg(all(test, feature = "verification-tests"))]
     Fragment,
-    Unique,
 }
 
-fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
+fn invoke(
+    path: &Path,
+    check: Check<'_>,
+    report: Option<&str>,
+    parts: &[&str],
+) -> Result<(), String> {
     use std::io::Write;
     let mut cmd = Command::new(path);
-    match check {
-        Check::Emission => cmd.stdout(Stdio::null()),
-        Check::Fragment => cmd.arg("--fragment").stdout(Stdio::null()),
-        Check::Unique => cmd.arg("--require-unique").stdout(Stdio::piped()),
+    let (requirements, fragment) = match check {
+        Check::Generation(req) => (req, false),
+        #[cfg(all(test, feature = "verification-tests"))]
+        Check::Fragment => (VerificationRequirements::default(), true),
     };
+    let VerificationRequirements {
+        unique,
+        path_equivalence,
+        action_contract,
+    } = requirements;
+    let bare = report.is_none() && !unique && !path_equivalence && action_contract.is_none();
+    if fragment {
+        cmd.arg("--fragment");
+    } else if bare {
+        // Standalone file replay is silent. Even a programmatic grammar
+        // needs a positive acknowledgement from the generation checker.
+        cmd.arg("--check-generation");
+    }
+    if action_contract.is_some() {
+        cmd.arg("--with-action-contract");
+    }
+    if report.is_some() {
+        cmd.arg("--with-grammar-input");
+    }
+    if unique {
+        cmd.arg("--require-unique");
+    }
+    if path_equivalence {
+        cmd.arg("--require-path-equivalence");
+    }
+    cmd.stdout(if fragment {
+        Stdio::null()
+    } else {
+        Stdio::piped()
+    });
     let mut child = cmd
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
@@ -409,12 +507,37 @@ fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
         .map_err(|e| format!("could not start {} ({e})", path.display()))?;
     let sent = {
         let mut input = child.stdin.take().unwrap();
-        parts.iter().try_for_each(|s| input.write_all(s.as_bytes()))
+        (|| -> std::io::Result<()> {
+            if let Some(contract) = action_contract {
+                // Quote the entire file. Even malformed JSON cannot alter
+                // the grammar report or either translation in this request.
+                input.write_all(b"[")?;
+                serde_json::to_writer(&mut input, contract)?;
+                input.write_all(b",")?;
+            }
+            if let Some(report) = report {
+                input.write_all(b"[")?;
+                input.write_all(report.as_bytes())?;
+                input.write_all(b",")?;
+            }
+            for part in parts {
+                input.write_all(part.as_bytes())?;
+            }
+            if report.is_some() {
+                input.write_all(b"]")?;
+            }
+            if action_contract.is_some() {
+                input.write_all(b"]")?;
+            }
+            Ok(())
+        })()
     };
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let reason = String::from_utf8_lossy(&out.stderr);
-        if matches!(check, Check::Unique) && reason.starts_with("Unknown") {
+        if ((unique || path_equivalence) && reason.starts_with("Unknown"))
+            || (action_contract.is_some() && reason.starts_with("action contract rejected:"))
+        {
             return Err(reason.trim_end().into());
         }
         return Err(format!(
@@ -424,8 +547,42 @@ fn invoke(path: &Path, check: Check, parts: &[&str]) -> Result<(), String> {
         ));
     }
     sent.map_err(|e| e.to_string())?;
-    if matches!(check, Check::Unique) && out.stdout.trim_ascii() != b"Certified" {
-        return Err("Unknown — the checker did not confirm path uniqueness".into());
+    if fragment {
+        return Ok(());
+    }
+    let mut expected = if bare {
+        "Certified generation".to_owned()
+    } else if report.is_some() {
+        "Certified grammar input and generation".to_owned()
+    } else {
+        "Certified".to_owned()
+    };
+    if path_equivalence {
+        expected.push_str(" with path equivalence");
+        if unique {
+            expected.push_str(" and uniqueness");
+        }
+    } else if unique && (report.is_some() || action_contract.is_some()) {
+        expected.push_str(" with path uniqueness");
+    }
+    let claim = if action_contract.is_some() {
+        expected.push_str(if unique || path_equivalence {
+            " and action contract"
+        } else {
+            " with action contract"
+        });
+        "the action contract and generation"
+    } else if path_equivalence {
+        "all requested path properties"
+    } else if unique {
+        "path uniqueness"
+    } else if report.is_some() {
+        "the grammar input and generation"
+    } else {
+        "generation"
+    };
+    if out.stdout.trim_ascii() != expected.as_bytes() {
+        return Err(format!("Unknown — the checker did not confirm {claim}"));
     }
     Ok(())
 }

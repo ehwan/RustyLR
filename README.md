@@ -35,7 +35,11 @@ The CLI can [export a certificate](verification/README.md#build-and-replay) for 
 
 On Linux x86-64 (glibc) and Windows x64, run `rustylr checker install` after `cargo install rustylr` when a matching binary release is available. The CLI and Cargo build scripts find the checker without a Lean installation or a change to `PATH`. Use `rustylr checker status` to see the selected executable. See [checker setup and source builds](verification/README.md#install-the-checker) for other platforms and unreleased versions.
 
-The CLI and Cargo build scripts automatically run `rustylr-check` during generation, including [ambiguity replay](verification/README.md#ambiguity-replay) for the input grammar. Use `--require-verification` in CI to fail if the checker is missing. The generated parser needs no checker and `parse()` does no extra work.
+The CLI and Cargo build scripts automatically run `rustylr-check` during generation, including [the parse of the grammar file](verification/Frontend.md) and [ambiguity replay](verification/README.md#ambiguity-replay). Use `--require-verification` in CI to fail if the checker is missing. The generated parser needs no checker and `parse()` does no extra work.
+
+Use [`--require-path-equivalence`](verification/Paths.md#compare-syntax-paths-for-every-input) to compare syntax path counts and ordered builder choices with the unoptimized grammar for every start and input, including ambiguous inputs.
+
+Use [`--require-action-contract FILE`](verification/Actions.md#check-all-productions-without-an-input) to check a separate specification of pure actions and merge operators for all original parse trees. Arbitrary Rust callbacks remain outside the proof. For an individual application input, [record and check a path witness](verification/Paths.md#check-one-path).
 
 To require **at most one accepting LR path** per start and complete input, use [`--require-unique`](verification/Uniqueness.md). Optimized builds must also prove preservation from `%optimize none;`. An incomplete proof fails the build.
 
