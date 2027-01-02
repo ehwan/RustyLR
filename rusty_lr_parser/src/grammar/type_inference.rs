@@ -1,10 +1,10 @@
 mod diagnostics;
+mod expression;
 
 use proc_macro2::TokenStream;
 use quote::quote;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::hash::{HashMap, HashSet};
-use syn::{Expr, Stmt};
 
 use super::Grammar;
 use crate::error::Warning;
@@ -132,6 +132,11 @@ impl Grammar {
                         .ruletype
                         .as_ref()
                         .and_then(|typename| substitute_placeholders(typename.clone(), resolved));
+                    if let Some(ty) = &substituted
+                        && Budget::new().types.charge(ty.clone(), 0).is_none()
+                    {
+                        continue;
+                    }
                     if let Some(name) = get_placeholder_name(&substituted) {
                         wait(name);
                     } else {
@@ -202,39 +207,52 @@ impl Grammar {
         resolved: &HashMap<String, Option<TokenStream>>,
         mut wait: impl FnMut(String),
     ) -> Option<TokenStream> {
-        let mut result: Option<TokenStream> = None;
-        let mut has_none = false;
-        let mut has_some = false;
-        for rule in &self.nonterminals[index].rules {
-            let ty = match production_type(rule, |i| {
+        let mut evaluate = |rule: &Rule, assumed: Option<&TokenStream>| {
+            let mut recursive = false;
+            let result = production_type(self, rule, &mut Budget::new(), |i| {
+                if rule.tokens.get(i)?.symbol == Symbol::NonTerminal(index) {
+                    recursive = true;
+                    return assumed.cloned();
+                }
                 let ty = self.value_type(rule, i, resolved)?;
                 if let Some(name) = get_placeholder_name(&Some(ty.clone())) {
                     wait(name);
                     return None;
                 }
                 Some(ty)
-            })? {
-                ResultType::None => {
-                    has_none = true;
-                    continue;
-                }
-                ResultType::Value(ty, some) => {
-                    has_some |= some;
-                    ty
-                }
-            };
-            if let Some(previous) = &result {
-                if previous.to_string() != ty.to_string() {
-                    return None;
-                }
+            });
+            (result, recursive)
+        };
+        // A direct recurrence may use its own result in a
+        // type-preserving operation. Find independent evidence first,
+        // then check every deferred production against that hypothesis.
+        // Neither an untyped literal nor the recursive use is a seed.
+        let mut deferred = Vec::new();
+        let seed = ResultType::common(self.nonterminals[index].rules.iter().filter_map(|rule| {
+            let (result, recursive) = evaluate(rule, None);
+            // A bare S -> S cannot advance. Preserve the original cycle
+            // diagnostic instead of using the hypothesis to justify itself.
+            if recursive && rule.tokens.len() > 1 {
+                deferred.push(rule);
+                None
             } else {
-                result = Some(ty);
+                Some(result)
             }
+        }))?;
+        if deferred.is_empty() {
+            return seed.known();
         }
-        if has_none && !has_some {
+        let ResultType::Value(ty, some) = seed else {
             return None;
-        }
-        result
+        };
+        // Type equality on the replayed result also works for tuples and
+        // arrays. A step that grows the type fails on its first replay.
+        let seed = Some(ResultType::Value(ty.clone(), some));
+        ResultType::common(
+            std::iter::once(seed)
+                .chain(deferred.into_iter().map(|rule| evaluate(rule, Some(&ty)).0)),
+        )?
+        .known()
     }
 
     fn value_type(
@@ -255,12 +273,130 @@ impl Grammar {
 enum ResultType {
     Value(TokenStream, bool),
     None,
+    // An unsuffixed literal constrains a result without choosing a
+    // default type. A second operand, branch or production may supply it.
+    Literal(expression::LiteralKind),
+    // A return exits the action before this expression yields a value.
+    // rustc still checks its explicit result against the chosen type.
+    Never,
+}
+
+impl ResultType {
+    fn known(self) -> Option<TokenStream> {
+        match self {
+            Self::Value(ty, _) => Some(ty),
+            Self::None | Self::Never | Self::Literal(_) => None,
+        }
+    }
+
+    // Use the same agreement rule for alternatives and Rust branches.
+    // A block or local alias must preserve the evidence for qualified Some.
+    fn common(types: impl Iterator<Item = Option<Self>>) -> Option<Self> {
+        let mut ty: Option<TokenStream> = None;
+        let mut has_none = false;
+        let mut has_some = false;
+        let mut diverges = false;
+        let mut constraint: Option<expression::LiteralKind> = None;
+        for result in types {
+            match result? {
+                Self::Never => diverges = true,
+                Self::None => has_none = true,
+                Self::Literal(kind) => {
+                    constraint = Some(match constraint {
+                        Some(prev) => prev.intersect(kind)?,
+                        None => kind,
+                    });
+                }
+                Self::Value(t, some) => {
+                    has_some |= some;
+                    ty = Some(if let Some(prev) = &ty {
+                        expression::agree(prev, &t)?
+                    } else {
+                        t
+                    });
+                }
+            }
+        }
+        if let Some(kind) = constraint {
+            if has_none || ty.as_ref().is_some_and(|t| !kind.accepts(t)) {
+                return None;
+            }
+            if ty.is_none() {
+                return Some(Self::Literal(kind));
+            }
+        }
+        match ty {
+            Some(t) if !has_none || has_some => Some(Self::Value(t, has_some)),
+            None if has_none => Some(Self::None),
+            None if diverges => Some(Self::Never),
+            _ => None,
+        }
+    }
+}
+
+// Each production is small in a chain S_i -> (S_{i-1}, S_{i-1}), but
+// the result doubles at every step. Nested one-tuples also need a depth
+// limit. Exceeding either budget asks for an explicit declaration.
+struct Budget {
+    types: Limit,
+    expressions: Limit,
+}
+
+impl Budget {
+    fn new() -> Self {
+        Self {
+            types: Limit(Some(16_384)),
+            expressions: Limit(Some(4096)),
+        }
+    }
+
+    fn exhausted(&self) -> bool {
+        self.types.0.is_none() || self.expressions.0.is_none()
+    }
+}
+
+// Preserve the reason for failure when replaying inference for diagnostics.
+struct Limit(Option<usize>);
+
+impl Limit {
+    fn step(&mut self, depth: usize) -> Option<()> {
+        self.0 = self.0?.checked_sub(1).filter(|_| depth < 96);
+        self.0.map(|_| ())
+    }
+
+    fn charge(&mut self, ty: TokenStream, depth: usize) -> Option<()> {
+        // Angle brackets are separate punctuation tokens, unlike tuple
+        // and array delimiters. A function pointer's arrow closes nothing.
+        let mut angles = 0usize;
+        let mut arrow = false;
+        for token in ty {
+            self.step(depth + angles)?;
+            match &token {
+                proc_macro2::TokenTree::Group(g) => self.charge(g.stream(), depth + angles + 1)?,
+                proc_macro2::TokenTree::Punct(p) if p.as_char() == '<' => angles += 1,
+                proc_macro2::TokenTree::Punct(p) if p.as_char() == '>' && !arrow => {
+                    angles = angles.saturating_sub(1);
+                }
+                _ => {}
+            }
+            arrow = matches!(token, proc_macro2::TokenTree::Punct(p)
+                if p.as_char() == '-' && p.spacing() == proc_macro2::Spacing::Joint);
+        }
+        Some(())
+    }
 }
 
 fn production_type(
+    grammar: &Grammar,
     rule: &Rule,
-    mut value: impl FnMut(usize) -> Option<TokenStream>,
+    budget: &mut Budget,
+    mut lookup: impl FnMut(usize) -> Option<TokenStream>,
 ) -> Option<ResultType> {
+    let mut value = |i| {
+        let ty = lookup(i)?;
+        budget.types.charge(ty.clone(), 0)?;
+        Some(ty)
+    };
     let ty = match rule.reduce_action.as_ref()? {
         ReduceAction::Identity(i) => value(*i)?,
         ReduceAction::Tuple(indices) => {
@@ -272,88 +408,11 @@ fn production_type(
             quote!((#(#types,)*))
         }
         ReduceAction::Custom(action) => {
-            let expr = syn::parse2::<Expr>(action.body.clone()).ok()?;
-            let expr = unwrapped(&expr);
-            if option_variant(expr, "None") {
-                return Some(ResultType::None);
-            }
-            let some = matches!(expr, Expr::Call(call) if option_variant(&call.func, "Some"));
-            return Some(ResultType::Value(
-                expression_type(expr, rule, &mut value)?,
-                some,
-            ));
+            return expression::infer(grammar, rule, action, &mut budget.expressions, value);
         }
         _ => return None,
     };
     Some(ResultType::Value(ty, false))
-}
-
-// A single tail expression introduces no local bindings or control flow.
-// Do not rewrite the action, even when the result is just a variable.
-fn unwrapped(mut expr: &Expr) -> &Expr {
-    loop {
-        match expr {
-            Expr::Paren(p) if p.attrs.is_empty() => expr = &p.expr,
-            Expr::Block(b) if b.attrs.is_empty() && b.label.is_none() => {
-                let [Stmt::Expr(tail, None)] = b.block.stmts.as_slice() else {
-                    return expr;
-                };
-                expr = tail;
-            }
-            _ => return expr,
-        }
-    }
-}
-
-// Imports, local functions and bindings can all shadow the prelude.
-fn option_variant(expr: &Expr, variant: &str) -> bool {
-    let Expr::Path(p) = expr else { return false };
-    p.attrs.is_empty()
-        && p.qself.is_none()
-        && p.path.leading_colon.is_some()
-        && p.path.segments.len() == 4
-        && p.path
-            .segments
-            .iter()
-            .zip(["core", "option", "Option", variant])
-            .all(|(s, name)| s.ident == name && s.arguments.is_none())
-}
-
-fn expression_type(
-    expr: &Expr,
-    rule: &Rule,
-    value: &mut impl FnMut(usize) -> Option<TokenStream>,
-) -> Option<TokenStream> {
-    match unwrapped(expr) {
-        Expr::Path(p) if p.attrs.is_empty() && p.qself.is_none() => {
-            let name = p.path.get_ident()?.to_string();
-            // Positional references have already been renamed. Named
-            // bindings have already undergone the emitter's shadowing pass.
-            let index = if let Some(n) = name.strip_prefix("__rustylr_data_") {
-                n.parse().ok()?
-            } else {
-                rule.tokens
-                    .iter()
-                    .position(|t| t.mapto.as_ref().is_some_and(|m| m.value() == &name))?
-            };
-            value(index)
-        }
-        Expr::Tuple(t) if t.attrs.is_empty() => {
-            let types = t
-                .elems
-                .iter()
-                .map(|e| expression_type(e, rule, value))
-                .collect::<Option<Vec<_>>>()?;
-            Some(quote!((#(#types,)*)))
-        }
-        Expr::Call(c)
-            if c.attrs.is_empty() && option_variant(&c.func, "Some") && c.args.len() == 1 =>
-        {
-            let inner = expression_type(&c.args[0], rule, value)?;
-            Some(quote!(::core::option::Option<#inner>))
-        }
-        _ => None,
-    }
 }
 
 pub(super) struct VecDeclaration {

@@ -130,7 +130,7 @@ In `Pair(char): Digit '!' { $1 };`, the action reads the value of `Digit`. If yo
 
 A production that forwards one value, including an identity action like `{ $1 }`, can supply the type for `_` even when other alternatives compute a result. Rust checks those actions against the inferred type. RustyLR tries forwarding first. A type learned later from a tuple or a qualified `Some` does not restart that step.
 
-When there is no such starting type, RustyLR can also infer the result from pattern bindings, positional values, parentheses and tuples. All alternatives must agree on the same type spelling. With `_` and no action, two or more values form a tuple in input order, just as in a [pattern group](#pattern-groups). Use [`!`](#discarding-values) to exclude punctuation.
+When forwarding leaves a result unknown, RustyLR looks at the expressions that supply it. With `_` and no action, two or more values form a tuple in input order, just as in a [pattern group](#pattern-groups). Use [`!`](#discarding-values) to exclude punctuation.
 
 ```rust
 Pair(_): 'a' ','! 'b' | x='c' y='d' { (y, (x)) };
@@ -138,7 +138,35 @@ MaybePair(_): Pair { ::core::option::Option::Some(Pair) }
             |      { ::core::option::Option::None };
 ```
 
-Here `Pair` returns `(char, char)`. The fully qualified `Some` supplies the element type for `None`. For an optional pattern, [`Pair?`](#repetition-and-lists) produces the same result type. Use an explicit type for unqualified constructors such as `Some(x)` and `None` when no forwarding alternative supplies it. RustyLR cannot resolve imports or expand Rust macros. It also needs an explicit type for a cycle without a known starting type.
+Here `Pair` returns `(char, char)`. The fully qualified `Some` supplies the element type for `None`. For an optional pattern, [`Pair?`](#repetition-and-lists) produces the same result type. Use an explicit type for unqualified constructors such as `Some(x)` and `None` when no forwarding alternative supplies it.
+
+```rust
+Span(_): digits=['0'-'9']+ { let n = digits.len(); (n, @digits) };
+Level(_): prev=Level '+' { prev.wrapping_add(1) }
+        | 'x' { 0u32 };
+Flag(_): c=['a' 'b'] { if c == 'a' { 1u8 } else { 0 } };
+```
+
+`Span` returns a `usize` and the owned [child location](#location-tracking). The literal `0u32` supplies a starting type for `Level`. RustyLR checks the recursive step with that type. In `Flag`, the two branches agree on `u8`. A bare `0` alone supplies no starting type.
+
+This second step requires agreement across alternatives and returning branches. A branch that exits the action with `return` supplies no evidence. Rust still checks its return value. RustyLR recognizes the following cases.
+
+* Named and positional values, child locations, parentheses, blocks, local bindings, tuple construction, tuple fields and tuple unpacking. RustyLR can also see expressions and types already substituted by an enclosing `macro_rules!` macro.
+* Nonempty array literals of one element type, repeated elements with a literal length such as `[1u64; 12]`, and array or slice elements selected by an integer literal or a known `usize`.
+* Boolean, character, byte and string literals, suffixed numeric literals and casts or local annotations naming primitive types. For example, `b"ok"` gives `&'static [u8; 2]`. Declare `&'static [u8]` explicitly if the public result should be a slice.
+* Comparisons, logical operators, primitive arithmetic, integer shifts and selected integer methods such as `wrapping_add`. An unsuffixed number needs a compatible numeric type from another operand, branch or alternative. A negated integer needs a signed type.
+* Simple `if` and `match` results. A pattern can hide an outer binding even when RustyLR cannot determine the type of the new local.
+* On generated repetitions, `len()`, `is_empty()` and the seed of `into_iter().fold(seed, step)`. On generated optionals, `is_some()`, `is_none()`, the default of `map_or(default, f)` and the element type of `expect`, `unwrap`, `unwrap_or`, `unwrap_or_else` and `unwrap_or_default`. Inferring the result does not allow moving or skipping the computation.
+
+For direct recursion, an independent alternative must supply the type. RustyLR checks that the recursive alternatives preserve it. This also works for tuples and arrays.
+
+```rust
+Cells(_): prev=Cells '+' { [prev[0] + prev[1]; 12] }
+        | 'c' { [1u64; 12] };
+Entry(_): xs=Cells? ';' { xs.unwrap_or_default() };
+```
+
+Except for bare primitive names and their `::core::primitive` equivalents, use the same type spelling in each alternative. RustyLR cannot resolve imports, expand macros or perform general trait lookup. For custom method signatures, implicit coercions, unseeded cycles or expressions that exceed the inference depth or expansion limit, write the intended result type explicitly.
 
 If inference fails, RustyLR points to the result declaration and shows the type of each alternative it can resolve. For example, with `%tokentype char;`, the first alternative below returns `(char, char)` and the second returns `char`.
 

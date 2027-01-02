@@ -211,6 +211,15 @@ fn spelling(ty: &syn::Type) -> Option<String> {
             Some(format!("&'static {mutable}{}", spelling(&r.elem)?))
         }
         Type::Slice(s) => Some(format!("[{}]", spelling(&s.elem)?)),
+        Type::Array(a) => {
+            let syn::Expr::Lit(n) = &a.len else {
+                return None;
+            };
+            let syn::Lit::Int(n) = &n.lit else {
+                return None;
+            };
+            Some(format!("[{}; {n}]", spelling(&a.elem)?))
+        }
         _ => None,
     }
 }

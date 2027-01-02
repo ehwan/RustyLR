@@ -14,6 +14,29 @@ pub(crate) fn ident_fragment(name: &str) -> &str {
     name.strip_prefix("r#").unwrap_or(name)
 }
 
+/// Parentheses and invisible delimiters inserted around an interpolated
+/// Rust expression both preserve its value. Attributes can change it.
+pub(crate) fn ungroup(mut expr: &syn::Expr) -> &syn::Expr {
+    loop {
+        expr = match expr {
+            syn::Expr::Paren(p) if p.attrs.is_empty() => &p.expr,
+            syn::Expr::Group(g) if g.attrs.is_empty() => &g.expr,
+            _ => return expr,
+        };
+    }
+}
+
+pub(crate) fn value_ident(expr: &syn::Expr) -> Option<&Ident> {
+    let syn::Expr::Path(p) = ungroup(expr) else {
+        return None;
+    };
+    if p.attrs.is_empty() && p.qself.is_none() {
+        p.path.get_ident()
+    } else {
+        None
+    }
+}
+
 pub(crate) fn location_variable_name(varname: &str) -> String {
     format!("__rustylr_location_{}", ident_fragment(varname))
 }
