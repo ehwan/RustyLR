@@ -1,7 +1,7 @@
 import RustyLR.Recognition
 
 /-! Validate a particular tree directly against the unoptimized grammar.
-    Only terminals and nonterminal indices occupy the checker stack. -/
+    Only terminals and nonterminal indices occupy the verifier stack. -/
 namespace RustyLR.PostorderCheck
 open Language DFS
 

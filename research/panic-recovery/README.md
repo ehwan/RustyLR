@@ -14,18 +14,18 @@ for the statements audited by Lean.
 Run from the repository root using the [pinned Lean toolchain](../../verification/lean-toolchain).
 
 ```sh
-sh verification/recovery/check.sh
+sh verification/recovery/verify.sh
 (cd verification && lake env lean Audit.lean)
 cargo test -p rusty_lr --features derive --test expected_tokens --test lookahead_merge --test chunks
 cargo test -p rusty_lr_core --features builder,verification-tests --lib parser::nondeterministic::
 ```
 
-The [script](../../verification/recovery/check.sh) uses the supplied
-`RUSTYLR_CHECKER` or interprets the local checker. It removes the temporary
+The [script](../../verification/recovery/verify.sh) uses the supplied
+`RUSTYLR_VERIFY` or interprets the local verifier. It removes the temporary
 observations after each run. Set `CARGO_TARGET_DIR` to an absolute
 path to share a build cache outside the default repository target directory.
 
-The fixture build tracks the checker file as well as its path. Tracking
+The fixture build tracks the verifier file as well as its path. Tracking
 only the environment variable let Cargo reuse a successful result after
 we replaced the executable with one that rejected every input.
 
@@ -42,7 +42,7 @@ the original locations, including empty chunks. Rust compares ordered values
 and surviving error spans. Selected failures have explicit expectations.
 General split comparisons allow different diagnostics.
 
-[Check.lean](../../verification/recovery/Check.lean) compares the suspended
+[Verify.lean](../../verification/recovery/Verify.lean) compares the suspended
 and eager lists at every position, including the virtual start and EOF.
 It checks the first surviving stack against `state_stack()` at initialization
 and after each successful incremental feed. The Rust root already contains
@@ -100,7 +100,7 @@ captures input indices and candidate stacks at entry to
 [`recover_terminal`](../../rusty_lr_core/src/parser/nondeterministic/dfs.rs).
 The ordered logs were equal across all cuts. Counting each input once
 gave 26,497 gate events, including recoveries that yielded no answer.
-The checker compares these events with the complete frontier at the
+The verifier compares these events with the complete frontier at the
 corresponding prefix. It reuses observations for equal sequences of
 terminal classes within one fixture, with one-byte locations throughout.
 
@@ -135,7 +135,7 @@ At `split/t&!`, recovery retains one frame in a pinned three-frame node.
 [`split_shared`](../../rusty_lr_core/src/parser/nondeterministic/node.rs)
 moves that prefix into a new parent. The old ID still names the suffix.
 In all seven splits a freed child's ID was reused for the parent. The
-checker allows this reuse and reconstructs each parked path through the
+verifier allows this reuse and reconstructs each parked path through the
 new parent. The fixture also calls the Rust pool invariant checker.
 
 The 26 negative checks in `corruptions` modify accepted observations or
@@ -149,10 +149,10 @@ an incorrect pop distance and a suppressed gate.
 ## Integration decision
 
 Use the [proofs](../../verification/README.md#panic-recovery), the
-[differential check](../../verification/recovery/check.sh) and the
+[differential check](../../verification/recovery/verify.sh) and the
 [focused Rust test](../../rusty_lr/tests/expected_tokens.rs) together.
 The [existing DFS tests](../../verification/DFSTests.lean) also run the
-additional graph check on their ten tables via [check.py](../../verification/check.py).
+additional graph check on their ten tables via [verify.py](../../verification/verify.py).
 The generated certificate and production parser policy need no changes.
 
 At `89e5f49a`, two temporary changes to [the driver](../../rusty_lr_core/src/parser/nondeterministic/dfs.rs)

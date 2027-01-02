@@ -1,6 +1,6 @@
 # Parser table certificates
 
-Each complete emission records one `encoding` entry. The [Lean checker](RustyLR/Encoding.lean)
+Each complete emission records one `encoding` entry. The [Lean verifier](RustyLR/Encoding.lean)
 takes the optimized logical states and productions as its reference. It assigns
 terminal discriminants, combines shifts and reductions in key order, and checks
 the physical representations selected for this grammar.
@@ -21,7 +21,7 @@ from the same [const functions](../rusty_lr_core/src/parser/table.rs) used by
 the generated parser. Separate DFS rows preserve goto membership. In that mode
 the direct interpreter reads a goto required by a reduction and decodes zero as
 state zero without a push. When the interpreter shares storage with DFS, zero
-must mean a miss, so the checker rejects a non-pushing goto to state zero.
+must mean a miss, so the verifier rejects a non-pushing goto to state zero.
 
 Some wide deterministic tables use a separate displacement for each pair
 of a production's left-hand side and its lookahead class. The generator
@@ -31,7 +31,7 @@ ordinary column layout, keeping the original order on failure or a tie.
 An omitted suffix of goto rows must be entirely empty.
 
 The `byClass` recipe contains the stored row count and a sorted list of
-keys and offsets. The checker derives the keys from *all* reductions. For
+keys and offsets. The verifier derives the keys from *all* reductions. For
 each key it reconstructs the entire column of possible goto predecessors.
 Two slots can overlap only on the same lookahead with identical goto words.
 The generated const functions build each slot from the final goto and
@@ -119,11 +119,11 @@ The generated driver and table selection are absent from unselected grammars.
 In a complete certificate, `packing = "counted"` requires one
 `counted` record immediately before `encoding`. The latter still describes
 the ordinary table and passes the usual packing checks. The
-[counter checker](RustyLR/Counted.lean) independently replays the original
+[counter verifier](RustyLR/Counted.lean) independently replays the original
 actions with distinct token occurrence numbers,
 checks the list at each return and reconstructs every compact cell.
 Each exterior shift maps to the same logical target or a checked field. A deleted
-goto must be private and unused by every surviving reduction. The checker
+goto must be private and unused by every surviving reduction. The verifier
 also compares expected terminal classes after a failed lookahead has
 triggered partial reductions.
 
@@ -154,7 +154,7 @@ replay follows the [verification settings](README.md#build-and-replay).
 
 ## Mutation tests
 
-After building the checker, run the [mutation tests](EncodingTests.lean) from
+After building the verifier, run the [mutation tests](EncodingTests.lean) from
 this directory on one or more emitted certificates.
 
 ```sh

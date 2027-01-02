@@ -24,13 +24,13 @@ fn programmatic_grammar_requires_acknowledgement_and_cannot_replace_a_parsed_inp
     // No bytes to write, so a broken pipe cannot mask a missing reply.
     #[cfg(unix)]
     assert!(
-        run_checker(Path::new("true"), false, "")
+        run_verifier(Path::new("true"), false, "")
             .unwrap_err()
             .contains("did not confirm generation")
     );
 }
 
-// Collect the two independent lists actually sent to the checker. Requiring
+// Collect the two independent lists actually sent to the verifier. Requiring
 // an exact size prevents a disabled hook from satisfying a positive fixture.
 fn witnesses<const N: usize>(g: &Grammar) -> ([Value; N], [Value; N]) {
     let (sites, runs) = g.ambiguities().unwrap();
@@ -319,10 +319,10 @@ fn counted_certificate_checks_the_region_and_emitted_cells() {
     let records: Vec<Value> = serde_json::from_str(&cert).unwrap();
     let i = records.len() - 2;
     assert_eq!(records[i][0], "counted");
-    let checker = find_checker().unwrap();
+    let verifier = find_verifier().unwrap();
     let bare = serde_json::to_string(&records[i + 1..]).unwrap();
     assert!(
-        run_checker(&checker, true, &bare)
+        run_verifier(&verifier, true, &bare)
             .unwrap_err()
             .contains("requires a complete certificate")
     );
@@ -330,7 +330,7 @@ fn counted_certificate_checks_the_region_and_emitted_cells() {
     missing.remove(i);
     let text = serde_json::to_string(&missing).unwrap();
     assert!(
-        run_checker(&checker, false, &text)
+        run_verifier(&verifier, false, &text)
             .unwrap_err()
             .contains("missing counted")
     );
@@ -338,7 +338,7 @@ fn counted_certificate_checks_the_region_and_emitted_cells() {
     wrong[i + 1][1]["packing"] = json!("shared");
     let text = serde_json::to_string(&wrong).unwrap();
     assert!(
-        run_checker(&checker, false, &text)
+        run_verifier(&verifier, false, &text)
             .unwrap_err()
             .contains("unexpected counted")
     );
@@ -346,7 +346,7 @@ fn counted_certificate_checks_the_region_and_emitted_cells() {
         let mut changed = records.clone();
         edit(&mut changed[i][1]);
         let text = serde_json::to_string(&changed).unwrap();
-        let error = run_checker(&checker, false, &text).unwrap_err();
+        let error = run_verifier(&verifier, false, &text).unwrap_err();
         assert!(error.contains("certificate rejected"), "{error}");
     };
     // These two altered bounds have the same number of projection rows.
@@ -389,7 +389,7 @@ fn counted_certificate_replays_the_mandatory_shifts() {
     records[i][1]["fields"][0]["min"] = json!(4);
     let changed = serde_json::to_string(&records).unwrap();
     assert!(
-        run_checker(&find_checker().unwrap(), false, &changed)
+        run_verifier(&find_verifier().unwrap(), false, &changed)
             .unwrap_err()
             .contains("counted field does not simulate LR execution")
     );
@@ -411,7 +411,7 @@ fn counted_evidence_cannot_drop_a_failed_return() {
     *failed = json!([]);
     let text = serde_json::to_string(&records).unwrap();
     assert!(
-        run_checker(&find_checker().unwrap(), false, &text)
+        run_verifier(&find_verifier().unwrap(), false, &text)
             .unwrap_err()
             .contains("certificate rejected")
     );

@@ -6,21 +6,24 @@ use std::process::ExitCode;
 
 mod arg;
 mod browser;
-mod checker;
 mod conflicts;
 mod console;
 mod locate;
 mod lsp;
 mod output;
 mod playground;
+mod verify;
 
 fn main() -> ExitCode {
     let args = arg::Args::parse();
 
     let links = args.playground_links.enabled();
     let result = match args.command {
-        Some(arg::Command::Checker(command)) => {
-            checker::run(command).map_err(|e| eprintln!("RustyLR checker: {e}"))
+        Some(arg::Command::Verify(options)) => {
+            return verify::run(options).unwrap_or_else(|e| {
+                eprintln!("RustyLR verification: {e}");
+                ExitCode::FAILURE
+            });
         }
         Some(arg::Command::Playground(options)) => {
             console::run(*options, links).map_err(|e| eprintln!("Playground: {e}"))

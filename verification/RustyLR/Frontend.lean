@@ -285,7 +285,7 @@ def current : Except String Model := do
   Generator.decode (← Json.parse pinned)
 
 def verify (m : Model) (r : Report) : Except String Unit :=
-  if r.model != m.stamp then .error "grammar parser version mismatch. Install a matching generator and checker."
+  if r.model != m.stamp then .error "grammar parser version mismatch. Install a matching generator and verifier."
   else if m.check r then .ok ()
   else .error "grammar parser did not follow the checked token, query and state sequence"
 

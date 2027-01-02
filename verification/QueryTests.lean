@@ -1,7 +1,7 @@
 import Lean
 import RustyLR.QueryTables
 
-/-! Run the query interpreter on certificates emitted by check.py.
+/-! Run the query interpreter on certificates emitted by verify.py.
     These tests have no Rust action dispatcher. -/
 open Lean RustyLR RustyLR.DFS RustyLR.Queries
 

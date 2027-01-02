@@ -7,7 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, run
+from verify import VERIFIER, run
 from paths import emit, rust_client, save
 
 
@@ -53,8 +53,8 @@ fn main() {
 
     def verify(cert, word, expected, kind="u8"):
         request = args(cert, word, kind)
-        out = json.loads(run(CHECKER, "--emit-counted", *request).stdout)
-        result = run(CHECKER, "--check-counted", *request, save(tmp / "out.json", out))
+        out = json.loads(run(VERIFIER, "emit-counted", *request).stdout)
+        result = run(VERIFIER, "counted", *request, save(tmp / "out.json", out))
         assert result.stdout.strip() == b"Certified counted execution"
         visits = [s["visit"] for s in out["segments"] if s["visit"] is not None]
         assert [(v["left"], v["right"], v["kept"]) for v in visits] == expected, visits
@@ -75,7 +75,7 @@ fn main() {
         seg = next(s for s in bad["segments"] if s["visit"] is not None)
         change(seg, seg["visit"])
         assert bad != out
-        result = run(CHECKER, "--check-counted", *request, save(tmp / "bad.json", bad), reject=True)
+        result = run(VERIFIER, "counted", *request, save(tmp / "bad.json", bad), reject=True)
         assert not result.stdout and b"different compact" in result.stderr, result
 
     assert [len(v) for _, v in rust] == [2, 3, 127, 128]
@@ -93,9 +93,9 @@ fn main() {
         damaged(lambda s, v: v["rows"].pop())
         damaged(lambda s, v: s["moves"].pop())
         damaged(lambda s, v: s.update(word=0))
-    run(CHECKER, "--emit-counted", *request, "--steps", "1", reject=True)
+    run(VERIFIER, "emit-counted", *request, "--steps", "1", reject=True)
     for word in ("", ";", "0;", "123", "012?", "9" * 129 + ";"):
-        run(CHECKER, "--emit-counted", *args(retained, word), reject=True)
+        run(VERIFIER, "emit-counted", *args(retained, word), reject=True)
 
     ignored = counted("ignored", "%tokentype u8; S: [b'0'-b'9']{17,32}! b';'!;")
     verify(ignored, "5" * 17 + ";", [(0, 17, None)])
@@ -106,13 +106,13 @@ fn main() {
     verify(optional, "12", [(0, 2, [0, 1])])
     for n in (127, 128):
         verify(optional, "1"*n, [(0, n, list(range(n)))])
-    run(CHECKER, "--emit-counted", *args(optional, "1"*129), reject=True)
+    run(VERIFIER, "emit-counted", *args(optional, "1"*129), reject=True)
 
     short = counted("short", "%tokentype u8; S: [b'0'-b'9']{3,8}! b';'!;")
     for n in (3, 7, 8):
         verify(short, "0"*n + ";", [(0, n, None)])
     for n in (2, 9):
-        run(CHECKER, "--emit-counted", *args(short, "0"*n + ";"), reject=True)
+        run(VERIFIER, "emit-counted", *args(short, "0"*n + ";"), reject=True)
 
     shared_grammar = """
         %tokentype u8;
@@ -195,14 +195,14 @@ fn main() {
     for key in ("version", "start"):
         bad = dict(out)
         bad[key] += 1
-        run(CHECKER, "--check-counted", *request, save(tmp / "bad.json", bad), reject=True)
+        run(VERIFIER, "counted", *request, save(tmp / "bad.json", bad), reject=True)
     text = counted("text", """
         %tokentype char;
         S(Vec<char, $allocator>): xs=['α'-'ω' '한' '😉']{5,256} ';'! {xs};
     """)
     verify(text, "한😉αωβ;", [(0, 5, list(range(5)))], "char")
     plain = emit(cli, tmp, "plain", "%tokentype u8; %start S; S: b'5';")
-    result = run(CHECKER, "--emit-counted", *args(plain, "5"), reject=True)
+    result = run(VERIFIER, "emit-counted", *args(plain, "5"), reject=True)
     assert b"expected a counted translation" in result.stderr
     print("Checked counted runs, optional, discarded, shared and Unicode fields and Rust chunk splits")
 

@@ -25,14 +25,14 @@ and optional corpus evidence under `target/semantic-stack`. Lake stores the
 proof objects under `verification/.lake`. The
 [generator tests](../../rusty_lr_parser/src/grammar/tests/codegen_and_optim.rs)
 exercise boxed tokens, positional spans, aliases, symbols without a value,
-split stacks and repeated emission. [Native checker tests](../../rusty_lr_parser/src/grammar/verification/tests.rs)
+split stacks and repeated emission. [Native verifier tests](../../rusty_lr_parser/src/grammar/verification/tests.rs)
 corrupt plans for ordinary and rewritten lists.
 
 ```sh
 CARGO_TARGET_DIR=target/semantic-stack CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 \
   cargo test -p rusty_lr_parser --lib --features certificate-data grammar::tests::codegen_and_optim
-(cd verification && lake build rustylr-check && lake env lean Audit.lean)
-RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check" \
+(cd verification && lake build rustylr-verify && lake env lean Audit.lean)
+RUSTYLR_VERIFY="$PWD/verification/.lake/build/bin/rustylr-verify" \
   CARGO_TARGET_DIR=target/semantic-stack CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 \
   cargo test -p rusty_lr_parser --lib --features verification-tests tagged_stack_plan
 ```
@@ -165,7 +165,7 @@ four modes. Both generators agreed when compared on the same base.
 
 [Corpus.lean](Corpus.lean) checks the same report as the generator tests.
 It replays all 140 collections, including empty ones, and deletes each
-required entry in turn. The checker rejected all **642 single omissions**
+required entry in turn. The verifier rejected all **642 single omissions**
 at the affected production. These counts include the same grammar in
 different optimization modes.
 
@@ -192,19 +192,19 @@ Three negative results changed the implementation.
   also allowed checking 45 additional consumers of optimized lists.
 * A valueless nonterminal `Marker` can share its name with a Rust constant.
   The read summary alone then suggested a stack read that the emitter never
-  generated. The checker now requires a stored type for a payload read
+  generated. The verifier now requires a stored type for a payload read
   and independently checks any use of `@Marker`.
 
 ## Integration decision
 
-Use the [native checker](../../verification/Main.lean) in generator tests.
+Use the [native verifier](../../verification/Main.lean) in generator tests.
 Its internal fragment validates the final grammar, rows and stack report
 together. The corpus check uses the same Lean function. Only the Pair
 fixture independently follows the incoming unit paths and decodes actual
 Rust declarations. Neither check evaluates Rust action bodies.
 
 Keep stack plans in the test fragment. The corpus and the complete
-checker share the [generator header](../../verification/RustyLR/GeneratorHeader.lean)
+verifier share the [generator header](../../verification/RustyLR/GeneratorHeader.lean)
 so both readers accept the classifier evidence in version 4.
 Before widening the guarantee,
 connect alias assignments and helper inputs to their original occurrences,

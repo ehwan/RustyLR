@@ -88,7 +88,7 @@ private def flatMutations (m : Encoding.Logical) (f : Encoding.Flat) : Except St
   return count
 
 private def corruptPackedCell (slot word : Nat) (push : Bool) : Except String Nat := do
-  -- The same checker consumes action and goto pairs. Exercise omission,
+  -- The same verifier consumes action and goto pairs. Exercise omission,
   -- an incorrect slot, a destination or rule change and the push flag.
   let mut corrupt := [some (slot, word ^^^ 1)]
   if push then corrupt := some (slot, word ^^^ 32768) :: corrupt

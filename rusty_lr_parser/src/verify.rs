@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 pub fn executable_name() -> &'static str {
     if cfg!(windows) {
-        "rustylr-check.exe"
+        "rustylr-verify.exe"
     } else {
-        "rustylr-check"
+        "rustylr-verify"
     }
 }
 
@@ -16,7 +16,7 @@ pub fn install_dir() -> Option<PathBuf> {
     // A relative HOME must never turn discovery into a search of the project.
     std::env::home_dir()
         .filter(|home| home.is_absolute())
-        .map(|home| home.join(".rustylr").join("checker"))
+        .map(|home| home.join(".rustylr").join("verify"))
 }
 
 pub fn release_tag() -> String {
@@ -42,7 +42,7 @@ impl Installation {
         let path = dir.join(executable_name());
         if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
             return Err(Error::other(format!(
-                "Broken checker installation at {}. Run `rustylr checker install` to repair it.",
+                "Broken verifier installation at {}. Run `rustylr verify install` to repair it.",
                 path.display()
             )));
         }
@@ -55,7 +55,7 @@ impl Installation {
             Error::new(
                 ErrorKind::InvalidData,
                 format!(
-                    "Invalid checker receipt at {}. Run `rustylr checker install` to repair it.",
+                    "Invalid verifier receipt at {}. Run `rustylr verify install` to repair it.",
                     path.display()
                 ),
             )
@@ -101,35 +101,35 @@ impl Installation {
 
 // Never discover a binary by looking next to an input grammar or in the
 // editor's current directory. An explicit setting overrides every fallback.
-pub fn locate_checker(cli: bool) -> io::Result<PathBuf> {
+pub fn locate_verifier(cli: bool) -> io::Result<PathBuf> {
     let missing = |detail: &str| {
         let install = if cli {
-            "Keep both executables together or add the checker directory to PATH."
+            "Keep both executables together or add the verifier directory to PATH."
         } else {
-            "Add the checker directory to PATH or set RUSTYLR_CHECKER to its absolute path."
+            "Add the verifier directory to PATH or set RUSTYLR_VERIFY to its absolute path."
         };
         Error::new(
             ErrorKind::NotFound,
             format!(
-                "{detail} Run `rustylr checker install`, download the matching bundle from https://github.com/ehwan/RustyLR/releases \
-                 or build rustylr-check from source (https://github.com/ehwan/RustyLR/blob/main/verification/README.md#install-the-checker). \
+                "{detail} Run `rustylr verify install`, download the matching bundle from https://github.com/ehwan/RustyLR/releases \
+                 or build rustylr-verify from source (https://github.com/ehwan/RustyLR/blob/main/verification/README.md#install-the-verifier). \
                  {install}"
             ),
         )
     };
-    if let Some(value) = std::env::var_os("RUSTYLR_CHECKER") {
+    if let Some(value) = std::env::var_os("RUSTYLR_VERIFY") {
         let path = PathBuf::from(value);
         if !path.is_absolute() {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
-                "RUSTYLR_CHECKER must be an absolute path",
+                "RUSTYLR_VERIFY must be an absolute path",
             ));
         }
         return if path.try_exists()? {
             Ok(path)
         } else {
             Err(missing(&format!(
-                "No rustylr-check at {}. Update RUSTYLR_CHECKER or unset it to resume automatic discovery.",
+                "No rustylr-verify at {}. Update RUSTYLR_VERIFY or unset it to resume automatic discovery.",
                 path.display()
             )))
         };
@@ -139,7 +139,7 @@ pub fn locate_checker(cli: bool) -> io::Result<PathBuf> {
     if cli && let Some(exe) = &exe {
         let companion = exe.with_file_name(name);
         // A broken symlink is a broken installation. Do not silently run a
-        // different checker from PATH when the companion cannot execute.
+        // different verifier from PATH when the companion cannot execute.
         match companion.symlink_metadata() {
             Ok(_) => return Ok(companion),
             Err(err) if err.kind() == ErrorKind::NotFound => (),
@@ -164,7 +164,7 @@ pub fn locate_checker(cli: bool) -> io::Result<PathBuf> {
             return Installation::executable(dir);
         }
         incompatible = Some(format!(
-            "Installed checker {} (certificate v{}) does not match {} (certificate v{}). Use a CLI for the required release or set RUSTYLR_CHECKER.",
+            "Installed verifier {} (certificate v{}) does not match {} (certificate v{}). Use a CLI for the required release or set RUSTYLR_VERIFY.",
             installation.tag,
             installation.certificate_version,
             release_tag(),
@@ -172,7 +172,7 @@ pub fn locate_checker(cli: bool) -> io::Result<PathBuf> {
         ));
     }
     if let Some(paths) = std::env::var_os("PATH") {
-        // The user may have added the same checker to PATH through an alias.
+        // The user may have added the same verifier to PATH through an alias.
         let excluded = incompatible
             .as_ref()
             .and_then(|_| managed.as_ref()?.join(name).canonicalize().ok());
@@ -194,6 +194,6 @@ pub fn locate_checker(cli: bool) -> io::Result<PathBuf> {
     Err(missing(
         incompatible
             .as_deref()
-            .unwrap_or("Could not find rustylr-check."),
+            .unwrap_or("Could not find rustylr-verify."),
     ))
 }

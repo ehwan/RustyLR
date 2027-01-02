@@ -221,7 +221,7 @@ pub struct Grammar {
     /// Feature unification can compile verification into unrelated generators.
     /// Only the caller building this grammar may request evidence.
     #[cfg(feature = "verification")]
-    checker: Option<std::path::PathBuf>,
+    verifier: Option<std::path::PathBuf>,
     #[cfg(feature = "verification")]
     grammar_input: Option<grammar_input::GrammarInput>,
     /// Evidence retained only for the requested grammar.
@@ -572,7 +572,7 @@ impl Grammar {
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
         #[cfg(feature = "verification")]
         {
-            self.builder.ambiguity_evidence = self.checker.is_some().then(Default::default);
+            self.builder.ambiguity_evidence = self.verifier.is_some().then(Default::default);
         }
         // Only the actual table counts. Optimization probes build other tables.
         self.builder.diagnostic_usage = (!self.precedence_types.is_empty()

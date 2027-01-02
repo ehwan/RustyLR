@@ -94,11 +94,11 @@ def check_link(trace):
         system = {"libc_nonshared.a", "libdl.a", "libgcc.a", "libpthread.a", "librt.a"}
     unknown = archives - required - system
     if unknown or required - archives or "libgmp" in trace.lower():
-        raise ValueError(f"Unexpected checker link inputs {unknown}, missing {required - archives}")
+        raise ValueError(f"Unexpected verifier link inputs {unknown}, missing {required - archives}")
     return sorted(archives)
 
 
-def build_checker(work, project, output):
+def build_verifier(work, project, output):
     if (project / "lean-toolchain").read_text().strip() != f"leanprover/lean4:v{LEAN}":
         raise ValueError("Review the distribution pins for the new Lean version")
     cxx = work / LLVM / "bin/clang++.exe" if WINDOWS else "g++"
@@ -111,12 +111,12 @@ def build_checker(work, project, output):
         # code page before the CRT converts the UTF-16 command line to argv.
         manifest = work / "manifest.obj"
         subprocess.run([work / LLVM / "bin/llvm-windres.exe", "-O", "coff", "-i", "-", "-o", manifest],
-                       cwd=project.parent / "scripts/dist", input=b'1 24 "checker.manifest"\n', check=True)
+                       cwd=project.parent / "scripts/dist", input=b'1 24 "verify.manifest"\n', check=True)
         objects.append(manifest)
     archives = [lib / "lean" / f"lib{name}.a" for name in ("Lean", "Std", "Init")]
     archives.append(lib / "libuv.a")
     args = [*objects, "-Wl,--gc-sections", "-Wl,--start-group", *archives, "-Wl,--end-group",
-            f"-Wl,-Map={(work / 'checker.map').as_posix()}"]
+            f"-Wl,-Map={(work / 'verify.map').as_posix()}"]
     if WINDOWS:
         args += ["-Wl,--verbose", "-static", "-Wl,--stack,104857600", *("-l" + n for n in WIN_LIBS)]
     else:
@@ -132,13 +132,13 @@ def build_checker(work, project, output):
     return check_link(link.stdout)
 
 
-def inspect_binary(path, checker=False):
+def inspect_binary(path, verifier=False):
     """Audit the unstripped image first, then the imports of the shipped file."""
     nm = "llvm-nm" if WINDOWS else "nm"
     symbols = subprocess.check_output([nm, "-C", path])
     if not symbols or re.search(rb"__gmp|CaDiCaL::|OPENSSL_init_crypto", symbols):
         raise ValueError(f"Missing symbols or forbidden library in {path.name}")
-    if checker and b"lean::mpn_compare(" not in symbols:
+    if verifier and b"lean::mpn_compare(" not in symbols:
         raise ValueError("Lean's internal big-integer implementation was not found")
     subprocess.run(["llvm-strip" if WINDOWS else "strip", path], check=True)
     if WINDOWS:

@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 import tomllib
 import zipfile
 
-import checker
+import verify
 import inputs
 from inputs import EXE, LLVM, PLATFORM, RUST, SDK, TARGET, WINDOWS
 import licenses
@@ -67,7 +67,7 @@ def archive_and_test(bundle, source, work):
     # Run the full generator suite against the two files extracted from the
     # final archive. Its installation test also isolates PATH and the cwd.
     unpack = work / "unpacked"
-    executables = {f"rustylr{EXE}", f"rustylr-check{EXE}"}
+    executables = {f"rustylr{EXE}", f"rustylr-verify{EXE}"}
     for entry in bundle.rglob("*"):
         if entry.is_symlink():
             raise ValueError(f"Unexpected symlink {entry}")
@@ -94,8 +94,8 @@ def archive_and_test(bundle, source, work):
     for entry in bundle.rglob("*"):
         if entry.is_file() and inputs.digest(entry) != inputs.digest(installed / entry.relative_to(bundle)):
             raise ValueError(f"Archive mismatch for {entry.name}")
-    env = dict(os.environ, RUSTYLR_CHECKER=str(installed / f"rustylr-check{EXE}"))
-    subprocess.run([sys.executable, "-B", source / "verification/check.py", installed / f"rustylr{EXE}"],
+    env = dict(os.environ, RUSTYLR_VERIFY=str(installed / f"rustylr-verify{EXE}"))
+    subprocess.run([sys.executable, "-B", source / "verification/verify.py", installed / f"rustylr{EXE}"],
                    cwd=source, env=env, check=True)
     if WINDOWS:
         # CLI replay uses stdin, so also exercise a direct non-ASCII filename.
@@ -103,7 +103,7 @@ def archive_and_test(bundle, source, work):
         subprocess.run([installed / "rustylr.exe", "--emit-certificate", certificate,
                         source / "example/calculator/src/parser.rustylr", work / "parser.rs"],
                        env=env, stdout=subprocess.DEVNULL, check=True)
-        subprocess.run([installed / "rustylr-check.exe", "--stack-depth", certificate],
+        subprocess.run([installed / "rustylr-verify.exe", "stack-depth", certificate],
                        env=env, check=True)
     # A Cargo consumer on Windows can use MSVC even though the released
     # executables use LLVM-MinGW. They exchange JSON over a pipe.
@@ -127,7 +127,7 @@ def build(work, requested):
     label = tag if requested else f"{tag}-preview-{revision[:12]}"
     bundle = work / f"rustylr-{label}-{PLATFORM}"
     bundle.mkdir()
-    cli, verifier = bundle / f"rustylr{EXE}", bundle / f"rustylr-check{EXE}"
+    cli, verifier = bundle / f"rustylr{EXE}", bundle / f"rustylr-verify{EXE}"
     for name in ("LICENSE-APACHE", "LICENSE-MIT"):
         shutil.copyfile(source / name, bundle / name)
     for name in ("USAGE.md", "THIRD-PARTY.md"):
@@ -141,20 +141,20 @@ def build(work, requested):
     if WINDOWS:
         tools.insert(0, work / LLVM / "bin")
     os.environ["PATH"] = os.pathsep.join([*map(str, tools), os.environ["PATH"]])
-    archives = checker.build_checker(work, source / "verification", verifier)
+    archives = verify.build_verifier(work, source / "verification", verifier)
     manifest = {
         "revision": revision, "tag": requested or None, "rusty_lr": runtime,
         "rustylr": version(source, "rusty_lr_executable"),
         "target": TARGET, "rust": RUST, "lean": inputs.LEAN, "registryPackages": count,
-        "checkerArchives": archives,
+        "verifyArchives": archives,
         "inputs": {name: {"url": url, "sha256": sha} for name, (url, sha) in inputs.FILES.items()},
-        "imports": {p.name: checker.inspect_binary(p, p == verifier) for p in (cli, verifier)},
+        "imports": {p.name: verify.inspect_binary(p, p == verifier) for p in (cli, verifier)},
         "sha256": {p.name: inputs.digest(p) for p in (cli, verifier)},
     }
     members = licenses.crt_members if WINDOWS else licenses.glibc_members
     manifest["mingwRuntime" if WINDOWS else "glibcNonshared"] = {
         name: members((work / f"{name}.map").read_text(encoding="utf-8", errors="replace"))
-        for name in ("cli", "checker")
+        for name in ("cli", "verify")
     }
     (bundle / "BUILD.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
     archive_and_test(bundle, source, work)

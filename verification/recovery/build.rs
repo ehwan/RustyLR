@@ -50,12 +50,12 @@ fn fixture(name: &str, rules: &str) {
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-env-changed=RUSTYLR_CHECKER");
-    // Replacing a checker in place must invalidate the verified fixtures.
-    if let Some(checker) = env::var_os("RUSTYLR_CHECKER") {
+    println!("cargo:rerun-if-env-changed=RUSTYLR_VERIFY");
+    // Replacing a verifier in place must invalidate the verified fixtures.
+    if let Some(verifier) = env::var_os("RUSTYLR_VERIFY") {
         println!(
             "cargo:rerun-if-changed={}",
-            PathBuf::from(checker).display()
+            PathBuf::from(verifier).display()
         );
     }
     println!("cargo:rerun-if-changed=../Main.lean");

@@ -3,7 +3,7 @@ import RustyLR.Ranking
 import RustyLR.Encoding
 
 /-! Connect the ordered search to the generated table evidence. The existing
-    layout checker establishes physical slot order, membership, holes, goto
+    layout verifier establishes physical slot order, membership, holes, goto
     targets and chain metadata. Read the occupied terminal slots in that
     order and independently recover their control effects. -/
 namespace RustyLR.DFS

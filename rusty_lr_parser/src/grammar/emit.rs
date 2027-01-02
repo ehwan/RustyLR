@@ -836,7 +836,7 @@ impl Grammar {
         let num_states = self.states.len();
         let error_used = self.error_used;
         #[cfg(feature = "verification")]
-        let mut encoding = self.checker.is_some().then(|| {
+        let mut encoding = self.verifier.is_some().then(|| {
             use rusty_lr_core::parser::table::BorrowedRows;
             let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
                 let rows = BorrowedRows {

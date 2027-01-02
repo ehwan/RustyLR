@@ -128,7 +128,7 @@ theorem pick_mem {ms : List Move} {slots : List Nat} {m : Move} {rest : List Nat
     exact List.mem_of_getElem? ha
 
 /-- Remember which occurrence was selected even if erasing the indices
-    gives the same trace. Neither the producer nor the checker runs Rust. -/
+    gives the same trace. Neither the producer nor the verifier runs Rust. -/
 inductive Occurrence (t : Machine) : Config → List Nat → Trace → Prop
   | done {c : Config} : accepted c = true → Occurrence t c [] []
   | step {c : Config} {js : List Nat} {m : Move} {rest : List Nat} {d : Config} {tr : Trace} :

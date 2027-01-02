@@ -2,7 +2,7 @@ import Lean
 import Expanded
 
 /-! Audit the suffix proofs used by the experiment. Decode each source,
-    then replay a supplied certificate or propose one for the checker. -/
+    then replay a supplied certificate or propose one for the verifier. -/
 open RustyLR
 
 open Lean RustyLR.Encoding Suffix

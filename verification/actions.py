@@ -3,7 +3,7 @@
 from copy import deepcopy
 import json
 
-from check import CHECKER, run
+from verify import VERIFIER, run
 
 
 def save(path, data):
@@ -54,23 +54,23 @@ def runtime_values(tmp, cert, answers, budget):
         claims = [dict(path=path, result=result(integer(n), 0, len(word))) for path, n in actual]
         save(expected, claims)
         args = cert, i, policy
-        assert json.loads(run(CHECKER, "--emit-values", *args).stdout) == claims
-        run(CHECKER, "--check-values", "--all", *args, expected)
-        run(CHECKER, "--check-values", "--prefix", "1", *args, save(expr, claims[:1]))
-        run(CHECKER, "--check-values", "--prefix", "1", *args, save(expr, claims[1:2]), reject=True)
-        run(CHECKER, "--check-values", "--single", *args, save(expr, claims[:1]), reject=True)
-        run(CHECKER, "--check-values", "--all", *args, save(expr, claims[:-1]), reject=True)
+        assert json.loads(run(VERIFIER, "emit-values", *args).stdout) == claims
+        run(VERIFIER, "values", "--all", *args, expected)
+        run(VERIFIER, "values", "--prefix", "1", *args, save(expr, claims[:1]))
+        run(VERIFIER, "values", "--prefix", "1", *args, save(expr, claims[1:2]), reject=True)
+        run(VERIFIER, "values", "--single", *args, save(expr, claims[:1]), reject=True)
+        run(VERIFIER, "values", "--all", *args, save(expr, claims[:-1]), reject=True)
         for claim in claims:
             path = save(tmp / "p.json", claim["path"])
-            run(CHECKER, "--check-value", *args, path, save(expr, claim["result"]))
-            run(CHECKER, "--check-value", *args, path,
+            run(VERIFIER, "value", *args, path, save(expr, claim["result"]))
+            run(VERIFIER, "value", *args, path,
                 save(expr, dict(claim["result"], value=integer(99))), reject=True)
-            run(CHECKER, "--check-rejection", *args, path, reject=True)
+            run(VERIFIER, "rejection", *args, path, reject=True)
         if start == 0:
             # The same budget proves a short prefix but cannot certify
             # every result. A second answer refutes a singleton.
             def limited(mode, proposed, why):
-                r = run(CHECKER, "--check-values", mode, *args, save(expr, proposed),
+                r = run(VERIFIER, "values", mode, *args, save(expr, proposed),
                         "--steps", str(budget), reject=True)
                 assert not r.stdout and why in r.stderr, r
 
@@ -79,30 +79,30 @@ def runtime_values(tmp, cert, answers, budget):
             limited("--all", claims, b"step limit")
             actions[0] = {"sub": dict(left=child(2), right=child(0))}
             save(policy, spec(actions, spans))
-            run(CHECKER, "--check-values", "--all", *args, expected, reject=True)
+            run(VERIFIER, "values", "--all", *args, expected, reject=True)
         else:
             a = save(tmp / "a.json", dict(version=1, start=1, slots=[0]))
-            run(CHECKER, "--check-rejection", *args, a)
+            run(VERIFIER, "rejection", *args, a)
             empty = save(expr, [])
-            mismatch = run(CHECKER, "--check-values", "--all", *args, empty, reject=True)
+            mismatch = run(VERIFIER, "values", "--all", *args, empty, reject=True)
             assert b"different semantic results" in mismatch.stderr
             for missing in (5, 7):
                 partial = {k: v for k, v in actions.items() if k != missing}
                 save(policy, spec(partial, spans))
                 # The exact prefix preceding an invalid item is never exhaustive.
-                r = run(CHECKER, "--check-values", "--all", *args,
+                r = run(VERIFIER, "values", "--all", *args,
                         save(expr, claims[:int(missing == 7)]), reject=True)
                 assert b"missing action" in r.stderr, r
                 # A missing earlier action cannot justify skipping a branch.
                 for k in (0, 1):
-                    run(CHECKER, "--check-values", "--prefix", str(k), *args,
+                    run(VERIFIER, "values", "--prefix", str(k), *args,
                         save(expr, claims[:k]), reject=missing == 5)
-                bad = run(CHECKER, "--emit-values", *args, reject=True)
+                bad = run(VERIFIER, "emit-values", *args, reject=True)
                 assert not bad.stdout and b"missing action" in bad.stderr
             for replacement in ("unit", {"sub": dict(left="unit", right=literal(2))}):
                 save(policy, spec({**actions, 5: replacement}, spans))
-                run(CHECKER, "--check-values", "--all", *args, expected, reject=True)
-                run(CHECKER, "--check-rejection", *args, a, reject=True)
+                run(VERIFIER, "values", "--all", *args, expected, reject=True)
+                run(VERIFIER, "rejection", *args, a, reject=True)
     print("Checked actual Rust values, opaque rejection, early termination and operand order")
 
 
@@ -122,10 +122,10 @@ def locations(cli, tmp, emit):
     out = result(pair(pair(integer(0), integer(1)), pair(integer(4), integer(9))), 1, 4)
     path = dict(version=1, start=0, slots=[])
     claims = save(tmp / "list.json", [dict(path=path, result=out)])
-    run(CHECKER, "--check-values", "--single", *args, claims)
+    run(VERIFIER, "values", "--single", *args, claims)
     def invalid(policy, message):
         save(p, policy)
-        r = run(CHECKER, "--emit-values", *args, reject=True)
+        r = run(VERIFIER, "emit-values", *args, reject=True)
         assert not r.stdout and message.encode() in r.stderr, r
 
     # Keep every other rule valid. A missing Empty action or a mismatched
@@ -140,18 +140,18 @@ def locations(cli, tmp, emit):
     invalid(spec({**rules, 99: action}, spans), "unknown original production")
     invalid(spec({0: action}, spans), "missing action for production 1")
     save(p, spec(rules, [(2, 2), (3, 4)], 9))
-    mismatch = run(CHECKER, "--check-values", "--all", *args, claims, reject=True)
+    mismatch = run(VERIFIER, "values", "--all", *args, claims, reject=True)
     assert b"different semantic results" in mismatch.stderr
 
     def arithmetic(left, right):
         return spec({0: {"sub": dict(left=left, right=right)}, 1: "start"}, spans)
 
     save(p, arithmetic("reject", "unit"))
-    assert json.loads(run(CHECKER, "--emit-values", *args).stdout) == []
+    assert json.loads(run(VERIFIER, "emit-values", *args).stdout) == []
     invalid(arithmetic("unit", "reject"), "expected an integer")
     save(i, dict(start=1, kind="char", tokens=[]))
     save(p, spec({1: "start"}, [], 9))
-    assert json.loads(run(CHECKER, "--emit-values", *args).stdout)[0]["result"] == (
+    assert json.loads(run(VERIFIER, "emit-values", *args).stdout)[0]["result"] == (
         result(integer(0), 0, 0, False))
 
     custom = emit(cli, tmp, "custom", "%tokentype Tok; %start S; %token n Tok::Number(_); S: n;")
@@ -159,7 +159,7 @@ def locations(cli, tmp, emit):
     cond = {"ifEq": dict(left=child(0), right=literal(2), yes=literal(42), no="reject")}
     for payload, values in [(1, []), (2, [dict(path=path, result=result(integer(42), 0, 1))])]:
         save(p, spec({0: cond}, [(0, 1)], payloads=[integer(payload)]))
-        run(CHECKER, "--check-values", "--all", custom, i, p, save(claims, values))
+        run(VERIFIER, "values", "--all", custom, i, p, save(claims, values))
     print("Checked canonical spans, empty productions, custom payloads and explicit rejection")
 
 def contract(sorts, actions, terminals=(), reject=False):
@@ -178,14 +178,14 @@ def contracts(cli, tmp, emit):
     bound = tmp / "case.json"
 
     def static(cert, policy, error=None):
-        r = run(CHECKER, "--check-action-contract", cert, save(path, policy), reject=bool(error))
+        r = run(VERIFIER, "action-contract", cert, save(path, policy), reject=bool(error))
         if error:
             assert not r.stdout and error.encode() in r.stderr, r
         else:
             assert r.stdout.strip() == b"Certified action contract"
 
     def values(cert, test, error=None, *options):
-        r = run(CHECKER, "--emit-values", cert, inp, save(bound, test), *options, reject=bool(error))
+        r = run(VERIFIER, "emit-values", cert, inp, save(bound, test), *options, reject=bool(error))
         if error:
             assert not r.stdout and error.encode() in r.stderr, r
         else:

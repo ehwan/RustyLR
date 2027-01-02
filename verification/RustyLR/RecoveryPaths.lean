@@ -1,7 +1,7 @@
 import RustyLR.RecoveryProjection
 
 /-! Syntax recovery on the complete frontier. Projection to lazy replay
-    follows by proof, so the checker probes each parent only once. -/
+    follows by proof, so the verifier probes each parent only once. -/
 namespace RustyLR.RecoveryPaths
 open Lean Recovery
 

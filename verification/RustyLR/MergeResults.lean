@@ -132,7 +132,7 @@ structure Row where
 def prior (rows : List Row) (id : Nat) := rows.find? (·.id == id)
 
 /-- The logical schedule uses ordinary list membership. The running
-    checker keeps an incremental index with exactly the same answers. -/
+    verifier keeps an incremental index with exactly the same answers. -/
 structure View where
   get : Nat → Option Row
   live : Nat → Nat → Bool

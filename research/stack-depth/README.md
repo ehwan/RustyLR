@@ -2,7 +2,7 @@
 
 **2027-01-01 · based on `40b95f1a` · Lean 4.37.1 · Rust 1.101 · WSL x86-64**
 
-Use the [optional checker](../../verification/README.md#optional-logical-stack-bound)
+Use the [optional verifier](../../verification/README.md#optional-logical-stack-bound)
 for complete certificates. This study compares its checked DFS ranking with
 an independent [closure proof](Depth.lean) first tested on `89e5f49a`.
 
@@ -100,7 +100,7 @@ paths, replay storage, total work, semantic value sizes or allocated bytes.
 
 ## Cost and reachability
 
-After DFS verification landed in `0f1fb1d2`, the checker could reuse an
+After DFS verification landed in `0f1fb1d2`, the verifier could reuse an
 already validated ranking. [StackDepth.lean](../../verification/RustyLR/StackDepth.lean)
 now contains the proof previously tested against a separate DFS build.
 [The verifier guide](../../verification/README.md#optional-logical-stack-bound)
@@ -142,7 +142,7 @@ independent formula for RustyLR's own grammar is `6 + 4n`.
 
 With optimization disabled, append `A B C D 'x'` to each prefix below
 as a second alternative of `S: 'x';`. All four nonterminals are empty.
-The independent checker visits every row. The integrated pass uses
+The independent verifier visits every row. The integrated pass uses
 `Ranking.active`, backed by the same predecessor graph as `Ranking.step`.
 
 | Prefix | Inactive entries / total | Independent K | Integrated bound | Rate after removing error actions |
@@ -196,7 +196,7 @@ entries took 4.8, 18.6, 72.3 and 291.1 µs. With no active entries
 they took 1.1, 4.4, 16.4 and 64.4 µs.
 
 A separate process test alternated the order of two runs on the same
-file. Each invocation started the same native checker from the mounted
+file. Each invocation started the same native verifier from the mounted
 Windows worktree, read the file and checked the complete evidence.
 Deltas are computed within pairs. Times include process startup and
 output. The middle half of the deltas spanned zero on all five inputs.
@@ -211,14 +211,14 @@ output. The middle half of the deltas spanned zero on all five inputs.
 
 **Decision.** Keep the single pass optional. It needs no second graph,
 certificate version or runtime change. Keep the independent closure
-checker for precision comparisons. A hard allocation limit or automatic
+verifier for precision comparisons. A hard allocation limit or automatic
 stack reservation would require a separate argument about representation,
 sharing and the counted driver.
 
 ## Reproduce
 
-Build the [matching CLI and checker](../../verification/README.md#build-and-replay)
-and set `RUSTYLR_CHECKER` as shown there. With Cargo dependencies cached,
+Build the [matching CLI and verifier](../../verification/README.md#build-and-replay)
+and set `RUSTYLR_VERIFY` as shown there. With Cargo dependencies cached,
 run from the repository root.
 
 ```sh
@@ -229,12 +229,12 @@ Omit `--corpus` for the 19 focused fixtures. The extra 14 tables cover
 the calculator, JSON, RustyLR and 11 benchmark grammars. The script checks
 the integrated output, compares K, tries a rejected grammar and exercises
 the generated Rust contexts. Add `--static-only` to skip compiling and
-running those contexts. The generator and complete checker require v4.
+running those contexts. The generator and complete verifier require v4.
 The independent encoding study can also read the original v3 files,
 which have the same final encoding. For a previously verified file, use
 `(cd verification && lake env lean --run ../research/stack-depth/Depth.lean /absolute/path/parser.json)`.
 
-For the optional native cost comparison on Linux, reuse the checker
+For the optional native cost comparison on Linux, reuse the verifier
 objects and link the small driver against the pinned Lean libraries.
 Choose an available CPU for `taskset`. Omit `--timings` to skip the
 separate process measurements.

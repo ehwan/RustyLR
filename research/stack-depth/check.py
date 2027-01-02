@@ -92,15 +92,15 @@ def check_two_frames(source):
     assert reduction in repeat["reductions"] and via in repeat["gotos"]
 
 
-def timings(checker, certs):
+def timings(verifier, certs):
     """Alternate order within each pair. Include startup, file I/O and JSON."""
     from statistics import median, quantiles
     from time import perf_counter_ns
 
     def once(path, depth):
-        flags = ["--stack-depth"] if depth else []
+        flags = ["stack-depth"] if depth else []
         start = perf_counter_ns()
-        result = subprocess.run([checker, *flags, path], check=True, capture_output=True)
+        result = subprocess.run([verifier, *flags, path], check=True, capture_output=True)
         elapsed = (perf_counter_ns() - start) / 1_000_000
         if depth:
             assert set(json.loads(result.stdout)) == {"fixed", "perToken"}
@@ -126,7 +126,7 @@ def timings(checker, certs):
 
 
 def check(cli, folder, cases, cost, timed, static_only=False):
-    checker = os.environ.get("RUSTYLR_CHECKER", VERIFY / ".lake/build/bin/rustylr-check")
+    verifier = os.environ.get("RUSTYLR_VERIFY", VERIFY / ".lake/build/bin/rustylr-verify")
     certs = []
     for name, (source, _) in cases.items():
         if isinstance(source, str):
@@ -159,7 +159,7 @@ def check(cli, folder, cases, cost, timed, static_only=False):
         path, packing, physical, expanded, limit = line.rsplit(maxsplit=4)
         name = Path(path).stem
         assert int(limit) == cases[name][1], line
-        actual = json.loads(run(checker, "--stack-depth", path))
+        actual = json.loads(run(verifier, "stack-depth", path))
         fixed, rate = BOUNDS.get(name, (3, int(limit) + 1))
         assert actual == {"fixed": fixed, "perToken": rate}, (name, actual)
         print(name, packing, physical, expanded, limit, fixed, rate)
@@ -173,7 +173,7 @@ def check(cli, folder, cases, cost, timed, static_only=False):
     if cost:
         print(run(cost.resolve(), *certs), end="")
     if timed:
-        timings(checker, certs)
+        timings(verifier, certs)
     if static_only:
         return
 

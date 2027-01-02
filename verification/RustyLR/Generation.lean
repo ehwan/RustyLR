@@ -5,7 +5,7 @@ import RustyLR.Uniqueness
 
 /-! One generation request. Every optional proof refers to the submitted
     target. The action check reuses its validation instead of independently
-    running the full table checker again. -/
+    running the full table verifier again. -/
 namespace RustyLR.Generation
 open Generator
 

@@ -2,9 +2,6 @@
 //!
 //! Use these APIs through [`rusty_lr`](https://docs.rs/rusty_lr).
 
-#[cfg(feature = "verification")]
-#[doc(hidden)]
-pub mod checker;
 pub mod error;
 pub mod grammar;
 pub(crate) mod nonterminal_info;
@@ -16,6 +13,9 @@ pub(crate) mod symbol;
 pub mod terminal_info;
 pub(crate) mod terminalset;
 pub mod utils;
+#[cfg(feature = "verification")]
+#[doc(hidden)]
+pub mod verify;
 
 pub use parser::args::{
     AllowTarget, Bounds, GrammarArgs, IdentOrLiteral, Optimization, PatternArgs, PrecDPrecArgs,

@@ -27,7 +27,7 @@ jobs:
         if: inputs.test
         with:
           node-version: 22
-      - name: Build the native checker for the certificate tests
+      - name: Build the native verifier for the certificate tests
         if: inputs.test
         uses: leanprover/lean-action@v1
         with:
@@ -48,7 +48,7 @@ jobs:
       - name: Check native and WebAssembly results
         if: inputs.test
         env:
-          RUSTYLR_CHECKER: ${{ github.workspace }}/verification/.lake/build/bin/rustylr-check
+          RUSTYLR_VERIFY: ${{ github.workspace }}/verification/.lake/build/bin/rustylr-verify
         run: |
           cargo test -p rustylr --test browser
           cargo test -p rustylr --test playground -- --include-ignored

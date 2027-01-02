@@ -7,7 +7,7 @@ use crate::parser::parser_expanded::{GrammarContext, TerminalClasses};
 use rusty_lr_core::parser::terminalclass::TerminalClass;
 use serde_json::{Value, json};
 
-// The checker needs the winning *original* pattern. Using the emitted
+// The verifier needs the winning *original* pattern. Using the emitted
 // TerminalClass here would hide a classifier or quotient error.
 macro_rules! patterns {
     ($($name:ident),+ $(,)?) => {

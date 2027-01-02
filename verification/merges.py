@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from actions import child, instance, integer, literal, spec
-from check import CHECKER, HERE, run
+from verify import VERIFIER, HERE, run
 from paths import emit, rust_client, save
 
 
@@ -30,8 +30,8 @@ def main(cli, tmp):
         contract = policy(word, rules, operators)
         args = (cert, save(tmp / "input.json", dict(start=0, kind="char", tokens=list(map(ord, word)))),
                 save(tmp / "policy.json", contract))
-        report = json.loads(run(CHECKER, "--emit-merges", *args).stdout)
-        run(CHECKER, "--check-merges", *args, save(tmp / "graph.json", report))
+        report = json.loads(run(VERIFIER, "emit-merges", *args).stdout)
+        run(VERIFIER, "merges", *args, save(tmp / "graph.json", report))
         values = [answer["result"]["value"] for answer in report["results"]]
         assert values == list(map(integer, expected)), (name, values)
         assert len(report["paths"]) == path_count, (name, report["paths"])
@@ -50,13 +50,13 @@ fn main() {{
         wrong = deepcopy(report)
         mutate(wrong)
         assert report != wrong
-        result = run(CHECKER, "--check-merges", *args, save(tmp / "wrong.json", wrong), reject=True)
+        result = run(VERIFIER, "merges", *args, save(tmp / "wrong.json", wrong), reject=True)
         assert not result.stdout and b"different graph" in result.stderr, result
 
     def invalid(mutate, error):
         other = deepcopy(contract)
         mutate(other)
-        result = run(CHECKER, "--emit-merges", *args[:2], save(tmp / "other.json", other), reject=True)
+        result = run(VERIFIER, "emit-merges", *args[:2], save(tmp / "other.json", other), reject=True)
         assert not result.stdout and error.encode() in result.stderr, result
 
     args = report = contract = None
@@ -79,7 +79,7 @@ fn main() {{
     invalid(lambda p: p["merges"][0].update(expr="reject"), "invalid binary merge")
     invalid(lambda p: p["merges"][0].update(expr=child(2)), "invalid binary merge")
     invalid(lambda p: p["actions"]["rules"].pop(), "missing action")
-    run(CHECKER, "--emit-merges", *args, "--steps", "1", reject=True)
+    run(VERIFIER, "emit-merges", *args, "--steps", "1", reject=True)
 
     # Closure must hold without seeing even one pair of participants.
     actions = dict(version=1, terminals=[], nonterminals=["integer"],
@@ -88,7 +88,7 @@ fn main() {{
     path = tmp / "contract.json"
 
     def check_contract(data, error=None):
-        r = run(CHECKER, "--check-action-contract", args[0], save(path, data), reject=bool(error))
+        r = run(VERIFIER, "action-contract", args[0], save(path, data), reject=bool(error))
         if error:
             assert not r.stdout and error.encode() in r.stderr, r
         else:
@@ -114,19 +114,19 @@ fn main() {{
     for word, value in [("n", 1), ("n+n+n", 2), ("n+n+n+n", 5)]:
         test = save(tmp / "bound.json", instance(static, len(word)))
         data = save(tmp / "bound-input.json", dict(start=0, kind="char", tokens=list(map(ord, word))))
-        generated = json.loads(run(CHECKER, "--emit-merges", args[0], data, test).stdout)
+        generated = json.loads(run(VERIFIER, "emit-merges", args[0], data, test).stdout)
         assert generated["results"][0]["result"]["value"] == integer(value)
         if word == "n+n+n+n":
             assert generated == report
-        run(CHECKER, "--check-merges", args[0], data, test, save(tmp / "proof.json", generated))
+        run(VERIFIER, "merges", args[0], data, test, save(tmp / "proof.json", generated))
         bad_fold = dict(static, merges=[dict(id=0, expr="unit")])
-        err = run(CHECKER, "--emit-merges", args[0], data,
+        err = run(VERIFIER, "emit-merges", args[0], data,
                   save(test, instance(bad_fold, len(word))), reject=True)
         assert b"preserve" in err.stderr
     # The policy can also certify the absence of any syntactic success.
     req = save(tmp / "other-input.json", dict(start=0, kind="char", tokens=[]))
     no = save(tmp / "empty-policy.json", policy("", {}, {0: add}))
-    empty = json.loads(run(CHECKER, "--emit-merges", args[0], req, no).stdout)
+    empty = json.loads(run(VERIFIER, "emit-merges", args[0], req, no).stdout)
     assert empty["paths"] == [] and empty["results"] == [] and empty["rows"] == []
 
     # Same symbol and input interval, distinct live prefix identities.

@@ -2,24 +2,23 @@
 
 Use `--require-unique` to require **at most one accepting syntactic path
 per start and complete input**. A rejected input has zero such paths.
-The checker uses the generated LR actions after precedence and priority
+The verifier uses the generated LR actions after precedence and priority
 resolution. A build with optimizations enabled must prove both uniqueness
 at `none` and its preservation through the selected build.
 
 ## Require a proof
 
-[Build the checker and CLI](README.md#build-and-replay) from the same
+[Build the verifier and CLI](README.md#build-and-replay) from the same
 revision. From the repository root, run
 
 ```sh
-export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
 mkdir -p target/certificates
 grammar=verification/examples/unique.rustylr
 target/debug/rustylr --require-unique "$grammar" target/certificates/unique.rs
 ```
 
 In `build.rs` use `Builder::new().require_unique(true)` before `build`.
-Both interfaces require the checker. The generator keeps the parsed
+Both interfaces require the verifier. The generator keeps the parsed
 arguments with all overrides, builds a reference with optimization disabled
 when needed, and checks the complete emission or pair in one invocation.
 No parser runs and no Rust action is evaluated during this check.
@@ -29,7 +28,7 @@ fails before it can replace the parser or an exported certificate. Missing
 tools, unsupported tables, missing evidence and rejected proofs all fail
 closed. Ordinary generation and `--require-verification` do not require a
 uniqueness proof. Existing diagnostic policies still apply. In particular,
-`%allow` can hide a report while the checker must still cover its actions.
+`%allow` can hide a report while the verifier must still cover its actions.
 `%deny ambiguity;` rejects confirmed ambiguities. A failure to find a
 counterexample cannot discharge a proof obligation.
 
@@ -49,19 +48,19 @@ for level in none balanced speed size; do
         "$grammar" "$out/$level.rs"
 done
 for level in balanced speed size; do
-    "$RUSTYLR_CHECKER" --prove-unique "$out/none.json" "$out/$level.json" \
+    "$cli" verify prove-unique "$out/none.json" "$out/$level.json" \
         > "$out/$level.witness.json"
-    "$RUSTYLR_CHECKER" --check-unique "$out/$level.witness.json" \
+    "$cli" verify unique "$out/$level.witness.json" \
         "$out/none.json" "$out/$level.json"
 done
 ```
 
 Production and replay use the same [Lean check](RustyLR/Uniqueness.lean).
 The witness contains a version, the baseline suffix sets, any caller
-pairs and, for a comparison, the refinement graph. `--prove-unique` searches
+pairs and, for a comparison, the refinement graph. `prove-unique` searches
 for these sets. Replay computes the local checks, including item subgraphs,
-without filling in missing entries. On success, `--prove-unique` prints JSON and
-`--check-unique` prints `Certified`. Both exit with code 0. A failed
+without filling in missing entries. On success, `prove-unique` prints JSON and
+`unique` prints `Certified`. Both exit with code 0. A failed
 request prints `Unknown` with a reason to standard error and exits with
 code 1. Check the exit status before using a redirected file.
 
@@ -102,7 +101,7 @@ Their next `k` tokens agree whenever `n ≥ k`. A finite automaton can still
 separate the successful suffixes by their final token. See the
 [unbounded-lookahead proof](../research/unambiguity/README.md#proofs-and-controls).
 
-## How the checker works
+## How the verifier works
 
 1. **Bind the inputs.** [Generator replay](RustyLR/Generator.lean)
    checks both complete translations, including LR construction,
@@ -110,7 +109,7 @@ separate the successful suffixes by their final token. See the
    maps, encoding and any counted layout. The builds must agree on the
    original typed grammar before empty-set lowering, ordered starts,
    precedence, associativity, fallback and original literal ranges.
-   The checker requires version 4 generator certificates, which include
+   The verifier requires version 4 generator certificates, which include
    classifier evidence. It rejects version 3.
 2. **Prove the baseline.** [Suffix separation](RustyLR/Suffix.lean)
    assigns each action occurrence a slot. Two copies of one rule occupy
@@ -134,7 +133,7 @@ separate the successful suffixes by their final token. See the
    with the required width, destination and no projected choice.
    [Rotated lists](RustyLR/Suffix/Rotation.lean) may leave arbitrarily many
    pending reductions on the old stack. An induction unwinds them on the
-   exit token. A list item can itself contain a list. The checker
+   exit token. A list item can itself contain a list. The verifier
    reuses a proposed exit only for identical caller and entry pairs.
    `enterAt_sound` proves this recursion sound by induction on the
    remaining path length. Each recursive use follows a real shift or
@@ -172,10 +171,10 @@ In the [stack example](../example/diagnostics/stack.rustylr), two
 129-symbol reductions expose a common caller. After shifting `b` and
 thirteen `t` tokens, the two reductions of `Run` must return to distinct
 states. The caller proof at `none` uses 18 entries with at most 14 pairs
-of frames. The checker reuses that proof for `balanced`. Bounds on the
+of frames. The verifier reuses that proof for `balanced`. Bounds on the
 search for a witness never limit the depth of a stack in the theorem.
 
-## Why grammar optimization needs a check
+## Why grammar optimization needs verification
 
 An unproductive alternative can win a local conflict. Consider
 
@@ -233,7 +232,7 @@ though a check using only `s` as the class representative would pass.
   assumptions as there are optimized nonterminals. These limits can lose
   proofs and never restrict the inputs quantified by a successful proof.
 - The [generator trust boundary](README.md#trust-boundary) still
-  applies. The checker reconstructs LR rows under the recorded policy. It
+  applies. The verifier reconstructs LR rows under the recorded policy. It
   trusts parsing and typing of the grammar, declaration extraction and the
   execution of generated Rust. The classifier proof checks the recorded
   tables. Standalone certificates omit Rust pattern bodies, so they

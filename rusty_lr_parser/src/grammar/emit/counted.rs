@@ -197,7 +197,7 @@ impl Grammar {
         region: &mut Region,
         budget: &mut usize,
     ) -> Option<Outcome> {
-        // Match the checker's per-lookahead bound as well as the total
+        // Match the verifier's per-lookahead bound as well as the total
         // generation budget. Exceeding either keeps the original rows.
         for _ in 0..512 {
             *budget = budget.checked_sub(1)?;

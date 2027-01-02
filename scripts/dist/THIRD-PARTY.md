@@ -14,7 +14,7 @@ Apache-only dependencies. Rust standard library notices and accompanying license
 texts are in `licenses/rust/`. Some upstream files also cover examples, tests
 and other targets outside these binaries.
 
-## Checker
+## Verifier
 
 - Lean 4.37.1 (Microsoft Corporation, Lean FRO and contributors), Apache 2.0.
   The build uses Lean's internal integer implementation, minimal initialization,

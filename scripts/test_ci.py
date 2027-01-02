@@ -21,7 +21,7 @@ class SelectionTests(unittest.TestCase):
             "playground/README.md": set(),
             "README.md": {"bootstrap"},
             "verification/Main.lean": {"bootstrap", "playground"},
-            "rusty_lr_executable/src/checker.rs": {"bootstrap", "msrv"},
+            "rusty_lr_executable/src/verify.rs": {"bootstrap", "msrv"},
             "rusty_lr_parser/src/grammar/verification.rs": {"bootstrap", "msrv", "playground"},
             "rusty_lr_parser/src/grammar/tests/input.rs": {"bootstrap", "msrv"},
             "rusty_lr_core/src/lib.rs": {"bootstrap", "msrv", "playground"},
@@ -29,6 +29,8 @@ class SelectionTests(unittest.TestCase):
             "playground/parser.test.js": {"playground"},
             "example/new.rustylr": {"bootstrap", "msrv", "playground"},
             "scripts/dist/build.py": {"packaging"},
+            "scripts/dist/verify.py": {"packaging"},
+            "verification/verify_bundle.py": {"bootstrap", "packaging"},
             ".github/workflows/release.yml": {"packaging"},
             "scripts/ci.py": {"bootstrap", "msrv", "playground", "packaging"},
         }.items():
@@ -40,7 +42,7 @@ class SelectionTests(unittest.TestCase):
                      "rusty_lr_executable/src/playground/mod.rs", "rusty_lr_parser/src/grammar/mod.rs"):
             self.assertEqual(self.selected(path, push=True, verified=True), {"publish"})
         self.assertEqual(self.selected("scripts/ci.py", "playground/README.md", "playground/parser.test.js",
-                                       "rusty_lr_parser/src/checker.rs", push=True, verified=True), set())
+                                       "rusty_lr_parser/src/verify.rs", push=True, verified=True), set())
 
     def test_direct_push_runs_the_corresponding_pr_checks(self):
         paths = ("playground/editor.js", "scripts/dist/build.py", "verification/Main.lean")

@@ -3,10 +3,10 @@ import RustyLR.RecoveryDFS
 import RustyLR.StackDepth
 
 /-! Exercise the syntax model on actual generated tables, independently
-    of the user action dispatcher. See the fixtures in check.py. -/
+    of the user action dispatcher. See the fixtures in verify.py. -/
 open Lean RustyLR RustyLR.DFS
 
--- Directly exercise the independent progress checker on cases the
+-- Directly exercise the independent progress verifier on cases the
 -- source grammar checks would reject before a certificate was emitted.
 private def push (src term dst : Nat) : Entry :=
   ⟨(src, 0), term, ⟨{shift := true}, some ⟨(dst, 0), none⟩⟩⟩

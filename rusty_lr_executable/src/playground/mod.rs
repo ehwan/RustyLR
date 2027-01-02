@@ -206,7 +206,7 @@ impl Project {
     }
 
     // Use the same renderers and suppression policy as the native grammar
-    // checker. This report describes the table, independent of any input.
+    // verifier. This report describes the table, independent of any input.
     pub fn analysis(&self) -> Analysis {
         self.reports(false)
     }

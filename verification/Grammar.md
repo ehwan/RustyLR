@@ -1,6 +1,6 @@
 # Grammar optimization certificates
 
-When a checker is selected, [the emitter](../rusty_lr_parser/src/grammar/optimize/evidence.rs)
+When a verifier is selected, [the emitter](../rusty_lr_parser/src/grammar/optimize/evidence.rs)
 records one `grammar` trace between the two semantic liveness passes.
 An invalid start or disabled optimization bypasses this stage. The source
 snapshot follows the first liveness pass. Every pass is observed, even on an
@@ -23,7 +23,7 @@ the two language inclusions are checked.
 
 ## Optimization passes
 
-[The Lean checker](RustyLR/Grammar.lean) replays the following obligations.
+[The Lean verifier](RustyLR/Grammar.lean) replays the following obligations.
 An omitted optimization is allowed. A changed snapshot must justify its
 entire difference from the preceding grammar.
 
@@ -37,7 +37,7 @@ entire difference from the preceding grammar.
   exactly. Moving a reduction across a competing stack suffix is rejected.
 * **Pruning.** Reachability starts at protected symbols, including the
   declared starts and merge targets. A separate least fixed point computes
-  productivity. The checker recomputes the full surviving production list
+  productivity. The verifier recomputes the full surviving production list
   for each pass, including multiplicities. Reachable productions with
   precedence or positive rule priority disable productivity pruning.
   Their conflict decisions can depend on an unproductive alternative.
@@ -57,7 +57,7 @@ entire difference from the preceding grammar.
 [Generator.validate_origins](RustyLR/Generator.lean) checks each
 [catalog transition](RustyLR/Origins.lean) during generation, before any
 input to the generated parser is available. This also applies to ordinary
-version 4 replay. The checker derives the maps from the snapshots. There
+version 4 replay. The verifier derives the maps from the snapshots. There
 are no new fields to supply.
 
 * Check both directions between the LR rule number and the nonterminal's
@@ -74,8 +74,8 @@ are no new fields to supply.
   steps check the substitutions, markers, rotations, allowed action changes
   and compaction against the same catalogs used for restoration.
 
-A [concrete tree](Paths.md#check-the-original-grammar-tree) additionally needs
-the actual children to choose a member of a terminal family. The checker
+A [concrete tree](Paths.md#verify-the-original-grammar-tree) additionally needs
+the actual children to choose a member of a terminal family. The verifier
 proves the choice is unique when it matches. The catalog checks alone do
 not establish a total, order-preserving bijection of all parses.
 
@@ -116,7 +116,7 @@ specification for the selected path.
 ## Action timing and priority
 
 Earlier liveness checks assumed the order and signatures of inlined
-helpers. The grammar checker also examines how those helpers arose.
+helpers. The grammar verifier also examines how those helpers arose.
 For each incoming symbol, it closes the corresponding group of LR items,
 counting distinct occurrences and opening each nonterminal once. For
 `A → B`, a context expecting `A` must have just one occurrence expecting
@@ -187,9 +187,9 @@ shift/reduce preference.
 the recorded rules and precedence declarations. It checks the terminal
 partition and the fallback index even with optimization disabled.
 `starts_sound` shows that each declared start has a finite derivation.
-The checker validates augmented productions and computes FIRST sets,
+The verifier validates augmented productions and computes FIRST sets,
 nullability, LR(1) closure and successors. Lookahead masks are arbitrary
-precision. The checker applies rule priority before shift/reduce precedence
+precision. The verifier applies rule priority before shift/reduce precedence
 and compares item sets, labelled edges, ordered reductions and resolved
 conflicts for every trial, including discarded marker choices.
 
@@ -342,7 +342,7 @@ the token following its yield and the first token visible at its entry.
 right to left. A token replaces the current lookahead. An allowed test
 leaves it unchanged. [Intersection.lean](RustyLR/Intersection.lean)
 checks both inclusions for all the resulting equations and roots,
-including nullable returns and EOF. The checker rejects incomplete
+including nullable returns and EOF. The verifier rejects incomplete
 products and reports a separate error when the size budget is exceeded.
 These methods are sufficient conditions. Failure to certify a translation
 does not prove that it changes the language.
@@ -402,7 +402,7 @@ and a delay past a sibling.
 [ChoiceTests.lean](ChoiceTests.lean) exercises the replay boundaries,
 including missing trials, disconnected tables, reordered markers and
 cycles before and after a rotation. Run `lake env lean ChoiceTests.lean`
-from this directory after building the checker.
+from this directory after building the verifier.
 
 [Development checks](README.md#development-checks) include mutations of
 real normalization traces, row decisions, helper mappings and fold payloads.

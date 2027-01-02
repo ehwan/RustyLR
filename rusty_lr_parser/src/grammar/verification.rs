@@ -1,10 +1,10 @@
-//! Untrusted witness construction. All validation runs in the Lean checker.
+//! Untrusted witness construction. All validation runs in the Lean verifier.
 pub(super) mod normalization;
 pub(super) mod values;
 
 use super::certificate::{row, term};
 use super::{Grammar, TerminalClass};
-use crate::checker::locate_checker;
+use crate::verify::locate_verifier;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
 #[cfg(all(test, feature = "verification-tests"))]
@@ -65,7 +65,7 @@ impl Grammar {
 
 // Untrusted witness construction. Pair outgoing edges by ordinal, ignoring
 // labels and actions. Keep the first guess even at joins and through cycles.
-// The checker below must reject any inconsistency, including truncated zips.
+// The verifier below must reject any inconsistency, including truncated zips.
 fn propose_image(input: &[Row], output: &[Row]) -> Vec<Option<Position>> {
     let mut image = vec![None; input.len()];
     let mut pending = vec![(0, head(0))];
@@ -120,7 +120,7 @@ impl StateCertificate {
         }])
     }
 
-    /// Replay an individual witness using the same checker as full builds.
+    /// Replay an individual witness using the same verifier as full builds.
     #[cfg(all(test, feature = "verification-tests"))]
     fn check(&self, output: &[Row]) -> Result<(), String> {
         check_fragments(&[self.record(output)])
@@ -260,32 +260,32 @@ impl Grammar {
         check_fragments(std::slice::from_ref(encoding)).unwrap();
     }
 
-    /// Select the checker for this grammar before any transformations run.
-    /// Returns a warning if the checker is absent and optional. Once found,
+    /// Select the verifier for this grammar before any transformations run.
+    /// Returns a warning if the verifier is absent and optional. Once found,
     /// failure to execute it or a rejected certificate is always an error.
     pub fn prepare_verification(&mut self, required: bool) -> Result<Option<String>, String> {
-        self.select_checker(required, find_checker())
+        self.select_verifier(required, find_verifier())
     }
 
     /// Only the standalone CLI can trust a companion in its installation
     /// directory. A macro or build script runs in a different host process.
     #[doc(hidden)]
     pub fn prepare_cli_verification(&mut self, required: bool) -> Result<Option<String>, String> {
-        self.select_checker(required, locate_checker(true))
+        self.select_verifier(required, locate_verifier(true))
     }
 
-    fn select_checker(
+    fn select_verifier(
         &mut self,
         required: bool,
-        checker: std::io::Result<PathBuf>,
+        verifier: std::io::Result<PathBuf>,
     ) -> Result<Option<String>, String> {
-        match checker {
+        match verifier {
             Ok(path) => {
-                self.checker = Some(path);
+                self.verifier = Some(path);
                 Ok(None)
             }
             Err(err) if !required && err.kind() == std::io::ErrorKind::NotFound => {
-                self.checker = None;
+                self.verifier = None;
                 Ok(Some(format!("RustyLR skipped verification. {err}")))
             }
             Err(err) => Err(format!("RustyLR verification failed. {err}")),
@@ -295,7 +295,7 @@ impl Grammar {
     /// Verify the complete translation and return the exact checked bytes.
     /// Returns `None` if verification was skipped before code generation.
     pub fn verify_emission(&self) -> Result<Option<String>, String> {
-        self.checker
+        self.verifier
             .as_ref()
             .map(|_| self.verify_required(None, VerificationRequirements::default()))
             .transpose()
@@ -348,7 +348,7 @@ impl Grammar {
         reference: Option<crate::GrammarArgs>,
         requirements: VerificationRequirements<'_>,
     ) -> Result<String, String> {
-        let path = self.checker.as_deref().ok_or("Missing Lean checker")?;
+        let path = self.verifier.as_deref().ok_or("Missing Lean verifier")?;
         let compare = requirements.unique || requirements.path_equivalence;
         if (self.optimize && compare) != reference.is_some() {
             return Err("Only optimized path checks need an unoptimized reference".into());
@@ -371,7 +371,7 @@ impl Grammar {
         if let Some(mut args) = reference {
             args.optimization = crate::Optimization::None;
             let mut baseline = Grammar::from_grammar_args(args).map_err(|e| e.short_message())?;
-            baseline.checker.clone_from(&self.checker);
+            baseline.verifier.clone_from(&self.verifier);
             baseline.builder = baseline.create_builder().map_err(|e| e.short_message())?;
             baseline.build_grammar();
             drop(baseline.emit_compiletime());
@@ -417,19 +417,19 @@ pub(super) fn check_merge(
 
 #[cfg(all(test, feature = "verification-tests"))]
 fn check_fragments(records: &[Value]) -> Result<(), String> {
-    run_checker(
-        &find_checker().map_err(|err| err.to_string())?,
+    run_verifier(
+        &find_verifier().map_err(|err| err.to_string())?,
         true,
         &serde_json::to_string(records).map_err(|e| e.to_string())?,
     )
 }
 
-pub(super) fn find_checker() -> std::io::Result<PathBuf> {
-    locate_checker(false)
+pub(super) fn find_verifier() -> std::io::Result<PathBuf> {
+    locate_verifier(false)
 }
 
 #[cfg(all(test, feature = "verification-tests"))]
-fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
+fn run_verifier(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
     let check = if fragment {
         Check::Fragment
     } else {
@@ -439,7 +439,7 @@ fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
 }
 
 /// Extra checks for a verified translation. All requested properties
-/// must be confirmed by the same checker process.
+/// must be confirmed by the same verifier process.
 #[derive(Clone, Copy, Default)]
 pub struct VerificationRequirements<'a> {
     /// At most one successful syntax path for each input and start.
@@ -480,8 +480,8 @@ fn invoke(
         cmd.arg("--fragment");
     } else if bare {
         // Standalone file replay is silent. Even a programmatic grammar
-        // needs a positive acknowledgement from the generation checker.
-        cmd.arg("--check-generation");
+        // needs a positive acknowledgement from the generation verifier.
+        cmd.arg("--verify-generation");
     }
     if action_contract.is_some() {
         cmd.arg("--with-action-contract");
@@ -541,7 +541,7 @@ fn invoke(
             return Err(reason.trim_end().into());
         }
         return Err(format!(
-            "{} failed ({}). Check that rustylr-check matches the generator revision.\n{reason}",
+            "{} failed ({}). Check that rustylr-verify matches the generator revision.\n{reason}",
             path.display(),
             out.status,
         ));
@@ -582,7 +582,7 @@ fn invoke(
         "generation"
     };
     if out.stdout.trim_ascii() != expected.as_bytes() {
-        return Err(format!("Unknown — the checker did not confirm {claim}"));
+        return Err(format!("Unknown — the verifier did not confirm {claim}"));
     }
     Ok(())
 }

@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, HERE, ROOT, reject_at, run
+from verify import VERIFIER, HERE, ROOT, reject_at, run
 
 
 def records(path):
@@ -28,7 +28,7 @@ def folded(path):
 
 
 def unknown(*args, reason=""):
-    rejected = run(CHECKER, *args, reject=True)
+    rejected = run(VERIFIER, *args, reject=True)
     assert not rejected.stdout and rejected.stderr.startswith(b"Unknown"), rejected
     assert reason.encode() in rejected.stderr, rejected.stderr
 
@@ -36,7 +36,7 @@ def unknown(*args, reason=""):
 def main(cli, tmp):
     proof = tmp / "proof.json"
     damaged = tmp / "damaged.json"
-    env = dict(os.environ, RUSTYLR_CHECKER=str(CHECKER))
+    env = dict(os.environ, RUSTYLR_VERIFY=str(VERIFIER))
 
     def emit(name, text, level, bind=False):
         source = tmp / f"{name}.rustylr"
@@ -54,8 +54,8 @@ def main(cli, tmp):
         return tuple(emit(name, text, level) for level in ("none", "balanced"))
 
     def certify(*files):
-        proof.write_bytes(run(CHECKER, "--prove-unique", *files).stdout)
-        replay = run(CHECKER, "--check-unique", proof, *files)
+        proof.write_bytes(run(VERIFIER, "prove-unique", *files).stdout)
+        replay = run(VERIFIER, "unique", proof, *files)
         assert replay.stdout.strip() == b"Certified"
         witness = records(proof)
         assert (witness["refinement"] is None) == (len(files) == 1)
@@ -63,7 +63,7 @@ def main(cli, tmp):
 
     def corrupt(witness, *files):
         damaged.write_text(json.dumps(witness))
-        unknown("--check-unique", damaged, *files)
+        unknown("unique", damaged, *files)
 
     # Include an actual terminal quotient, several virtual starts, a rotated
     # repetition, unit substitution and a lookahead merge in a single proof.
@@ -88,12 +88,12 @@ def main(cli, tmp):
     bad = records(opt)
     dict(bad)["encoding"]["source"]["rules"][0][1] += 1
     damaged.write_text(json.dumps(bad))
-    unknown("--check-unique", proof, base, damaged, reason="production metadata")
+    unknown("unique", proof, base, damaged, reason="production metadata")
     bad = [r for r in records(opt) if r[0] != "grammar"]
     damaged.write_text(json.dumps(bad))
-    unknown("--check-unique", proof, base, damaged, reason="missing optimization evidence")
-    unknown("--prove-unique", opt, base)
-    unknown("--prove-unique", base, base)
+    unknown("unique", proof, base, damaged, reason="missing optimization evidence")
+    unknown("prove-unique", opt, base)
+    unknown("prove-unique", base, base)
     print("Replayed none → balanced, speed and size with source and parser byte checks")
 
     # Cross-check kernel examples including state IDs, push bits, folds and arities.
@@ -121,7 +121,7 @@ def main(cli, tmp):
     trace = dict(records(prune[1]))["grammar"]
     assert {"unit", "reach", "productive", "terminal"} <= {c["kind"] for c in trace["changes"]}
     assert len(trace["source"]["nts"]) > len(trace["output"]["nts"])
-    unknown("--prove-unique", pruned)
+    unknown("prove-unique", pruned)
     for a, b in ((before, fixed), pair("static", static)):
         certify(a, b)
         bad = records(b)
@@ -145,7 +145,7 @@ def main(cli, tmp):
     # Inputs with identical production shapes need not be the same grammar.
     p = emit("p", "S: 'p';", "none")
     q = emit("q", "S: 'q';", "balanced")
-    unknown("--prove-unique", p, q, reason="same grammar and alphabet")
+    unknown("prove-unique", p, q, reason="same grammar and alphabet")
     # Literal code points are identified before class merging. Custom
     # inputs are ordered pattern outcomes, with no Rust evaluator in Lean.
     pattern = ("#[derive(Debug, Clone)] pub enum Token { P, Q }\n%%\n"
@@ -161,7 +161,7 @@ def main(cli, tmp):
         classifier = dict(bad)["generator"]["classifier"]
         classifier[field].pop()
         damaged.write_text(json.dumps(bad))
-        unknown("--check-unique", proof, a, damaged, reason="invalid terminal classifier")
+        unknown("unique", proof, a, damaged, reason="invalid terminal classifier")
     # Pattern bodies are outside the symbolic classifier. Changing which
     # variant matches first must still invalidate the saved Rust parser.
     ordered = pattern.replace("S: p | q;", "S: p q;")
@@ -173,20 +173,20 @@ def main(cli, tmp):
                 "--require-unique", "--verify-certificate", custom, env=env, reject=True)
     assert b"out of date" in stale.stderr or b"Certificate differs" in stale.stderr
     swapped = example.replace("%start S;\n%start Choice;", "%start Choice;\n%start S;")
-    unknown("--prove-unique", base, emit("swapped", swapped, "balanced"),
+    unknown("prove-unique", base, emit("swapped", swapped, "balanced"),
             reason="same grammar and alphabet")
     minus = "'-'; S: S '-' S | 'p';"
     minus_left = pair("left", "%left " + minus)
     certify(*minus_left)
     minus_right = emit("right", "%right " + minus, "balanced")
-    unknown("--prove-unique", minus_left[0], minus_right, reason="same grammar and alphabet")
+    unknown("prove-unique", minus_left[0], minus_right, reason="same grammar and alphabet")
     legacy = records(right)
     legacy[0][1] = 3
     del legacy[1][1]["classifier"]
     damaged.write_text(json.dumps(legacy))
-    unknown("--prove-unique", damaged, reason="unsupported generator certificate version")
-    unknown("--prove-unique", damaged, left, reason="unsupported generator certificate version")
-    failed = run(CHECKER, "--require-unique", data=json.dumps([records(left), None]).encode(),
+    unknown("prove-unique", damaged, reason="unsupported generator certificate version")
+    unknown("prove-unique", damaged, left, reason="unsupported generator certificate version")
+    failed = run(VERIFIER, "--require-unique", data=json.dumps([records(left), None]).encode(),
                  reject=True)
     assert b"unoptimized reference" in failed.stderr and not failed.stdout
 
@@ -246,8 +246,8 @@ def main(cli, tmp):
         ("recovery", "S: 'p' | error 'z';"),
     ):
         files = pair(name, body)
-        unknown("--prove-unique", files[0])
-        unknown("--prove-unique", *files)
+        unknown("prove-unique", files[0])
+        unknown("prove-unique", *files)
     # B remains useful after q. Its competing reduction after the first p
     # disappears, so labeling by surviving nonterminals alone is insufficient.
     # A direct proof of the optimized table must not count as a transfer.
@@ -255,7 +255,7 @@ def main(cli, tmp):
                         "A: 'p' | 'a'; B: 'p' | 'r'; Dead: 'z' Dead;")
     certify(kept[0])
     certify(kept[1])
-    unknown("--prove-unique", *kept, reason="incomplete stack refinement")
+    unknown("prove-unique", *kept, reason="incomplete stack refinement")
     print("Checked grammar identity, classifiers, coverage and rejection of obsolete evidence")
 
     # The generator should fail closed without modifying either existing
@@ -272,13 +272,13 @@ def main(cli, tmp):
             assert b"error recovery" in result.stderr
         assert original == (out.read_bytes(), cert.read_bytes())
     strict = (cli, "--require-unique", "--no-format", tmp / "unique.rustylr", out)
-    run(*strict, env=dict(env, RUSTYLR_CHECKER=str(tmp / "absent")), reject=True)
+    run(*strict, env=dict(env, RUSTYLR_VERIFY=str(tmp / "absent")), reject=True)
     if sys.platform != "win32":
         # Even a successful process must return the positive response.
         silent = tmp / "silent"
         silent.write_text("#!/bin/sh\ncat >/dev/null\n")
         silent.chmod(0o755)
-        result = run(*strict, env=dict(env, RUSTYLR_CHECKER=str(silent)), reject=True)
+        result = run(*strict, env=dict(env, RUSTYLR_VERIFY=str(silent)), reject=True)
         assert b"did not confirm path uniqueness" in result.stderr
     assert original == (out.read_bytes(), cert.read_bytes())
     print("Checked strict generation and preservation of existing files on Unknown")

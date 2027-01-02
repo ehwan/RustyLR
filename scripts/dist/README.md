@@ -1,11 +1,11 @@
 # RustyLR binary releases
 
-Each archive contains `rustylr`, `rustylr-check`, [usage instructions](USAGE.md),
+Each archive contains `rustylr`, `rustylr-verify`, [usage instructions](USAGE.md),
 [notices](THIRD-PARTY.md), licenses and `BUILD.json`. The two programs communicate
-over standard input. No Lean installation or checker library is needed on the
-user's machine. See [installation and search order](../../verification/README.md#install-the-checker).
+over standard input. No Lean installation or verifier library is needed on the
+user's machine. See [installation and search order](../../verification/README.md#install-the-verifier).
 
-| Build host | CLI target | Checker | Runtime dependencies |
+| Build host | CLI target | Verifier | Runtime dependencies |
 | --- | --- | --- | --- |
 | Ubuntu 22.04 x86-64 | `x86_64-unknown-linux-gnu` | GNU C++ | glibc, libgcc and libstdc++ compatible with that baseline |
 | Windows x64 | `x86_64-pc-windows-gnullvm` | LLVM-MinGW | Windows system DLLs including UCRT |
@@ -13,7 +13,7 @@ user's machine. See [installation and search order](../../verification/README.md
 Windows builds target the [UCRT ABI](https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html).
 A consuming Cargo project can use MSVC. The workflow tests this combination.
 Windows 11 x64 and Ubuntu 22.04 x86-64 are the local test platforms. For direct
-certificate paths, the checker sets the [process UTF-8 code page](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page)
+certificate paths, the verifier sets the [process UTF-8 code page](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page)
 via an embedded manifest (Windows 10 version 1903 or newer). The Windows
 executables are unsigned. Other architectures, musl and macOS need separate review.
 
@@ -76,7 +76,7 @@ do not authenticate the publisher independently of GitHub.
    tree. The build requests their C objects separately and checks the proof-only
    library, `Audit.lean` and `ChoiceTests.lean`. A development `lake build` can
    still use the SDK's GMP-enabled runtime.
-2. [The native link](checker.py) rebuilds the C++ runtime, minimal initializer,
+2. [The native link](verify.py) rebuilds the C++ runtime, minimal initializer,
    kernel, utility and library code with `LEAN_USE_GMP` **undefined**. Using
    `=0` still selects an `#ifdef` branch. Mixing objects compiled with different
    [integer layouts](https://github.com/leanprover/lean4/blob/v4.37.1/src/runtime/mpz.h)
@@ -91,9 +91,9 @@ do not authenticate the publisher independently of GitHub.
 4. The build checks the archive trace, rejects GMP symbols and requires
    `lean::mpn_compare` before stripping. It then checks the x86-64 image and
    its dynamic imports. It unpacks the archive, compares file digests, runs
-   [certificate tests](../../verification/check.py) with the extracted pair
+   [certificate tests](../../verification/verify.py) with the extracted pair
    and builds the calculator with the host Rust toolchain. The
-   [installation test](../../verification/check_bundle.py) isolates the search
+   [installation test](../../verification/verify_bundle.py) isolates the search
    path, checks discovery failures, rejects changed evidence and exercises
    integers larger than 128 bits.
 
@@ -123,7 +123,7 @@ cannot decide new legal questions.
   and [libuv notices](https://github.com/libuv/libuv/blob/v1.53.0/LICENSE-extra),
   including the BSD and ISC texts from the source files. The Lean SDK's
   aggregate notices cover a different set of components. The distributed
-  checker avoids the [GMP redistribution conditions](https://gmplib.org/manual/Copying.html)
+  verifier avoids the [GMP redistribution conditions](https://gmplib.org/manual/Copying.html)
   by excluding its code entirely.
 - Linux uses replaceable system libraries and the [GCC runtime exception](https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html).
   The checked GNU libc startup code and permitted nonshared wrappers have

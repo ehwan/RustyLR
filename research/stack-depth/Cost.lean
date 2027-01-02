@@ -1,7 +1,7 @@
 import RustyLR.StackDepth
 
 /-! Cost of deriving a bound after DFS checking. The input is the encoding
-    from a separately verified file. Never use this benchmark as a checker. -/
+    from a separately verified file. Never use this benchmark as a verifier. -/
 open Lean RustyLR RustyLR.DFS
 
 private structure Sample where

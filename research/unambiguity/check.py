@@ -111,8 +111,8 @@ def optimize(text, mode="balanced"):
     return text.replace("%optimize none;", f"%optimize {mode};")
 
 
-# Pass the real version 4 envelope through both the generator checker
-# and the suffix checker. Keep all unoptimized controls for comparison.
+# Pass the real version 4 envelope through both the generator verifier
+# and the suffix verifier. Keep all unoptimized controls for comparison.
 baseline = len(cases)
 levels = ("balanced", "speed", "size")
 mixed = example("optimized").replace("%%", "%%\n%optimize none;")
@@ -237,7 +237,7 @@ def extract():
     wrapper = build / "verify"
     wrapper.write_text("#!/bin/sh\nexec lean --run ../../verification/Main.lean\n")
     wrapper.chmod(0o755)
-    os.environ.setdefault("RUSTYLR_CHECKER", str(wrapper.resolve()))
+    os.environ.setdefault("RUSTYLR_VERIFY", str(wrapper.resolve()))
     rows = run(exporter, "--emit", *files[:baseline])
     rows += run(exporter, "--emit", "--verified", *files[baseline:])
     tables = dict(zip(cases, map(json.loads, rows.splitlines()), strict=True))
@@ -311,7 +311,7 @@ bad["absent apart"] = [model, {"live": evidence["live"], "shared": []}]
 bad["invalid slot"] = [model, {**evidence, "live": evidence["live"] + [[0, 99]]}]
 bad["empty evidence"] = [model, dict(live=[], apart=[], shared=[])]
 
-# The suffix checker has to see every intermediate token in the chain.
+# The suffix verifier has to see every intermediate token in the chain.
 opt = "mixed_balanced"
 before = "mixed_none"
 bad["physical state numbers from none"] = [src[opt], cert[before]]

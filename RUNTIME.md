@@ -26,14 +26,48 @@ A batch may skip failed paths visible to an incremental parser. Read-ahead, acti
 
 ### Recording syntax witnesses
 
-Enable the optional `witness` feature on `rusty_lr` to collect a checkable path alongside each ordinary Rust result. It works with `no_std` and the context's allocator. Use [the same generated build and an independent input](verification/Paths.md) to check a path with Lean.
+With the optional `witness` feature, `parse_with_witness()` returns a Rust value and a record of the choices that led to it. Recording works with `no_std` and the context's allocator. You can verify the witness later on another machine.
+
+For the [filename tutorial](README.md#your-first-parser), use the [CLI and verifier](verification/README.md#verify-a-grammar) from the same revision as the runtime. Until the next release, replace the `rusty_lr` entry under `[dependencies]` in `Cargo.toml` with this line.
+
+```toml
+rusty_lr = { git = "https://github.com/ehwan/RustyLR", features = ["witness"] }
+```
+
+Save the parser certificate during generation.
+
+```sh
+rustylr --emit-certificate parser.json src/grammar.rustylr src/parser.rs
+```
+
+Use this `src/main.rs` to record how the parser splits `a.b.c`.
 
 ```rust
-let mut parser = parser::NameContext::new();
-let result = parser.parse_with_witness("archive.tar.gz")?;
-println!("{}", result.witness);
-let (stem, extension) = result.value;
+mod parser;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let result = parser::NameContext::new().parse_with_witness("a.b.c")?;
+    assert_eq!(result.value, ("a.b".into(), "c".into()));
+    std::fs::write("witness.json", result.witness.to_string())?;
+    Ok(())
+}
 ```
+
+Run the parser and supply the [original input](verification/Paths.md#verify-one-path) independently. Here `0` selects the first start symbol, `Name`, and the tokens are the Unicode code points of `a.b.c`.
+
+```sh
+cargo run
+echo '{"start":0,"kind":"char","tokens":[97,46,98,46,99]}' > input.json
+rustylr verify path parser.json input.json witness.json
+```
+
+`Certified syntax path` confirms three things.
+
+- The certificate is valid and the start symbol matches the witness.
+- Each recorded choice was available at that step.
+- The path consumes the entire input and uses every choice before accepting at EOF.
+
+Both splits of `a.b.c` pass `rustylr verify path`. Use [`rustylr verify first`](verification/Paths.md#order-ambiguity-and-exhaustion) with the same files to require the first syntactic success. Only the split after `a.b` passes. Neither command runs Rust actions or verifies `result.value`.
 
 Use `parse_all_with_witness(input)` for a lazy iterator. For chunks or explicit token locations call `begin_witness()` before feeding anything and finish with `accept_with_witness()` or `accept_all_with_witness()`. The `accept_location_with_witness` and `accept_all_location_with_witness` variants take an EOF location. Reset clears recording. Each answer owns its choices, including after the context is reset or the iterator dropped.
 

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from build import release_tag
-import checker
+import verify
 import inputs
 import licenses
 
@@ -29,26 +29,26 @@ class ReleaseTests(unittest.TestCase):
 
     def test_link_requires_reviewed_archives(self):
         valid = "\n".join(f"/sdk/lib{name}.a" for name in ("Init", "Lean", "Std", "uv"))
-        self.assertEqual(len(checker.check_link(valid)), 4)
+        self.assertEqual(len(verify.check_link(valid)), 4)
         for name in ("gmp", "leanrt", "leancpp", "cadical", "crypto", "unexpected"):
             with self.assertRaises(ValueError):
-                checker.check_link(f"{valid}\n/sdk/lib{name}.a(member.o)")
+                verify.check_link(f"{valid}\n/sdk/lib{name}.a(member.o)")
         with self.assertRaises(ValueError):
-            checker.check_link("")
+            verify.check_link("")
 
     def test_missing_internal_backend_and_gmp_symbols(self):
         for symbols in (b"other", b"lean::mpn_compare(\n__gmpz_init", b""):
             with patch("subprocess.check_output", return_value=symbols):
                 with self.assertRaises(ValueError):
-                    checker.inspect_binary(Path("checker"), checker=True)
+                    verify.inspect_binary(Path("verifier"), verifier=True)
 
     def test_non_system_dependency(self):
         for windows, line in [(False, "ELF64 X86-64\n(NEEDED) Shared library: [libgmp.so.10]"),
                               (True, "Format: COFF-x86-64\n  Name: VCRUNTIME140.dll")]:
-            with patch.object(checker, "WINDOWS", windows), patch("subprocess.run"), \
+            with patch.object(verify, "WINDOWS", windows), patch("subprocess.run"), \
                  patch("subprocess.check_output", side_effect=[b"lean::mpn_compare(", line]):
                 with self.assertRaisesRegex(ValueError, "dependencies"):
-                    checker.inspect_binary(Path("checker"), checker=True)
+                    verify.inspect_binary(Path("verifier"), verifier=True)
 
     def test_unreviewed_mingw_objects(self):
         valid = "lib64_libmingw32_a-gccmain.o:(.text)"

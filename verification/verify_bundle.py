@@ -11,16 +11,16 @@ import sys
 from tempfile import TemporaryDirectory
 
 
-def check_bundle(generator, verifier):
+def verify_bundle(generator, native):
     with TemporaryDirectory(prefix="RustyLR install ") as directory:
         root = Path(directory).resolve()
         install, other, project = root / "bin", root / "other", root / "project"
         for folder in (install, other, project):
             folder.mkdir()
         cli = install / generator.name
-        checker = install / verifier.name
+        verifier = install / native.name
         shutil.copy2(generator, cli)
-        shutil.copy2(verifier, checker)
+        shutil.copy2(native, verifier)
         grammar = project / "calculator.rustylr"
         shutil.copyfile(Path(__file__).resolve().parents[1] / "example/calculator/src/parser.rustylr", grammar)
         parser, certificate = project / "calculator.rs", project / "certificate.json"
@@ -30,8 +30,8 @@ def check_bundle(generator, verifier):
                   project / "unique.rs", "--require-unique", "--no-format")
         # Neither a malicious current directory nor an empty/relative PATH
         # entry should enable verification in an untrusted checkout.
-        (project / checker.name).write_bytes(b"invalid executable")
-        (other / checker.name).write_bytes(b"invalid executable")
+        (project / verifier.name).write_bytes(b"invalid executable")
+        (other / verifier.name).write_bytes(b"invalid executable")
         env = {k: v for k, v in os.environ.items()
                if k.upper() in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR")}
         env["HOME"] = env["USERPROFILE"] = str(root)
@@ -51,57 +51,69 @@ def check_bundle(generator, verifier):
         run(*generate, "--emit-certificate", certificate)
         run(*generate, "--verify-certificate", certificate)
         data = certificate.read_bytes()
-        run(checker, data=data)
-        report = run(checker, "--stack-depth", certificate)
+        run(verifier, data=data)
+        run(cli, "verify", certificate)
+        run(cli, "verify", data=data)
+        if b"path CERT INPUT WITNESS" not in run(cli, "verify", "help").stdout:
+            raise RuntimeError("Missing verification modes")
+        for name in ("prefix", "bootstrap"):
+            # An incomplete request must not certify a file with the same name.
+            (project / name).write_bytes(data)
+            run(cli, "verify", name, status=2)
+            run(cli, "verify", "--", name)
+        report = run(verifier, "stack-depth", certificate)
+        if run(cli, "verify", "stack-depth", certificate).stdout != report.stdout:
+            raise RuntimeError("The CLI changed the stack bound")
         bound = json.loads(report.stdout)
         if bound != {"fixed": 3, "perToken": 1}:
             raise RuntimeError(f"Unexpected calculator stack bound {bound}")
         # Exercise Lean's large-integer backend beyond a machine word.
         tokens = 2**128 + 7
-        limit = (checker, "--stack-depth", "--limit", str(tokens))
+        limit = (cli, "verify", "stack-depth", "--limit", str(tokens))
         run(*limit, str(tokens + 3), data=data)
         run(*limit, str(tokens + 2), data=data, status=3, contains=str(tokens + 3).encode())
         records = json.loads(data)
         table = next(value for kind, value in records if kind == "table")
         table["image"][0] = None
         for bad in (json.dumps(records).encode(), b"["):
-            run(checker, data=bad, status=1, contains=b"certificate rejected")
+            run(verifier, data=bad, status=1, contains=b"certificate rejected")
+            run(cli, "verify", data=bad, status=1, contains=b"certificate rejected")
         certificate.write_bytes(json.dumps(records).encode())
         run(*generate, "--verify-certificate", certificate, status=1, contains=b"Certificate differs")
 
         # Explicit settings never fall through, even with a working companion.
-        env["RUSTYLR_CHECKER"] = checker.name
+        env["RUSTYLR_VERIFY"] = verifier.name
         run(*generate, status=1, contains=b"absolute path")
-        env["RUSTYLR_CHECKER"] = str(root / "absent")
-        run(*required, status=1, contains=b"Update RUSTYLR_CHECKER")
-        del env["RUSTYLR_CHECKER"]
-        checker.replace(other / checker.name)
+        env["RUSTYLR_VERIFY"] = str(root / "absent")
+        run(*required, status=1, contains=b"Update RUSTYLR_VERIFY")
+        del env["RUSTYLR_VERIFY"]
+        verifier.replace(other / verifier.name)
         run(*required)
-        checker.mkdir()
+        verifier.mkdir()
         run(*generate, status=1, contains=b"could not start")
-        env["RUSTYLR_CHECKER"] = str(other / checker.name)
+        env["RUSTYLR_VERIFY"] = str(other / verifier.name)
         run(*required)
-        del env["RUSTYLR_CHECKER"]
-        checker.rmdir()
+        del env["RUSTYLR_VERIFY"]
+        verifier.rmdir()
         env["PATH"] = os.pathsep.join(("", ".", "../other"))
-        # Exercise user discovery with the real native checker on both release
+        # Exercise user discovery with the real native verifier on both release
         # hosts, without depending on a release which has yet to be published.
-        managed = root / ".rustylr" / "checker"
+        managed = root / ".rustylr" / "verify"
         managed.mkdir(parents=True)
-        binary = managed / checker.name
-        shutil.copy2(other / checker.name, binary)
+        binary = managed / verifier.name
+        shutil.copy2(other / verifier.name, binary)
         cargo = Path(__file__).resolve().parents[1] / "rusty_lr" / "Cargo.toml"
         version = re.search(r'^version = "([^"]+)"', cargo.read_text(), re.MULTILINE)[1]
         (managed / "install.json").write_text(json.dumps({
             "tag": f"v{version}", "certificate_version": dict(records)["version"],
             "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
         }))
-        if b"CLI selection" not in run(cli, "checker", "status").stdout:
+        if b"CLI selection" not in run(cli, "verify", "status").stdout:
             raise RuntimeError("The CLI did not select the user installation")
         run(*required)
-        run(cli, "checker", "uninstall")
-        if managed.exists() or not (other / checker.name).is_file():
-            raise RuntimeError("Unexpected files removed or retained by checker uninstall")
+        run(cli, "verify", "uninstall")
+        if managed.exists() or not (other / verifier.name).is_file():
+            raise RuntimeError("Unexpected files removed or retained by verify uninstall")
         url = b"https://github.com/ehwan/RustyLR/releases"
         warning = run(*generate, contains=url).stderr
         if warning.count(b"RustyLR skipped verification") != 1 or b"together" not in warning:
@@ -112,4 +124,4 @@ def check_bundle(generator, verifier):
 
 
 if __name__ == "__main__":
-    check_bundle(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    verify_bundle(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())

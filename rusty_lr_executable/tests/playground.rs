@@ -516,7 +516,7 @@ fn certificate_inspection_rejects_old_versions_and_malformed_input() {
 }
 
 #[test]
-#[ignore = "requires the Lean checker from the same revision"]
+#[ignore = "requires the Lean verifier from the same revision"]
 fn counted_certificate_inspection_checks_the_compact_dimensions() {
     let dir = tempfile::tempdir().unwrap();
     let source = "%% %tokentype u8; %start S; S: [b'0'-b'9']{2,128}! b';'!;";
@@ -549,7 +549,7 @@ fn counted_certificate_inspection_checks_the_compact_dimensions() {
 }
 
 #[test]
-#[ignore = "requires the Lean checker from the same revision"]
+#[ignore = "requires the Lean verifier from the same revision"]
 fn generator_files_match_their_build_and_report_disconnected_snapshots() {
     let dir = tempfile::tempdir().unwrap();
     let source = include_str!("../../example/calculator/src/parser.rustylr");

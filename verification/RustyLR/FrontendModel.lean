@@ -20,7 +20,7 @@ structure Model where
   cells : Array (Array Nat)
   deriving FromJson, ToJson
 
--- A diagnostic for mismatched generator/checker releases. This stamp
+-- A diagnostic for mismatched generator/verifier releases. This stamp
 -- carries no proof authority. Bootstrap checks the projection itself.
 def Model.stamp (m : Model) : String := toString (hash (toJson m).compress)
 

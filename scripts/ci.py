@@ -6,8 +6,8 @@ import subprocess
 import sys
 
 
-NATIVE_CHECKER = ("rusty_lr_parser/src/checker.rs", "rusty_lr_parser/src/grammar/verification",
-                  "rusty_lr_core/src/parser/nondeterministic/dfs/verification")
+NATIVE_VERIFIER = ("rusty_lr_parser/src/verify.rs", "rusty_lr_parser/src/grammar/verification",
+                   "rusty_lr_core/src/parser/nondeterministic/dfs/verification")
 
 
 def site_input(path):
@@ -17,7 +17,7 @@ def site_input(path):
         return True
     if path.endswith((".md", ".png", ".test.js", ".cjs", "/tests.rs")) or "/tests/" in path:
         return False
-    if path.startswith(NATIVE_CHECKER):
+    if path.startswith(NATIVE_VERIFIER):
         return False
     return (path.startswith(("playground/wasm/", "rusty_lr_executable/src/playground/",
                              "rusty_lr_parser/src/", "rusty_lr_core/src/"))
@@ -51,7 +51,7 @@ def scopes(paths, *, push, verified):
         path.startswith(("playground/", "rusty_lr_executable/src/browser/",
                          "rusty_lr_executable/src/console/")) and not path.endswith((".md", ".png"))
         # The ignored certificate tests run only in the Playground job.
-        or path.startswith(NATIVE_CHECKER)
+        or path.startswith(NATIVE_VERIFIER)
         or (path.startswith("verification/") and path.endswith((".lean", "lean-toolchain", "lakefile.toml",
                                                                "lake-manifest.json")))
         or path in {"rusty_lr_executable/tests/playground.rs", "rusty_lr_executable/tests/browser.rs",
@@ -60,7 +60,7 @@ def scopes(paths, *, push, verified):
         for path in paths
     )
     packaging = any(path.startswith("scripts/dist/") or path in {
-        ".github/workflows/release.yml", "verification/check_bundle.py", "verification/lean-toolchain"
+        ".github/workflows/release.yml", "verification/verify_bundle.py", "verification/lean-toolchain"
     } for path in paths)
     test = not (push and verified)
     return {

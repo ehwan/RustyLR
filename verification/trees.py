@@ -5,30 +5,30 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, run
+from verify import VERIFIER, run
 from paths import emit, save
 
 
 def trees(tmp, cert, word, count, start=0, hidden=False):
     request = save(tmp / "input.json", dict(start=start, kind="char", tokens=list(map(ord, word))))
-    choices = json.loads(run(CHECKER, "--enumerate-paths", cert, request).stdout)
+    choices = json.loads(run(VERIFIER, "enumerate-paths", cert, request).stdout)
     assert len(choices) == count, (word, choices)
     result = []
     for choice in choices:
         args = cert, request, save(tmp / "path.json", choice)
-        tree = json.loads(run(CHECKER, "--emit-tree", *args).stdout)
+        tree = json.loads(run(VERIFIER, "emit-tree", *args).stdout)
         assert tree["start"] == start and tree["version"] == 1
         assert len(tree["terminals"]) == tree["postorder"].count(0) == len(word)
-        run(CHECKER, "--check-tree", *args, save(tmp / "tree.json", tree))
+        run(VERIFIER, "tree", *args, save(tmp / "tree.json", tree))
         if result:
-            run(CHECKER, "--check-tree", *args, save(tmp / "other.json", result[-1]), reject=True)
+            run(VERIFIER, "tree", *args, save(tmp / "other.json", result[-1]), reject=True)
         result.append(tree)
         if hidden:
             # The full log includes virtual start and EOF, followed by the
             # acceptance check. Verify that the decoded path really is shorter.
             tight = "--steps", str(len(tree["postorder"]) + 2)
-            run(CHECKER, "--check-path", *args, *tight)
-            miss = run(CHECKER, "--emit-tree", *args, *tight, reject=True)
+            run(VERIFIER, "path", *args, *tight)
+            miss = run(VERIFIER, "emit-tree", *args, *tight, reject=True)
             assert not miss.stdout and b"step limit" in miss.stderr
             folded = {edge["fold"][1] + 1 for kind, table in json.loads(cert.read_bytes())
                       if kind == "table" for state in table["input"] for edge in state["shifts"]
@@ -36,7 +36,7 @@ def trees(tmp, cert, word, count, start=0, hidden=False):
             log = tree["postorder"].copy()
             log.remove(next(code for code in log if code > 0 and (not folded or code in folded)))
             omitted = dict(tree, postorder=log)
-            run(CHECKER, "--check-tree", *args, save(tmp / "omitted.json", omitted), reject=True)
+            run(VERIFIER, "tree", *args, save(tmp / "omitted.json", omitted), reject=True)
     return result
 
 
@@ -85,7 +85,7 @@ def main(cli, tmp):
     right, = trees(tmp, merged, "xbx", 1)
     assert left["terminals"] != right["terminals"]
     wrong = dict(right, terminals=left["terminals"])
-    run(CHECKER, "--check-tree", merged, tmp / "input.json", tmp / "path.json",
+    run(VERIFIER, "tree", merged, tmp / "input.json", tmp / "path.json",
         save(tmp / "wrong.json", wrong), reject=True)
     print("Checked production trees with ambiguity, folds, bypasses and merged terminals")
 

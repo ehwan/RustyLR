@@ -23,9 +23,8 @@ pub struct Args {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Manage the Lean checker shared by the CLI and Cargo projects.
-    #[command(subcommand)]
-    Checker(CheckerCommand),
+    /// Verify parser generation and parse results, or manage the Lean verifier.
+    Verify(VerifyArgs),
     /// Step through syntax, inspect branches or compare optimized LR tables.
     #[command(visible_alias = "debug", long_flag = "playground")]
     Playground(Box<PlaygroundArgs>),
@@ -33,13 +32,37 @@ pub enum Command {
     Lsp(LspArgs),
 }
 
+#[derive(clap::Args, Debug)]
+#[command(
+    args_conflicts_with_subcommands = true,
+    disable_help_subcommand = true,
+    after_help = "Examples
+  rustylr verify parser.json
+  rustylr verify path parser.json input.json witness.json
+  rustylr verify stack-depth parser.json
+
+Run `rustylr verify help` to list all modes. Use -- FILE for a literal filename."
+)]
+pub struct VerifyArgs {
+    #[command(subcommand)]
+    pub command: Option<VerifyCommand>,
+
+    /// A certificate file, a verification mode and its arguments, or stdin if omitted.
+    #[arg(value_name = "ARG", allow_hyphen_values = true)]
+    pub args: Vec<std::ffi::OsString>,
+
+    // Preserve the verifier's explicit "-- FILE" escape even for mode names.
+    #[arg(last = true, hide = true, conflicts_with = "args")]
+    pub file: Option<std::ffi::OsString>,
+}
+
 #[derive(Subcommand, Debug)]
-pub enum CheckerCommand {
-    /// Download and install the matching checker, replacing the user installation.
+pub enum VerifyCommand {
+    /// Download and install the matching verifier, replacing the user installation.
     Install,
-    /// Show the user installation and the checker selected by this CLI.
+    /// Show the user installation and the verifier selected by this CLI.
     Status,
-    /// Remove only the checker installed by this command.
+    /// Remove only the verifier installed by this command.
     Uninstall,
 }
 
@@ -168,10 +191,10 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with = "analyze")]
     pub check: bool,
 
-    /// Fail if rustylr-check is missing. By default generation continues with a warning.
+    /// Fail if rustylr-verify is missing. By default generation continues with a warning.
     ///
-    /// Run `rustylr checker install` or keep the matching checker beside rustylr.
-    /// Set RUSTYLR_CHECKER to an absolute path to override discovery.
+    /// Run `rustylr verify install` or keep the matching verifier beside rustylr.
+    /// Set RUSTYLR_VERIFY to an absolute path to override discovery.
     #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub require_verification: bool,
 

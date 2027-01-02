@@ -1,4 +1,4 @@
-# Checking the grammar parser during generation
+# Verifying the grammar parser during generation
 
 A grammar is already a concrete input to the RustyLR parser that reads
 grammar files. A verified CLI generation, build script or proc macro checks
@@ -19,16 +19,16 @@ whose *generated* parser will have conflicts, recovery or Rust actions.
    (one million actions per lookahead) or an observed recovery cannot
    justify accepting the input. Ordinary syntax diagnostics still use
    the usual recovery path.
-3. The generator submits this report and the [translation](README.md#what-is-checked)
+3. The generator submits this report and the [translation](README.md#what-the-verifier-proves)
    in one invocation. Both must pass and the generator checks the response.
-   A present but incompatible checker fails the build. The existing
-   optional missing-checker policy and `--require-verification` still apply.
+   A present but incompatible verifier fails the build. The existing
+   optional missing-verifier policy and `--require-verification` still apply.
 
 The extra input report is local to the build. Saved version 4 certificates
 remain byte-for-byte translation records. Standalone replay and low-level
 generation from programmatically assembled arguments can check the
 translation without a grammar input. The low-level generator still requires
-an explicit checker acknowledgement. The CLI, build scripts and opted-in
+an explicit verifier acknowledgement. The CLI, build scripts and opted-in
 macros reject missing input observations. Use `--verify-certificate` with the
 grammar and generated Rust to repeat the live checks. Ordinary macros,
 analysis and the language server do not opt in through feature unification.
@@ -45,7 +45,7 @@ is a diagnostic, not an authentication mechanism.
 Rust supplies the tokenization, candidates, positions and pattern outcomes.
 An identifier's spelling, source spans and arbitrary Rust inside groups
 are outside the syntax check. The two checks have distinct conclusions.
-The private observation travels with the parsed arguments, but the checker
+The private observation travels with the parsed arguments, but the verifier
 does not prove that the Rust reductions constructed the right arguments
 or that a substituted valid report and a valid translation have the same
 source. Standalone certificates also cannot predict which inputs will be
@@ -66,7 +66,7 @@ shift boundary, including virtual start and EOF, and one plus the emitted
 rule number for each reduction. These are the decoded table's moves,
 before reconstructing any hidden source nodes.
 
-`rustylr-check --check-bootstrap CERT REPORT` verifies the projection
+`rustylr verify bootstrap CERT REPORT` verifies the projection
 against that exact certificate, checks the live observations and
 compares the complete move sequence. `Frontend.bootstrap_sound` connects
 the result to the accepting path. Mutation controls cover missing moves,
@@ -83,7 +83,7 @@ python3 -B verification/refresh_frontend.py
 The refresh stages a statically verified self build using the previous
 parser. It generates the [projection](RustyLR/FrontendData.lean) and
 [matching identifier](../rusty_lr_parser/src/parser/frontend.id), rebuilds
-the checker, requires live input verification and byte-identical
+the verifier, requires live input verification and byte-identical
 certificates, then runs the execution checks. It restores the three
 original artifacts if a step fails. Review the generated parser, model
 and identifier together. The test-only staging entry point is absent

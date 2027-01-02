@@ -1,14 +1,14 @@
 # Certifying one parse and enumerating results
 
 **Design study at `54bbd14c`.** The [path replay probe](Replay.lean)
-and proposals below record the initial design. Use the [checker guide](../../verification/Paths.md)
+and proposals below record the initial design. Use the [verifier guide](../../verification/Paths.md)
 for the implemented interface and its guarantees.
 
 ## What the consumer checks
 
 The consumer supplies the expected generation evidence, start, input and
 required claim. The producer supplies a witness. Keep the [version 4 generator
-certificate](../../verification/README.md#what-is-checked) unchanged. Validate
+certificate](../../verification/README.md#what-the-verifier-proves) unchanged. Validate
 it once and retain its decoded machine. Use generation or source-bound replay
 to select the trusted build. A filename or a producer-supplied build ID cannot
 establish that identity.
@@ -57,7 +57,7 @@ The [probe](Replay.lean) proves `replay_sound` for a supplied machine and
 configuration. It also checks a suffix with two copies of reduction 7 on
 EOF. Slots 0 and 1 both erase to the same move sequence. Neither a rule ID
 nor the erased trace identifies an occurrence. The probe uses `none` for
-all unsuccessful checks. The public checker must distinguish malformed
+all unsuccessful checks. The public verifier must distinguish malformed
 evidence from resource exhaustion.
 
 ```sh
@@ -79,8 +79,8 @@ lookahead and specified actions as in [Conflict](../../verification/RustyLR/Conf
 
 Add an opt-in generated entry point such as `parse_with_witness(input)`
 and a lazy `parse_all_with_witness(input)`. Return an ordinary Rust value
-alongside an unchecked syntax witness. Only the independent checker can
-produce verified evidence. A standalone checker should take the generator
+alongside an unchecked syntax witness. Only the independent verifier can
+produce verified evidence. A standalone verifier should take the generator
 certificate, expected start and input separately from the witness.
 
 1. In the [planner](../../rusty_lr_core/src/parser/nondeterministic/plan.rs),
@@ -110,9 +110,9 @@ prefix can still require exponential search.
 ## Proving order and completion
 
 Use an indexed version of [DFS.tick](../../verification/RustyLR/DFS.lean)
-with a checker-owned pending job list. Expand siblings in cell order,
+with a verifier-owned pending job list. Expand siblings in cell order,
 resume the newest job first and stop at the requested answer. Initially
-the checker can recompute the search without pruning. Later accept a
+the verifier can recompute the search without pruning. Later accept a
 skipped subtree only with a checked impossibility argument, such as
 `prune_sound`. A producer's checkpoint dump cannot establish exhaustion.
 For an incremental proof, reuse [Chunks.online](../../verification/RustyLR/Chunks.lean)

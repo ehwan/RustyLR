@@ -1,13 +1,13 @@
-# Checking a parse result
+# Verifying a parse result
 
 A **syntax path** is one accepting occurrence in a fixed decoded LR table,
 after precedence and priority decisions. A path witness records only the
 choices. The consumer supplies the generator certificate, start symbol and
-input independently. The checker runs no Rust callbacks.
+input independently. The verifier runs no Rust callbacks.
 
-## Check one path
+## Verify one path
 
-[Build the checker and CLI](README.md#verify-a-grammar), then run from the repository root.
+[Build the verifier and CLI](README.md#verify-a-grammar), then run from the repository root.
 
 ```sh
 out=target/certificates
@@ -16,7 +16,7 @@ printf '%s\n' '%%' '%tokentype char;' '%start S;' "S: A | B; A: 'λ'; B: 'λ';" 
 target/debug/rustylr --emit-certificate "$out/choice.json" "$out/choice.rustylr" "$out/choice.rs"
 printf '%s\n' '{"start":0,"kind":"char","tokens":[955]}' > "$out/input.json"
 printf '%s\n' '{"version":1,"start":0,"slots":[1]}' > "$out/path.json"
-"$RUSTYLR_CHECKER" --check-path "$out/choice.json" "$out/input.json" "$out/path.json"
+target/debug/rustylr verify path "$out/choice.json" "$out/input.json" "$out/path.json"
 ```
 
 Expect `Certified syntax path`. Slot 0 also succeeds. Slot 2, no slot,
@@ -46,21 +46,21 @@ chooses the claim and the length of the requested prefix. A list is a JSON
 array of version 1 witnesses. In the example above, run
 
 ```sh
-"$RUSTYLR_CHECKER" --enumerate-paths "$out/choice.json" "$out/input.json" > "$out/list.json"
-"$RUSTYLR_CHECKER" --check-ambiguity "$out/choice.json" "$out/input.json" "$out/list.json"
-"$RUSTYLR_CHECKER" --check-all "$out/choice.json" "$out/input.json" "$out/list.json"
+target/debug/rustylr verify enumerate-paths "$out/choice.json" "$out/input.json" > "$out/list.json"
+target/debug/rustylr verify ambiguity "$out/choice.json" "$out/input.json" "$out/list.json"
+target/debug/rustylr verify all "$out/choice.json" "$out/input.json" "$out/list.json"
 ```
 
-| Mode before `CERT INPUT` | Last argument | Claim on this input |
+| Mode between `rustylr verify` and `CERT INPUT` | Last argument | Claim on this input |
 |---|---|---|
-| `--enumerate-paths` | Omit | Print the entire ordered syntax list as JSON |
-| `--check-ambiguity` | List of two | Both addresses are valid and distinct, in either order |
-| `--check-first` | One witness | The first syntactic success |
-| `--check-prefix K` | List of K | Exactly the first K syntax paths in order |
-| `--check-all` | List | All syntax paths, including duplicates of an erased trace |
-| `--check-single` | One witness | Exactly one syntax path, at this address |
+| `enumerate-paths` | Omit | Print the entire ordered syntax list as JSON |
+| `ambiguity` | List of two | Both addresses are valid and distinct, in either order |
+| `first` | One witness | The first syntactic success |
+| `prefix K` | List of K | Exactly the first K syntax paths in order |
+| `all` | List | All syntax paths, including duplicates of an erased trace |
+| `single` | One witness | Exactly one syntax path, at this address |
 
-The [ordered checker](RustyLR/Enumeration.lean) expands the full cell in
+The [ordered verifier](RustyLR/Enumeration.lean) expands the full cell in
 DFS order and keeps pending siblings on its own work list. A prefix needs
 no information about branches after its last answer. Following
 [`DFS.requested`](RustyLR/DFS.lean), a zero-length prefix still requires a
@@ -69,10 +69,10 @@ has no syntax path on this input. A grammar can permit derivations vetoed
 by policy. These are per-input claims, separate from
 [grammar-wide uniqueness](Uniqueness.md).
 
-The checker charges one step per visited configuration across the search,
+The verifier charges one step per visited configuration across the search,
 including dead ends and accepting configurations. For two-path ambiguity
 the step limit applies to each independent replay. Exhaustive enumeration
-can require exponential time and output. A cutoff produces no certified list. The checker can refute a singleton after
+can require exponential time and output. A cutoff produces no certified list. The verifier can refute a singleton after
 two successes and a proposed exhaustive list after one excess success. A
 successful exhaustive comparison still requires the entire search.
 
@@ -81,15 +81,15 @@ the slots. `member` characterizes these addresses by `Path.Occurrence`
 in both directions, and `addresses` proves no address is repeated.
 `syntax_sound` and `two_sound` connect the CLI claims to the loaded table.
 Two syntax paths need not produce different values. If a Rust action rejects
-the first path, the first Rust success can fail `--check-first`.
+the first path, the first Rust success can fail `rustylr verify first`.
 
-## Check a production tree
+## Verify a production tree
 
 For the example with two reductions on EOF, run
 
 ```sh
-"$RUSTYLR_CHECKER" --emit-tree "$out/choice.json" "$out/input.json" "$out/path.json" > "$out/tree.json"
-"$RUSTYLR_CHECKER" --check-tree "$out/choice.json" "$out/input.json" "$out/path.json" "$out/tree.json"
+target/debug/rustylr verify emit-tree "$out/choice.json" "$out/input.json" "$out/path.json" > "$out/tree.json"
+target/debug/rustylr verify tree "$out/choice.json" "$out/input.json" "$out/path.json" "$out/tree.json"
 ```
 
 The second path yields
@@ -105,7 +105,7 @@ Here the parse shifts λ, reduces rule 3 to B and reduces rule 1 to S. The
 virtual start and EOF are implicit. Supplying the other legal path's tree
 fails. The expected witness remains a separate argument.
 
-The [expansion checker](RustyLR/ParseTree.lean) replays that address on
+The [expansion verifier](RustyLR/ParseTree.lean) replays that address on
 the decoded table and on the raw, bypassed and folded rows. It compares
 the decoded and folded traces and checks the two
 [`Trim` relations](RustyLR/Forks.lean) between adjacent logs. A skipped
@@ -120,16 +120,16 @@ including exclusion of a conflict-policy veto. This catalog is the grammar
 generated productions. The Rust value and source-level action code remain
 outside this claim.
 
-## Check the original grammar tree
+## Verify the original grammar tree
 
 For a catalog that survives grammar optimizations, use
 
 ```sh
-"$RUSTYLR_CHECKER" --emit-source-tree "$out/choice.json" "$out/input.json" "$out/path.json" > "$out/source.json"
-"$RUSTYLR_CHECKER" --check-source-tree "$out/choice.json" "$out/input.json" "$out/path.json" "$out/source.json"
+target/debug/rustylr verify emit-source-tree "$out/choice.json" "$out/input.json" "$out/path.json" > "$out/source.json"
+target/debug/rustylr verify source-tree "$out/choice.json" "$out/input.json" "$out/path.json" "$out/source.json"
 ```
 
-The encoding is the same as for `--emit-tree`. The production indices now
+The encoding is the same as for `emit-tree`. The production indices now
 refer to the **first typed grammar snapshot**, including generated helpers
 and declarations later removed by the optimizer. Count every production
 in catalog order, even those the chosen path never uses. The snapshot is
@@ -143,7 +143,7 @@ in reverse order on the chosen production postorder. The callback text and bindi
 in the independently checked snapshots. The tree identifies where to read
 them without executing them.
 
-| Pass | How the checker restores that occurrence |
+| Pass | How the verifier restores that occurrence |
 |---|---|
 | Value passes and compaction | Keep the catalog index. Empty families add no entries. |
 | Empty sets and pruning | Restore the original index and rank among equal productions. |
@@ -154,7 +154,7 @@ them without executing them.
 | Repetition rotation | Keep items and separators in input order, then close the right-recursive list. |
 
 Each intermediate tree is [checked against its own catalog](RustyLR/PostorderCheck.lean).
-The checker independently reconstructs the reference LR machine from the
+The verifier independently reconstructs the reference LR machine from the
 original grammar and policy. It replays the restored log directly where
 possible. Mandatory expansion may require a bounded search for a reference
 log that restores to the same source tree. A successful candidate must
@@ -173,7 +173,7 @@ total inverse or that every path across builds has a unique counterpart.
 Use `rustylr --require-path-equivalence` or
 `Builder::new().require_path_equivalence(true)` to check an optimized
 build against the same parsed input at optimization level `none`.
-At level `none` the reference is the build itself. The checker is
+At level `none` the reference is the build itself. The verifier is
 required. Both this option and `--require-unique` can be enabled together.
 A missing proof fails generation before either output is replaced.
 
@@ -181,7 +181,7 @@ Run the following check on two version 4 certificates for the same original
 grammar, policy and alphabet. There is no input file, witness or depth bound.
 
 ```sh
-"$RUSTYLR_CHECKER" --check-path-equivalence base.json optimized.json
+target/debug/rustylr verify path-equivalence base.json optimized.json
 ```
 
 This is a sufficient test for **equal numbers of accepting syntax paths**
@@ -190,7 +190,7 @@ inputs. The two translations can use different layouts and terminal classes.
 This check permits arbitrary multiplicity. [Uniqueness](Uniqueness.md)
 separately proves an upper bound of one.
 
-[The checker](RustyLR/OrderedSearch.lean) builds a finite relation between
+[The verifier](RustyLR/OrderedSearch.lean) builds a finite relation between
 pairs of LR stack frames and their predecessors, then checks every row,
 original token identity, virtual start and EOF. A single forced reduction
 of a removed unary wrapper can advance one side alone. At every other
@@ -219,19 +219,19 @@ and side effects are outside the claim.
 ## Compare all derivations across builds
 
 Use two independently verified certificates for the same original grammar,
-policy, alphabet and input. The checker accepts two optimized builds as
+policy, alphabet and input. The verifier accepts two optimized builds as
 well as a reference and an optimized build. For example, generate a
 second layout of the first example and compare them.
 
 ```sh
 target/debug/rustylr --optimize none --layout sparse --emit-certificate "$out/base.json" "$out/choice.rustylr" "$out/base.rs"
-"$RUSTYLR_CHECKER" --compare-paths "$out/base.json" "$out/choice.json" "$out/input.json" > "$out/pairs.json"
-"$RUSTYLR_CHECKER" --check-correspondence "$out/base.json" "$out/choice.json" "$out/input.json" "$out/pairs.json"
+target/debug/rustylr verify compare-paths "$out/base.json" "$out/choice.json" "$out/input.json" > "$out/pairs.json"
+target/debug/rustylr verify correspondence "$out/base.json" "$out/choice.json" "$out/input.json" "$out/pairs.json"
 ```
 
 The version 1 report lists pairs in left-hand order. Each pair contains
 `left` and `right` path witnesses and their common original `tree`.
-The checker independently exhausts both searches, restores each original
+The verifier independently exhausts both searches, restores each original
 production tree, proposes a stable matching and verifies both projections.
 This keeps duplicate occurrences, even when the restored tree is identical.
 
@@ -253,13 +253,13 @@ If direct restoration fails, repeating the reference search for each result
 can also take quadratic time. A cutoff or failed proposal leaves equivalence
 unproved.
 
-## Check a value or a semantic prefix
+## Verify a value or a semantic prefix
 
-Use [the action checker](Actions.md) with a specification selected by the
+Use [the action verifier](Actions.md) with a specification selected by the
 consumer. It checks expressions over original child values, spans,
 constructors and explicit rejection. It can check the first K successful
 values even when an earlier syntax path is rejected by that specification.
-For a grammar with `%merge`, use the [merge graph](Actions.md#check-a-merge-graph)
+For a grammar with `%merge`, use the [merge graph](Actions.md#verify-a-merge-graph)
 to include the contributions of other paths before checking a parent.
 
 ## Recording in Rust
@@ -289,8 +289,8 @@ printf '%s\n' '%%' '%tokentype char;' '%start S;' "S: 'a' error 'b' | 'a' 'x' 'y
 target/debug/rustylr --emit-certificate "$out/repair.json" "$out/repair.rustylr" "$out/repair.rs"
 printf '%s\n' '{"start":0,"kind":"char","tokens":[97,120,63,98]}' > "$out/word.json"
 printf '%s\n' '{"spans":[{"start":1,"stop":2},{"start":5,"stop":6},{"start":9,"stop":10},{"start":13,"stop":14}],"eof":14}' > "$out/locations.json"
-"$RUSTYLR_CHECKER" --emit-recovery "$out/repair.json" "$out/word.json" "$out/locations.json" > "$out/recovery.json"
-"$RUSTYLR_CHECKER" --check-recovery "$out/repair.json" "$out/word.json" "$out/locations.json" "$out/recovery.json"
+target/debug/rustylr verify emit-recovery "$out/repair.json" "$out/word.json" "$out/locations.json" > "$out/recovery.json"
+target/debug/rustylr verify recovery "$out/repair.json" "$out/word.json" "$out/locations.json" "$out/recovery.json"
 ```
 
 Expect `Certified syntax recovery paths`. The path pops the shifted `x`,
@@ -313,7 +313,7 @@ An empty list of paths means no syntax success after recovery.
 [The frontier](RustyLR/RecoveryFrontier.lean) probes each parent once
 before deciding whether to recover. [`Frontier.project`](RustyLR/RecoveryProjection.lean)
 proves agreement with [panic recovery](README.md#panic-recovery), so the
-checker does not replay the full frontier a second time.
+verifier does not replay the full frontier a second time.
 [`Certified.ordered` and `Certified.events`](RustyLR/RecoveryEvents.lean)
 relate the serialized histories to ordered groups of ordinary shifts,
 repairs and retries, including duplicate routes and empty groups. They
@@ -347,8 +347,8 @@ GRAMMAR
 target/debug/rustylr --emit-certificate "$out/field.json" "$out/field.rustylr" "$out/field.rs"
 printf '%s\n' '{"start":0,"kind":"u8","tokens":[51,52,59]}' > "$out/field-input.json"
 printf '%s\n' '{"version":1,"start":0,"slots":[]}' > "$out/field-path.json"
-"$RUSTYLR_CHECKER" --emit-counted "$out/field.json" "$out/field-input.json" "$out/field-path.json" > "$out/run.json"
-"$RUSTYLR_CHECKER" --check-counted "$out/field.json" "$out/field-input.json" "$out/field-path.json" "$out/run.json"
+target/debug/rustylr verify emit-counted "$out/field.json" "$out/field-input.json" "$out/field-path.json" > "$out/run.json"
+target/debug/rustylr verify counted "$out/field.json" "$out/field-input.json" "$out/field-path.json" "$out/run.json"
 ```
 
 Expect `Certified counted execution`. Every segment has its compact
@@ -368,7 +368,7 @@ already covers every loop count and class. `handoff_sound` uses it to
 derive each projected row and the same return for the ordinary region and
 counter at any inline capacity. This avoids replaying that region a second
 time. `Execution.expansion` proves that the segments concatenate to the
-requested moves, so the checker need not rebuild the full trace for a
+requested moves, so the verifier need not rebuild the full trace for a
 second comparison. `output_sound` connects the moves to the requested
 path and the original language. A non-counted certificate, blocked path,
 truncated run or exhausted path budget fails this request. Selection of a
@@ -378,7 +378,7 @@ to exercise the generated driver with split input.
 
 ## Evidence and limits
 
-The [checker](RustyLR/Path.lean) validates the complete version 4 generator
+The [verifier](RustyLR/Path.lean) validates the complete version 4 generator
 certificate and keeps its decoded machine. At each competing cell, consume
 one zero-based index into [DFS order](RustyLR/DFS.lean), including a shift
 in its preferred position. Count every slot before preview pruning, even

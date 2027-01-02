@@ -15,7 +15,7 @@ When editing an existing proof, keep the surrounding style where it reads well.
   types and grouped binders such as `{n k : Nat}` often help. Use `variable`
   for context shared by several results.
 - In a file with several stages, a short `/-! ... -/` introduction can explain
-  how the definitions, checker and soundness proof fit together.
+  how the definitions, verifier and soundness proof fit together.
 - Prefer familiar Lean notation. A local `let` can give a repeated expression
   a name without making readers learn new syntax.
 

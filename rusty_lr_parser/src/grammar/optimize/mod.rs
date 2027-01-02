@@ -157,7 +157,7 @@ impl Grammar {
     fn optimize_data_liveness(&mut self) {
         #[cfg(feature = "verification")]
         let required = self
-            .checker
+            .verifier
             .is_some()
             .then(|| super::verification::values::Requirements::capture(self));
         self.eliminate_unused_nonterm_data();
@@ -181,7 +181,7 @@ impl Grammar {
         #[cfg(all(test, feature = "verification-tests"))]
         let start = self.evidence.borrow().len();
         #[cfg(feature = "verification")]
-        let policy = self.checker.is_some().then(|| self.certificate_policy());
+        let policy = self.verifier.is_some().then(|| self.certificate_policy());
         self.optimize_data_liveness();
 
         #[cfg(feature = "verification")]
@@ -217,7 +217,7 @@ impl Grammar {
     ) -> Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> {
         #[cfg(feature = "verification")]
         let raw = self
-            .checker
+            .verifier
             .is_some()
             .then(|| super::verification::normalization::raw(self, &states, collector));
         // Populate terminal shift push flags before state-level optimizations so bypass/folding
@@ -246,7 +246,7 @@ impl Grammar {
         }
 
         #[cfg(feature = "verification")]
-        let input = self.checker.is_some().then(|| states.clone());
+        let input = self.verifier.is_some().then(|| states.clone());
         let mut new_states = self.prune_unreachable_states(states);
         #[cfg(feature = "verification")]
         if let Some(input) = input {
@@ -261,7 +261,7 @@ impl Grammar {
         if self.optimize {
             self.prune_dead_custom_reduce_actions();
             #[cfg(feature = "verification")]
-            let input = self.checker.is_some().then(|| new_states.clone());
+            let input = self.verifier.is_some().then(|| new_states.clone());
             new_states = Self::minimize_equivalent_states(new_states);
             #[cfg(feature = "verification")]
             if let Some(input) = input {
@@ -272,7 +272,7 @@ impl Grammar {
             // span. Compare the actual final layouts before committing it.
             let proposals = self.lookahead_candidates(&new_states);
             #[cfg(feature = "verification")]
-            let mut input = self.checker.is_some().then(|| new_states.clone());
+            let mut input = self.verifier.is_some().then(|| new_states.clone());
             new_states = Self::compress_linear_shift_chains(new_states);
             if !proposals.is_empty() {
                 let limit = self.lookup_bytes(&new_states);

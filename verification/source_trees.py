@@ -6,23 +6,23 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, HERE, ROOT, run
+from verify import VERIFIER, HERE, ROOT, run
 from paths import emit, save
 
 
 def recover(tmp, cert, word, start=0):
     i = save(tmp / "input.json", dict(start=start, kind="char", tokens=list(map(ord, word))))
-    paths = json.loads(run(CHECKER, "--enumerate-paths", cert, i).stdout)
+    paths = json.loads(run(VERIFIER, "enumerate-paths", cert, i).stdout)
     assert paths, (cert.name, word)
     trees = []
     for path in paths:
         w = save(tmp / "path.json", path)
         args = cert, i, w
-        tree = json.loads(run(CHECKER, "--emit-source-tree", *args).stdout)
+        tree = json.loads(run(VERIFIER, "emit-source-tree", *args).stdout)
         assert tree["postorder"].count(0) == len(word)
-        run(CHECKER, "--check-source-tree", *args, save(tmp / "source.json", tree))
+        run(VERIFIER, "source-tree", *args, save(tmp / "source.json", tree))
         if trees:
-            run(CHECKER, "--check-source-tree", *args, save(tmp / "other.json", trees[-1]), reject=True)
+            run(VERIFIER, "source-tree", *args, save(tmp / "other.json", trees[-1]), reject=True)
         trees.append(tree)
     return trees
 
@@ -43,7 +43,7 @@ def main(cli, tmp):
         args = inline, tmp / "input.json", tmp / "path.json"
         # Deleting an inlined action or exchanging its order changes the source tree.
         for bad in ([0, 0, 3, index + 1], [0, 0, 3, 4, index + 1]):
-            run(CHECKER, "--check-source-tree", *args,
+            run(VERIFIER, "source-tree", *args,
                 save(tmp / "wrong.json", dict(tree, postorder=bad)), reject=True)
 
     quotient = emit(cli, tmp, "terminal", """

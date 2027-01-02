@@ -573,7 +573,7 @@ impl Grammar {
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
         #[cfg(feature = "verification")]
         let mut trace = self
-            .checker
+            .verifier
             .is_some()
             .then(|| super::verification::normalization::Trace::new(self));
         let first_marker = self.nonterminals.len();

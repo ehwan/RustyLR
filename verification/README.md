@@ -1,56 +1,57 @@
 # Lean verification and certificates
 
-**Unreleased.** RustyLR can check each parser it generates against the actual grammar rewrites, table transformations and encoding. The native Lean checker sees every recorded row, even for a grammar with only one parse. Generated Rust contains neither the checker nor a certificate. Running a parser never requires Lean.
+**Unreleased.** RustyLR can check each parser it generates against the actual grammar rewrites, table transformations and encoding. The native Lean verifier sees every recorded row, even for a grammar with only one parse. Generated Rust contains neither the verifier nor a certificate. Running a parser never requires Lean.
 
 ## Build and replay
 
-The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable on the build host. If it is missing, they warn and generate the parser without verification. If a checker is found but fails to run or rejects the evidence, generation fails before replacing the output. A successful ordinary build alone does not establish that verification ran.
+The CLI and `build.rs` look for a separate, trusted `rustylr-verify` executable on the build host. If it is missing, they warn and generate the parser without verification. If a verifier is found but fails to run or rejects the evidence, generation fails before replacing the output. A successful ordinary build alone does not establish that verification ran.
 
-| Entry point | When the checker runs |
+| Entry point | When the verifier runs |
 | --- | --- |
 | CLI generation, `--check` and `--locate` | Automatically when available. Pass `--require-verification` to fail on absence. |
+| [`rustylr verify`](../rusty_lr_executable/README.md#verify-a-parser-or-a-parse) | Required for certificate and witness verification. |
 | `--emit-certificate FILE` and `--verify-certificate FILE` | Always required. |
 | [`--require-path-equivalence` or `Builder::require_path_equivalence(true)`](Paths.md#compare-syntax-paths-for-every-input) | Compare every start and word with optimization level `none`. Ambiguity is permitted. |
-| [`--require-action-contract FILE` or `Builder::require_action_contract(path)`](Actions.md#check-all-productions-without-an-input) | Check pure expressions for every original production and declared merge. |
+| [`--require-action-contract FILE` or `Builder::require_action_contract(path)`](Actions.md#verify-all-productions-without-an-input) | Check pure expressions for every original production and declared merge. |
 | [`--require-unique` or `Builder::require_unique(true)`](Uniqueness.md) | Requires a proof of at most one accepting path per start and complete input. Optimized builds also require transfer from `none`. |
 | `build.rs` | Automatically during generation. Use `Builder::new().require_verification(true)` for a required check. |
 | `lr1!` and `lr1_with_diagnostics!` | Off by default even with all features. The [test suite](#development-checks) opts in explicitly. |
-| `lr1_with_verification!` | Explicit opt-in for one macro. A missing checker produces a warning. |
+| `lr1_with_verification!` | Explicit opt-in for one macro. A missing verifier produces a warning. |
 | LSP and analysis without code generation | Never. No parser is emitted. |
 
-### Install the checker
+### Install the verifier
 
-`rustylr-check` is a separate native program built from the Lean proofs and checks in this directory. Use a trusted checker built for the computer running code generation, from the same revision as the generator. It receives grammar and Rust action text on standard input.
+`rustylr-verify` is a separate native program built from the Lean proofs and checks in this directory. Use a trusted verifier built for the computer running code generation, from the same revision as the generator. It receives grammar and Rust action text on standard input.
 
-On Linux x86-64 (glibc) and Windows x64, install the CLI and the matching checker with these commands.
+On Linux x86-64 (glibc) and Windows x64, install the CLI and the matching verifier with these commands.
 
 ```sh
 cargo install rustylr
-rustylr checker install
-rustylr checker status
+rustylr verify install
+rustylr verify status
 ```
 
-Only `checker install` downloads a checker. It uses `curl` and `tar` to fetch the [GitHub Releases](https://github.com/ehwan/RustyLR/releases) bundle for the generator's target `rusty_lr` version. The CLI has its own version number. The installer checks the archive against `SHA256SUMS`, checks the platform, release and executable digest against `BUILD.json`, then verifies a small grammar before replacing the user copy. The checksums come from the same release. See the [binary release guide](../scripts/dist/README.md) for platform requirements.
+Only `verify install` downloads a verifier. It uses `curl` and `tar` to fetch the [GitHub Releases](https://github.com/ehwan/RustyLR/releases) bundle for the generator's target `rusty_lr` version. The CLI has its own version number. The installer checks the archive against `SHA256SUMS`, checks the platform, release and executable digest against `BUILD.json`, then verifies a small grammar before replacing the user copy. The checksums come from the same release. See the [binary release guide](../scripts/dist/README.md) for platform requirements.
 
-There is one installation per user in `~/.rustylr/checker` (`%USERPROFILE%\.rustylr\checker` on Windows). Run `rustylr checker install` again after updating the CLI. The generator skips a user installation whose release tag or certificate version in `install.json` differs from its own. For projects on different releases, select a specific trusted checker with `RUSTYLR_CHECKER`.
+There is one installation per user in `~/.rustylr/verify` (`%USERPROFILE%\.rustylr\verify` on Windows). Run `rustylr verify install` again after updating the CLI. The generator skips a user installation whose release tag or certificate version in `install.json` differs from its own. For projects on different releases, select a specific trusted verifier with `RUSTYLR_VERIFY`.
 
-`rustylr checker status` checks the installed file's digest and shows which executable the CLI selects. `rustylr checker uninstall` removes only the managed executable and its installation record. Neither command downloads or runs a checker. A bundled or separately configured checker can still be selected after removal.
+`rustylr verify status` checks the installed file's digest and shows which executable the CLI selects. `rustylr verify uninstall` removes only the managed executable and its installation record. Neither command downloads or runs a verifier. A bundled or separately configured verifier can still be selected after removal.
 
-If the installation record is damaged, rerun `rustylr checker install`. It preserves the old files under `~/.rustylr/.previous-*/checker` and prints their location. An interrupted installation can leave a partial download in `.install-*` or a previous copy in `.previous-*`. Once all installers have stopped, check `rustylr checker status` and reinstall if necessary before removing leftover directories.
+If the installation record is damaged, rerun `rustylr verify install`. It preserves the old files under `~/.rustylr/.previous-*/verify` and prints their location. An interrupted installation can leave a partial download in `.install-*` or a previous copy in `.previous-*`. Once all installers have stopped, check `rustylr verify status` and reinstall if necessary before removing leftover directories.
 
-You can also download the matching bundle manually, check its SHA-256 digest and extract the directory intact. A bundled checker runs without Lean. When no bundle matches, use the source build below.
+You can also download the matching bundle manually, check its SHA-256 digest and extract the directory intact. A bundled verifier runs without Lean. When no bundle matches, use the source build below.
 
-The CLI finds the checker in this order.
+The CLI finds the verifier in this order.
 
-1. If set, `RUSTYLR_CHECKER` must be an absolute path to the executable. A missing file there disables all fallbacks. Correct the setting or unset it.
-2. Look for `rustylr-check` (`rustylr-check.exe` on Windows) beside the running `rustylr` executable.
+1. If set, `RUSTYLR_VERIFY` must be an absolute path to the executable. A missing file there disables all fallbacks. Correct the setting or unset it.
+2. Look for `rustylr-verify` (`rustylr-verify.exe` on Windows) beside the running `rustylr` executable.
 3. For a generator running inside the checkout that built it, look in that checkout's `verification/.lake/build/bin`.
-4. Use the compatible copy installed by `rustylr checker install`.
+4. Use the compatible copy installed by `rustylr verify install`.
 5. Try absolute directories in `PATH` in order. Empty and relative entries are ignored.
 
-Keep both files in a trusted directory. The generator never implicitly searches the working directory or the grammar's directory. A selected executable that cannot run or rejects a certificate stops generation. RustyLR never downloads a checker automatically.
+Keep both files in a trusted directory. The generator never implicitly searches the working directory or the grammar's directory. A selected executable that cannot run or rejects a certificate stops generation. RustyLR never downloads a verifier automatically.
 
-Cargo build scripts and verified macros skip step 2. They find the user installation without a change to `PATH` the next time they generate a parser. To invoke `rustylr-check` directly in a shell, use its path or add its directory to `PATH`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
+Cargo build scripts and verified macros skip step 2. They find the user installation without a change to `PATH` the next time they generate a parser. Use `rustylr verify` to run the selected verifier without adding it to `PATH`. Use `--require-verification` to require verification from the CLI, or `Builder::require_verification(true)` in a build script.
 
 To build it from source, install [elan](https://github.com/leanprover/elan). It selects the [pinned Lean toolchain](lean-toolchain). From the root of a matching [RustyLR checkout](https://github.com/ehwan/RustyLR), run the following commands on Linux, macOS or WSL.
 
@@ -63,40 +64,39 @@ On Windows, run `lake build` in `verification` and add the absolute path to `ver
 
 ### Verify a grammar
 
-Use `rustylr --require-verification my.rustylr out.rs` to confirm that an installed CLI can find and run the checker. For an unreleased revision, build both tools from the same checkout. After `lake build`, try the included calculator from the repository root.
+Use `rustylr --require-verification my.rustylr out.rs` to confirm that an installed CLI can find and run the verifier. For an unreleased revision, build both tools from the same checkout. After `lake build`, try the included calculator from the repository root.
 
 ```sh
-export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
 cargo build -p rustylr
 mkdir -p target/certificates
 grammar=example/calculator/src/parser.rustylr
 out=target/certificates/calculator
 target/debug/rustylr --require-verification "$grammar" "$out.rs"
 target/debug/rustylr --emit-certificate "$out.json" "$grammar" "$out.rs"
-"$RUSTYLR_CHECKER" "$out.json"
+target/debug/rustylr verify "$out.json"
 target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 ```
 
 * **Standalone replay** consumes one JSON document from a file or standard input. Success exits with code 0. A rejected witness exits with code 1. The file contains grammar facts, action text, type names, tables, row maps and encoding data. Treat it like source code. It is local build evidence and may change across revisions.
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
-* **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique`, `--require-path-equivalence` or both send a single `none` reference in the same invocation. An action contract travels beside the translation in that invocation. Keep it with the grammar if replay must require the same specification. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
+* **Generation** sends the complete certificate to the verifier, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique`, `--require-path-equivalence` or both send a single `none` reference in the same invocation. An action contract travels beside the translation in that invocation. Keep it with the grammar if replay must require the same specification. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
 
 To check an individual parse on a chosen input, use
-[`rustylr-check --check-path`](Paths.md). This reuses the exported certificate.
+[`rustylr verify path`](Paths.md). This reuses the exported certificate.
 
-During verified generation the checker also
+During verified generation the verifier also
 [checks the grammar parser's execution](Frontend.md) on the concrete
 grammar input. Saved certificates still describe the translation alone.
 
 ### Optional logical stack bound
 
-Run the standalone checker on a complete certificate to bound logical
+Run the standalone verifier on a complete certificate to bound logical
 stack depth in the final ordinary LR table. The following commands use
 the calculator certificate from above.
 
 ```sh
-"$RUSTYLR_CHECKER" --stack-depth "$out.json"
-"$RUSTYLR_CHECKER" --stack-depth --limit 1000 1003 < "$out.json"
+target/debug/rustylr verify stack-depth "$out.json"
+target/debug/rustylr verify stack-depth --limit 1000 1003 < "$out.json"
 ```
 
 Both print `{"fixed":3,"perToken":1}`. For **n ordinary tokens**, every
@@ -112,9 +112,9 @@ Use `--help` for usage or `--` before a file name starting with a dash.
 | Exit | Meaning |
 | ---: | --- |
 | 0 | The certificate and any requested budget passed. Only depth requests print JSON. |
-| 1 | The checker could not read or verify the certificate. This takes precedence over the budget. |
+| 1 | The verifier could not read or verify the certificate. This takes precedence over the budget. |
 | 2 | Invalid arguments. |
-| 3 | The certificate passed but the checker could not certify the budget. It prints the upper bound on stderr. |
+| 3 | The certificate passed but the verifier could not certify the budget. It prints the upper bound on stderr. |
 
 For example, a limit of 1,002 frames for 1,000 calculator tokens exits
 with code 3. This leaves open whether a real input reaches 1,003 frames.
@@ -123,7 +123,7 @@ with code 3. This leaves open whether a real input reaches 1,003 frames.
 Between shifts, only an empty reduction can increase the height. Each
 surviving new level has a distinct, decreasing top rank at the same
 lookahead. A reduction replacing several new frames inherits the exposed
-level's rank. The checker scans the table once for distinct ranks at
+level's rank. The verifier scans the table once for distinct ranks at
 active empty reductions. It budgets one shift plus the maximum count over
 ordinary classes per token, with separate allowances for virtual starts
 and EOF. `Ranking.stackDepth_no_empty` gives `3 + n` when every active
@@ -138,7 +138,7 @@ In [Generator.lean](RustyLR/Generator.lean), `validateDepth_erase` proves that r
 report preserves the ordinary verification result and rejection message.
 All checks, including [ambiguity replay](#ambiguity-replay), counted layout
 and [checkpoint queries](#checkpoint-queries), must succeed before the
-checker prints a bound.
+verifier prints a bound.
 `validateDepth_sound` covers all finite prefixes of the decoded machine,
 including failures and branches skipped by preview. `DFS.Bounded.jobs`
 applies the budget to each active or saved stack separately.
@@ -179,7 +179,7 @@ rusty_lr::build::Builder::new()
     .build(&output);
 ```
 
-To check one macro, enable `derive` and `verification` on the `rusty_lr` dependency and use the following form. The feature makes the macro available. Other invocations can share the same generator without recording snapshots or starting the checker.
+To check one macro, enable `derive` and `verification` on the `rusty_lr` dependency and use the following form. The feature makes the macro available. Other invocations can share the same generator without recording snapshots or starting the verifier.
 
 ```rust
 rusty_lr::lr1_with_verification! {
@@ -189,7 +189,7 @@ rusty_lr::lr1_with_verification! {
 }
 ```
 
-Cargo can reuse build-script output or a macro expansion after a change to the external checker alone. A cached macro expansion may not repeat a warning. For a fresh check, rerun the CLI or rebuild the consuming package. A build script can track the checker setting with `println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");` alongside its grammar inputs.
+Cargo can reuse build-script output or a macro expansion after a change to the external verifier alone. A cached macro expansion may not repeat a warning. For a fresh check, rerun the CLI or rebuild the consuming package. A build script can track the verifier setting with `println!("cargo::rerun-if-env-changed=RUSTYLR_VERIFY");` alongside its grammar inputs.
 
 ## Shared semantics
 
@@ -199,7 +199,7 @@ values, their locations and the reduction location. A failed child propagates
 its error even when the parent discards its value. A token contributes a span
 regardless of width. Only an empty yield gets its position from the preceding
 token. Location joins must be associative up to the user's notion of equality.
-The value checker specializes its action theorem to this reduction operation.
+The value verifier specializes its action theorem to this reduction operation.
 
 The derivation relation describes complete candidates before conflict policy.
 Existence alone loses multiplicity. For already ranked lists of successes,
@@ -209,15 +209,15 @@ conditions to the whole sequence and multiset, respectively. The
 [ordered syntax paths](#ordered-syntax-paths) result covers one generated
 table. It does not assign ranks to semantic results across translations.
 
-## What is checked
+## What the verifier proves
 
 [Generator.lean](RustyLR/Generator.lean) accepts version 4 certificates. The generator records
 the emitted grammar, the production usage mask and the declarations needed
-to reconstruct LR tables. The checker compares precedence, associativity,
+to reconstruct LR tables. The verifier compares precedence, associativity,
 error precedence and the fallback terminal across the original grammar,
 normalization and emission. Version 4 adds the input classifier, literal
 ranges, pattern order and empty fallback to the generator header. Older
-certificates lack this evidence. Rebuild the generator and checker together
+certificates lack this evidence. Rebuild the generator and verifier together
 and regenerate older files.
 
 All builds include normalization, early LR states, pruning, encoding and
@@ -251,13 +251,13 @@ must use the checked rows and production metadata.
 
 ## Ambiguity replay
 
-During verified generation the [builder](../rusty_lr_core/src/builder/counterexample.rs) records each ambiguity it reports after precedence resolution and suppression, before display sampling. An optional `ambiguities` record after `early` pairs those sites with [completed runs](../rusty_lr_core/src/builder/lookahead/replay.rs). The checker validates them in the same invocation as the rest of the certificate.
+During verified generation the [builder](../rusty_lr_core/src/builder/counterexample.rs) records each ambiguity it reports after precedence resolution and suppression, before display sampling. An optional `ambiguities` record after `early` pairs those sites with [completed runs](../rusty_lr_core/src/builder/lookahead/replay.rs). The verifier validates them in the same invocation as the rest of the certificate.
 
 [Conflict.check_sound](RustyLR/Conflict.lean) and [validate_sound](RustyLR/Generator.lean) establish that each recorded site has two distinct accepting [DFS executions](RustyLR/Postorder.lean) on `early.raw` before compression. They share the virtual start, input and history, including reductions on the held lookahead. Both take the specified actions from the same stack and consume the entire word through EOF. A missing completion, including an exhausted search budget, fails verification and leaves the diagnosis unchanged.
 
 Standalone replay checks the claims in the file. Use `--verify-certificate` against the original grammar to detect removal of the whole record. An absent record gives no guarantee of unambiguity. The proof covers syntax paths and leaves search completeness, individual source items behind a shift, Rust actions and recovery outside its scope.
 
-Try [multiple.rustylr](../example/diagnostics/multiple.rustylr). Only the `+` conflict among its four examples reports an ambiguity. The [CLI tests](check.py) replay its certificate and reject corrupted evidence. The [generator tests](../rusty_lr_parser/src/grammar/verification/tests.rs) use the same checker on `--fragment` inputs, including grammars that stop before emission.
+Try [multiple.rustylr](../example/diagnostics/multiple.rustylr). Only the `+` conflict among its four examples reports an ambiguity. The [CLI tests](verify.py) replay its certificate and reject corrupted evidence. The [generator tests](../rusty_lr_parser/src/grammar/verification/tests.rs) use the same verifier on `--fragment` inputs, including grammars that stop before emission.
 
 ## Lookahead merging
 
@@ -284,9 +284,9 @@ walk through the exact quotient and chain compression. The row theorem
 preserves destinations up to the two state maps. It does not model the
 storage of Rust stack frames.
 
-Separate executable checks protect conflict previews and exclude semantic merges. The `guards` record lists changed cells in the original rows and their physical coordinates after both merge and chain compression. The generator runs its own checks even when the optional Lean checker is absent.
+Separate executable checks protect conflict previews and exclude semantic merges. The `guards` record lists changed cells in the original rows and their physical coordinates after both merge and chain compression. The generator runs its own checks even when the optional Lean verifier is absent.
 
-The generator partitions eager rows by their real terminal sets before refinement. This retains independent EOF-only gains, since EOF always uses planning. It permits wider real terminal sets only when conflict search or recovery already plans the entire token. For recovery this requires locations that exclude the compiled prefix. For real-token widening the checker requires a conflict or an error shift on both sides. It reconstructs the changed cells even if the record claims both lists are empty. An EOF-only merge must set `planned` to false and leave both lists empty, even if a separate conflict requires planning. Rust checks driver eligibility and excludes a compiled prefix when widening on real tokens. No validation masks are emitted.
+The generator partitions eager rows by their real terminal sets before refinement. This retains independent EOF-only gains, since EOF always uses planning. It permits wider real terminal sets only when conflict search or recovery already plans the entire token. For recovery this requires locations that exclude the compiled prefix. For real-token widening the verifier requires a conflict or an error shift on both sides. It reconstructs the changed cells even if the record claims both lists are empty. An EOF-only merge must set `planned` to false and leave both lists empty, even if a separate conflict requires planning. Rust checks driver eligibility and excludes a compiled prefix when widening on real tokens. No validation masks are emitted.
 
 [Generated parser tests](../rusty_lr/tests/lookahead_merge.rs) cover rejection, result order, repeated answers, EOF, expected tokens and recovery. These tests exercise Rust execution outside the theorem. As elsewhere, actions on impossible paths may be skipped.
 
@@ -372,7 +372,7 @@ results and recovery spans on a specific input under syntax-only execution.
 `Lookahead.Plan` as the merge check. A plan must reach a shift on the
 current symbol after zero or more reductions. An empty list from a
 completed search means `NoAction`. A cutoff or a broken pop or goto gives
-no answer. The checker never needs to choose a search bound to accept a
+no answer. The verifier never needs to choose a search bound to accept a
 certificate.
 
 [RecoveryReplay.lean](RustyLR/RecoveryReplay.lean) keeps the first result
@@ -443,7 +443,7 @@ ordered list of alternatives obtained by discarding branches in Rust.
 | `checked_routes` | At the retained prefix, the ordered reduction sequences and shift targets in the error plan agree with the full `DFS.Runs` enumeration for any preview window. |
 
 The [Rust observer](../rusty_lr_core/src/parser/nondeterministic/dfs/verification.rs)
-is behind `rusty_lr_core/verification-tests`. The [fixture checker](recovery/Check.lean)
+is behind `rusty_lr_core/verification-tests`. The [fixture verifier](recovery/Verify.lean)
 compares the actual gate log, including failed recovery attempts, with the
 expected events. The live resume hook records control before and after
 each call, including choices created during a single feed or at EOF.
@@ -562,7 +562,7 @@ forced reductions and folds. It covers [ordinary state maps](RustyLR/QueryAlignm
 replay at saved positions and diagnostics for the same failure log.
 `Lookahead.same_plans` preserves productive choices and
 `Lookahead.same_reports` allows a different witness for a whole goto
-prefix. The checker also compares goto columns that no successful
+prefix. The verifier also compares goto columns that no successful
 reduction uses. Goto labels refer to the emitted grammar. Earlier grammar
 rewrites may remove nonterminals.
 
@@ -574,14 +574,14 @@ execution and implementation of the query loops remain outside this proof.
 
 ## Trust boundary
 
-[Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
+[Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled verifier and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
 The [grammar input check](Frontend.md) covers the recorded syntax run.
 The [action read checks](Grammar.md#reads-in-reduce-actions) validate
 value slots and recover names independently for a subset of Rust actions.
 Tokenization, the construction of typed arguments by Rust actions,
 declaration extraction, Rust emission, compilation and runtime behavior
-remain trusted. The checker
+remain trusted. The verifier
 reconstructs the builder's LR rows from the recorded productions and policy.
 The [recognition proof](Grammar.md#syntax-recognition) compares syntax
 on the original token identities. The classifier proof uses the recorded
@@ -594,22 +594,22 @@ Arbitrary Rust callbacks and shared-state effects remain subject to the [action]
 The [Lean style guide](STYLE.md) gives examples of how to organize proofs and choose useful helper lemmas.
 
 ```sh
-sh verification/recovery/check.sh
+sh verification/recovery/verify.sh
 (cd verification && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
 cargo test -p rusty_lr_parser --features verification-tests --lib
 RUSTYLR_REQUIRE_MACRO_VERIFICATION=1 cargo check -p rusty_lr --features derive,verification --tests
-python3 -B verification/check.py target/debug/rustylr
+python3 -B verification/verify.py target/debug/rustylr
 ```
 
-The [recovery check](recovery/check.sh) builds the Lean proof modules
+The [recovery check](recovery/verify.sh) builds the Lean proof modules
 and checks generated parsers in a separate Cargo workspace.
-It uses the native checker in CI. Without `RUSTYLR_CHECKER` it interprets
+It uses the native verifier in CI. Without `RUSTYLR_VERIFY` it interprets
 `Main.lean` for a focused local run. Ordinary parser builds do not import
 the recovery model.
 
-The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `verification`-enabled proc macro with mandatory checking for all expansions, including existing `lr1!` fixtures. Set `RUSTYLR_CHECKER` first. Ordinary builds do not set this variable.
+The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `verification`-enabled proc macro with mandatory checking for all expansions, including existing `lr1!` fixtures. Set `RUSTYLR_VERIFY` first. Ordinary builds do not set this variable.
 
-[Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. [Query tests](QueryTests.lean) use certificates from the same grammar sources as the API regressions and compare queries with fresh DFS searches. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
+[Corruption tests](verify.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. [DFS tests](DFSTests.lean) compare real flat and packed tables, both kinds of sharing, priority winners and reconstructed optional trials. [Query tests](QueryTests.lean) use certificates from the same grammar sources as the API regressions and compare queries with fresh DFS searches. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 
 CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.
 
@@ -618,7 +618,7 @@ CI retains generated-byte comparisons, feature isolation, [differential executio
 With `verification-tests`, the generator unit tests also check a separate
 `stack` fragment during emission. The [emitter](../rusty_lr_parser/src/grammar/emit/stack.rs)
 uses one plan to generate Rust and report the reads, locations and result
-store for each eligible reduction. The [checker](RustyLR/Stack.lean) derives
+store for each eligible reduction. The [verifier](RustyLR/Stack.lean) derives
 the required production IDs from the final grammar, action summaries and LR
 rows. Each ID must appear exactly once in production order, with every RHS
 occurrence in pop order. Generated list patterns retain this requirement
