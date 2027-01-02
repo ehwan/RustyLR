@@ -656,6 +656,89 @@ fn cyclic_chains_split_at_the_cursor_limit_and_exclude_start_targets() {
 }
 
 #[test]
+fn reject_consistent_omissions_from_both_action_summaries() {
+    use crate::grammar::tests::build_grammar_only;
+
+    fn check(pair: &Value) -> Result<(), String> {
+        check_fragments(&[json!(["values", pair])])
+    }
+
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start Root;
+        Root((char,char)): x='a' y='b' { (x, y) };
+        Locations(_): r#word='a' 'b' { (@word, $2, @2) };
+        Named(_): r#word='a' { (word, r#word) };
+        Field(usize): xs='a'+ len='b' { xs.len() };
+        Count(usize): xs='a'+ { let n = xs.len(); let k = n + 1; k };
+        Shadow(char): x='a' { let r#x = 'b'; x };
+        Qualified(Expr): Expr='a' x='b' y='c' { Expr::Add(x, y) };
+        Call(char): x='a' { check(x)? };
+        Local(char): x='a' { let y = crate::check(x)?; y };
+        Branch(char): x='a' { if x == 'a' { return Err("bad"); } x };
+        Opaque(char): x='a' { user_macro!(x) };
+        Parent(()): 'a' { let _loc = @$; () };
+        Marker(&'static str): 'a' { "x ? if return" };
+        Special((char,)): allocator='a' { (allocator,) };
+        Pair(_): 'a' 'b';
+    });
+    let original = values::Requirements::capture(&g).payload(&g);
+    check(&original).unwrap();
+    let reject = |name: &str, edit: fn(&mut Value)| {
+        let mut pair = original.clone();
+        let i = g.nonterminals_index[name];
+        // Mutate both endpoints. A comparison of their summaries alone
+        // cannot detect a missing read, position or execution requirement.
+        for snapshot in pair.as_array_mut().unwrap() {
+            edit(&mut snapshot["ir"]["nts"][i]["rules"][0]);
+        }
+        let error = check(&pair).unwrap_err();
+        assert!(error.contains("inconsistent action"), "{name}: {error}");
+    };
+    reject("Root", |p| {
+        p["inputs"] = json!([0]);
+        p["reads"] = json!(["x"]);
+    });
+    reject("Locations", |p| {
+        p["reads"] = json!(["__rustylr_data_1", "__rustylr_location_1"]);
+    });
+    reject("Named", |p| {
+        p["inputs"] = json!([]);
+        p["reads"] = json!([]);
+    });
+    for name in ["Count", "Local"] {
+        reject(name, |p| {
+            p["inputs"] = json!([]);
+            p["reads"] = json!([]);
+        });
+    }
+    reject("Field", |p| {
+        p["inputs"] = json!([0, 1]);
+        p["reads"] = json!(["len", "xs"]);
+    });
+    reject("Qualified", |p| {
+        p["inputs"] = json!([1]);
+        p["reads"] = json!(["x"]);
+    });
+    for rule in ["Call", "Local", "Branch", "Opaque", "Special"] {
+        reject(rule, |p| {
+            p["required"] = json!(false);
+            p["action"] = json!(p["action"].as_str().unwrap().replace(", false)", ", true)"));
+        });
+    }
+    reject("Opaque", |p| p["inputs"] = json!([]));
+    reject("Opaque", |p| p["required"] = json!(false));
+    reject("Pair", |p| p["inputs"] = json!([1, 0]));
+    reject("Pair", |p| {
+        p["inputs"] = json!([1, 0]);
+        p["action"] = json!("Tuple([1, 0])");
+    });
+    reject("Pair", |p| {
+        p["inputs"] = json!([1, 1]);
+        p["action"] = json!("Tuple([1, 1])");
+    });
+}
+
+#[test]
 fn reject_erasing_observable_values_or_a_fallible_action() {
     use crate::grammar::tests::build_grammar_only;
     let mut g = build_grammar_only(quote! {

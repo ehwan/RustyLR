@@ -1,6 +1,6 @@
-//! Backward demand for the two unused-data passes. Treat free-name and
-//! skippability summaries, symbol bindings and inlined helper signatures as
-//! inputs. No inference about arbitrary Rust code takes place here.
+//! Backward demand for the two unused-data passes. Lean checks value slots
+//! against bindings and can recover reads for a subset of the action tokens.
+//! Richer expressions and helper signatures still rely on the Rust visitor.
 
 use super::Grammar;
 use serde_json::Value;
