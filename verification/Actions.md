@@ -178,3 +178,113 @@ reduction. [ActionResults](RustyLR/ActionResults.lean) connects these
 judgments to the restored production tree. Its ordered checker keeps errors
 in the stream until the requested prefix has been checked. It never treats
 a producer's rejection flag as a proof.
+
+### Check merge operators during generation
+
+For a grammar with `%merge`, wrap the action contract under `"actions"`
+and include the same `"merges"` array used by the [merge policy](#check-a-merge-graph).
+A plain action contract cannot certify a merge grammar. For the sum example
+below the action sorts are `"integer"`, and the addition operator consumes
+two integers and must produce an integer. Replacing it with `"unit"` fails
+even before a particular input has two competitors.
+
+Use the wrapped contract with `--check-action-contract`. Supply that same
+object in a `contract` member with `spans`, `eof` and `payloads` for
+`--emit-merges` or `--check-merges`. [MergeContract](RustyLR/MergeContract.lean)
+checks that each marked nonterminal has exactly one operator. For a
+nonterminal of sort K, it must accept two K operands, return K and never
+reject. `fold_total` proves this for every intermediate accumulator given
+well-sorted contributions. The choice of live contributions, their order
+and agreement with a particular graph are still checked per input.
+
+## Check a merge graph
+
+An ordinary path supplies only one participant. For [`%merge`](../SYNTAX.md#merge)
+ask the checker to build or verify a graph from **all** syntax occurrences.
+The independent policy contains an `actions` specification as above and a
+`merges` list keyed by zero-based nonterminal index in the original typed
+grammar. Give exactly one operator for each marked nonterminal, including
+`"unit"` for an untyped merge. The two children are the accumulator and the
+next participant. Operators cannot contain `"reject"`.
+
+For example, count the two groupings of `n+n+n`. Run from the repository
+root with [the checker and CLI](README.md#verify-a-grammar) built.
+
+```sh
+out=target/certificates
+mkdir -p "$out"
+cat > "$out/sum.rustylr" <<'GRAMMAR'
+%%
+%tokentype char;
+%start S;
+%merge S { lhs + rhs };
+S(i32): l=S '+' r=S { l * r } | 'n' {{ 1 }};
+GRAMMAR
+target/debug/rustylr --emit-certificate "$out/sum.json" "$out/sum.rustylr" "$out/sum.rs"
+printf '%s\n' '{"start":0,"kind":"char","tokens":[110,43,110,43,110]}' > "$out/sum-input.json"
+cat > "$out/sum-policy.json" <<'JSON'
+{
+  "actions": {
+    "version": 1,
+    "rules": [
+      {"id":0,"expr":{"mul":{"left":{"child":{"index":0}},"right":{"child":{"index":2}}}}},
+      {"id":1,"expr":{"lit":{"n":1}}}
+    ],
+    "spans": [{"start":0,"stop":1},{"start":1,"stop":2},{"start":2,"stop":3},
+              {"start":3,"stop":4},{"start":4,"stop":5}],
+    "eof": 5,
+    "payloads": []
+  },
+  "merges": [{"id":0,"expr":{"add":{"left":{"child":{"index":0}},"right":{"child":{"index":1}}}}}]
+}
+JSON
+"$RUSTYLR_CHECKER" --emit-merges "$out/sum.json" "$out/sum-input.json" "$out/sum-policy.json" > "$out/graph.json"
+"$RUSTYLR_CHECKER" --check-merges "$out/sum.json" "$out/sum-input.json" "$out/sum-policy.json" "$out/graph.json"
+```
+
+Expect `Certified specified merge graph` and one integer result of 2.
+The version 1 report contains the ordered syntax paths, a graph with one
+root reference per path, its evaluation rows and the surviving results.
+All references use zero-based indices.
+
+1. [Pack](RustyLR/MergeGraph.lean) the restored production trees. Key each
+   merge by the residual stack of graph node IDs, the nonterminal and the
+   half-open token interval. Equal byte positions alone do not identify a
+   token interval. Outside a merge, retain the production ID and ordered
+   child IDs too. Replay every source postorder on the completed graph.
+2. [Evaluate](RustyLR/MergeResults.lean) a node only when the prefix and
+   all children have finished. A rejected prefix, child or candidate
+   removes that occurrence. Keep every live path ID, but only the first
+   live occurrence of each production and child tuple contributes. This
+   counts equal values from different alternatives separately and counts
+   a subtree with several continuations once.
+3. Fold the successful candidates in first-live DFS order. Keep the
+   first location. The accumulator list includes the initial candidate,
+   so `n` participants require `n-1` joins for positive `n`. A parent sees
+   only the final value. Report each successful root at its first live
+   path. Rejecting a parent cannot restore the individual operands.
+
+`Merging.output_sound` relates the checked graph to exhaustive path
+enumeration, the per-path walks and the dependency schedule of binary
+folds. It requires strictly increasing, in-range sample IDs at each node.
+Every source walk must find its samples, and every stored sample in
+every node must occur in a walk. A node cannot be empty or duplicate a
+key. `Merging.Selection` specifies which attempts failed, which paths
+stayed live and which path first contributed a shape. The checker
+indexes keys, samples, roots and live memberships. `Merging.cache_eq`
+relates the row index to ordinary list lookup.
+This is a specified source-level order. Rust permits [other fold
+orders](../SYNTAX.md#when-merging-happens). No Rust execution or physical
+stack sharing is attested. The checker refuses cyclic dependencies and
+distinct addresses restored to identical entire source postorders. It
+does not combine this profile with panic recovery.
+
+The `--steps` limit applies separately to syntax enumeration and each
+restoration or replay. It does not bound graph construction, scheduling,
+expression evaluation or report size. The path count can be exponential.
+Packing retains one sample per visited node and path. Scheduling can
+still rescan unresolved nodes and their dependencies.
+
+After [building the checker](README.md#build-and-replay), run
+`python3 -B verification/merges.py target/debug/rustylr` for comparisons
+with generated parsers and mutations of the graph, participants and values.

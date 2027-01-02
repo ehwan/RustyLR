@@ -4,6 +4,7 @@ import RustyLR.ActionTotality
 import RustyLR.OrderedComparison
 import RustyLR.Correspondence
 import RustyLR.RecoveryEvents
+import RustyLR.MergeContract
 
 open Lean RustyLR RustyLR.Generator
 
@@ -103,7 +104,7 @@ private def contractUsage := "--check-action-contract CERT CONTRACT"
 private def contractCheck (files : List String) : IO UInt32 := do
   let [cert,contract] := files | do IO.eprintln contractUsage; return 2
   try
-    IO.ofExcept (ActionContract.verify (← document cert) (← document contract))
+    IO.ofExcept (MergeContract.verifyJson (← document cert) (← document contract))
     IO.println "Certified action contract"
     return 0
   catch e =>
@@ -200,26 +201,39 @@ private def compareCheck (verify : Bool) (files : List String) : IO UInt32 := do
 private def recoveryUsage := "  --emit-recovery CERT INPUT LOCATIONS [--steps N]\n" ++
   "  --check-recovery CERT INPUT LOCATIONS REPORT [--steps N]"
 
-private def recoveryCheck (verify : Bool) (files : List String) : IO UInt32 := do
-  let cert :: input :: spans :: rest := files | do IO.eprintln recoveryUsage; return 2
+private def mergeUsage := "  --emit-merges CERT INPUT POLICY [--steps N]\n" ++
+  "  --check-merges CERT INPUT POLICY REPORT [--steps N]"
+
+private def reportCheck {A R : Type} [FromJson A] [ToJson A] [FromJson R] [ToJson R]
+    (usage label : String) (output : Path.Session → Path.Input → A → Nat → Except String R)
+    (check : Path.Session → Path.Input → A → Nat → R → Except String Unit)
+    (verify : Bool) (files : List String) : IO UInt32 := do
+  let cert :: input :: specs :: rest := files | do IO.eprintln usage; return 2
   if verify && rest.isEmpty then
-    IO.eprintln recoveryUsage
+    IO.eprintln usage
     return 2
-  let some depth := stepLimit (if verify then rest.drop 1 else rest)
-    | do IO.eprintln recoveryUsage; return 2
+  let some fuel := stepLimit (if verify then rest.drop 1 else rest)
+    | do IO.eprintln usage; return 2
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
-    let loc ← document spans
+    let arg ← document specs
     if verify then
-      IO.ofExcept (RecoveryPaths.check s i loc depth (← document (rest.headD "")))
-      IO.println "Certified syntax recovery paths"
+      IO.ofExcept (check s i arg fuel (← document (rest.headD "")))
+      IO.println s!"Certified {label}"
     else
-      IO.println (toJson (← IO.ofExcept (RecoveryPaths.output s i loc depth))).compress
+      IO.println (toJson (← IO.ofExcept (output s i arg fuel))).compress
     return 0
   catch e =>
-    IO.eprintln s!"Cannot certify recovery: {e}"
+    IO.eprintln s!"Cannot certify {label}: {e}"
     return 1
+
+private def recoveryCheck := reportCheck recoveryUsage "syntax recovery paths"
+  RecoveryPaths.output RecoveryPaths.check
+
+private def mergeCheck := reportCheck mergeUsage "specified merge graph"
+  (fun s i j fuel => do Merging.output s i (← MergeContract.readPolicy s i j) fuel)
+  (fun s i j fuel r => do Merging.check s i (← MergeContract.readPolicy s i j) fuel r)
 
 private inductive Mode
   | prove
@@ -279,6 +293,8 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--emit-merges" :: files => return ← mergeCheck false files
+  | "--check-merges" :: files => return ← mergeCheck true files
   | "--emit-recovery" :: files => return ← recoveryCheck false files
   | "--check-recovery" :: files => return ← recoveryCheck true files
   | "--check-path-equivalence" :: files => return ← staticCheck files
@@ -322,6 +338,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println staticUsage
     IO.println compareUsage
     IO.println recoveryUsage
+    IO.println mergeUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."
