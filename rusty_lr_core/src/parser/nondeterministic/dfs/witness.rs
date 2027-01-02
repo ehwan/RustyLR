@@ -54,7 +54,9 @@ pub enum WitnessError<E> {
 impl<E: fmt::Display> fmt::Display for WitnessError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Recovery => f.write_str("syntax witnesses exclude error recovery"),
+            Self::Recovery => {
+                f.write_str("use begin_strict_witness to parse without error recovery")
+            }
             Self::Merge => f.write_str("syntax witnesses exclude semantic merges"),
             Self::MissingPrefix => f.write_str("begin recording before the first token"),
             Self::Parse(e) => e.fmt(f),
@@ -65,7 +67,9 @@ impl<E: fmt::Display> fmt::Display for WitnessError<E> {
 impl<E: core::error::Error + 'static> core::error::Error for WitnessError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Parse(e) => Some(e),
+            // The wrapper forwards Display, so expose the underlying cause
+            // without printing the parser failure twice in an error chain.
+            Self::Parse(e) => e.source(),
             _ => None,
         }
     }
@@ -165,18 +169,33 @@ impl<
     /// `feed_many`. Repeated calls keep the existing prefix. A reset clears
     /// the recording. A cloned context has an independent copy.
     ///
-    /// Returns [`WitnessError`] if the grammar uses recovery or merges, or
-    /// if this context has already consumed input without recording it.
+    /// Returns [`WitnessError`] if the grammar uses merges, if recording
+    /// starts late, or if recovery is enabled without an explicit call to
+    /// [`Self::begin_strict_witness`].
     pub fn begin_witness(&mut self) -> Result<(), Error<P, Data>> {
-        if P::ERROR_USED {
-            return Err(WitnessError::Recovery);
-        }
+        self.start_recording(false)
+    }
+
+    /// Record ordinary paths even for a grammar with `error` productions.
+    ///
+    /// Call before the first token. Until reset, a syntax error fails the
+    /// feed instead of attempting panic recovery. This makes each reported
+    /// witness replayable on the original input. Normal backtracking and
+    /// semantic rejection still apply. Merges remain unsupported.
+    pub fn begin_strict_witness(&mut self) -> Result<(), Error<P, Data>> {
+        self.start_recording(true)
+    }
+
+    fn start_recording(&mut self, strict: bool) -> Result<(), Error<P, Data>> {
         if Data::HAS_MERGES {
             return Err(WitnessError::Merge);
         }
         if self.recording.is_none() {
             if self.next_input_index != 0 {
                 return Err(WitnessError::MissingPrefix);
+            }
+            if P::ERROR_USED && !strict {
+                return Err(WitnessError::Recovery);
             }
             self.recording = Some(Recording {
                 slots: Vec::new_in(self.allocator),
