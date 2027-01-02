@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 mod arg;
 mod browser;
+mod checker;
 mod conflicts;
 mod console;
 mod locate;
@@ -18,6 +19,9 @@ fn main() -> ExitCode {
 
     let links = args.playground_links.enabled();
     let result = match args.command {
+        Some(arg::Command::Checker(command)) => {
+            checker::run(command).map_err(|e| eprintln!("RustyLR checker: {e}"))
+        }
         Some(arg::Command::Playground(options)) => {
             console::run(*options, links).map_err(|e| eprintln!("Playground: {e}"))
         }

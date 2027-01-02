@@ -141,7 +141,7 @@ theorem collect_sound {records i s d fuel limit ys} (loaded : load records i = .
 
 def compare (s : Session) (i : Input) (d : Domain) (fuel : Nat)
     (req : Enumeration.Request) (expected : List Claim) : Except String Unit :=
-  match collect s i d fuel req.limit with
+  match collect s i d fuel (req.probe expected.length) with
   | .error e => .error e
   | .ok got => if req.matches got expected then .ok () else .error "different semantic results or order"
 
@@ -155,6 +155,7 @@ theorem compare_sound {records i s d fuel req expected} (loaded : load records i
   rename_i got search
   split at ok <;> try contradiction
   obtain ⟨n,bound,eq⟩ := collect_sound loaded search
-  exact ⟨n,got,bound,eq,by assumption⟩
+  rename_i matched
+  exact ⟨n,got,bound,req.confirmed Checked.answer eq matched,matched⟩
 
 end RustyLR.ActionResults

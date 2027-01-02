@@ -2,10 +2,11 @@
 
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check import CHECKER, ROOT, run
+from check import CHECKER, HERE, ROOT, run
 from paths import emit, save
 
 
@@ -27,6 +28,7 @@ def recover(tmp, cert, word, start=0):
 
 
 def main(cli, tmp):
+    subprocess.run(["lake", "env", "lean", "OriginTests.lean"], cwd=HERE, check=True)
     inline = emit(cli, tmp, "units", """
         %tokentype char;
         %start Root;
@@ -63,7 +65,27 @@ def main(cli, tmp):
         Never: Never 'y';
     """)
     restored = recover(tmp, prune, "x")
-    assert sorted(t["postorder"] for t in restored) == [[0, 3], [0, 4]], restored
+    assert [t["postorder"] for t in restored] == [[0, 3], [0, 4]], restored
+
+    # Force a removal even without optimizations. Both alternatives are
+    # legal on the reference so membership alone cannot detect a swap.
+    for mode in ("none", "speed"):
+        c = emit(cli, tmp, "duplicates", """
+            %tokentype char;
+            %start S;
+            %allow empty_terminal_set(Missing);
+            %allow nonterm_unproductive(Missing);
+            S: Missing Missing | 'x' | 'x';
+            Missing: ['a'] - ['a'];
+        """, "--optimize", mode)
+        assert json.loads(c.read_bytes())[2][0] == "emptySets"
+        assert [t["postorder"] for t in recover(tmp, c, "x")] == [[0, 2], [0, 3]]
+
+    right = emit(cli, tmp, "right", "%tokentype char; %start L; L: 'a' L | 'a';",
+                 "--optimize", "none")
+    n = 4096
+    [tree] = recover(tmp, right, "a" * n)
+    assert tree["postorder"] == [0] * n + [2] + [1] * (n - 1)
 
     rotated = emit(cli, tmp, "rotated", """
         %tokentype char;
@@ -87,8 +109,23 @@ def main(cli, tmp):
         E: 't' | '!' 't' | '!'?? E '&' E;
     """, "--optimize", "none")
     assert dict(json.loads(optional.read_bytes()))["normalization"]["expanded"]
-    for word in ("t&t", "!t&t", "!t&t&t"):
-        recover(tmp, optional, word)
+    assert [t["postorder"] for t in recover(tmp, optional, "t&t")] == [[5, 0, 1, 0, 0, 1, 3]]
+    assert [t["postorder"] for t in recover(tmp, optional, "!t&t")] == [
+        [5, 0, 0, 2, 0, 0, 1, 3], [0, 4, 0, 1, 0, 0, 1, 3],
+    ]
+    assert len(recover(tmp, optional, "!t&t&t")) == 5
+
+    # Presence in either position produces the same RHS. Reversing the
+    # bit order would preserve recognition but exchange the two trees.
+    alias = emit(cli, tmp, "aliased", """
+        %tokentype char;
+        %start E;
+        E: 't' | '!'? E '&' E | '!'? '!'? 'u';
+    """, "--optimize", "none")
+    assert len(dict(json.loads(alias.read_bytes()))["normalization"]["expanded"]) == 1
+    assert [t["postorder"] for t in recover(tmp, alias, "!u")] == [
+        [0, 4, 5, 0, 3], [5, 0, 4, 0, 3],
+    ]
 
     nested = emit(cli, tmp, "nested", """
         %tokentype char;
@@ -96,8 +133,13 @@ def main(cli, tmp):
         E: 't' | P? E 'x' | (P?)? E 'y';
         P(u8): '!' {{ 1 }} | E {{ 2 }};
     """)
-    for word in ("tx", "ty", "!ty", "ttx"):
-        recover(tmp, nested, word)
+    for word, expected in {
+        "tx": [[7, 0, 1, 0, 2]],
+        "ty": [[9, 0, 1, 0, 3], [7, 8, 0, 1, 0, 3]],
+        "!ty": [[0, 4, 6, 8, 0, 1, 0, 3]],
+        "ttx": [[0, 1, 5, 6, 0, 1, 0, 2]],
+    }.items():
+        assert [t["postorder"] for t in recover(tmp, nested, word)] == expected
     empty = emit(cli, tmp, "empty", """
         %tokentype char;
         %start S;

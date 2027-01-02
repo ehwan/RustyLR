@@ -44,6 +44,73 @@ this list independently, using the witness returned with each ordinary
 value. [The integration test](paths.py) runs a generated Rust parser and
 compares its integers and addresses to [separate specifications](actions.py).
 
+## Check all productions without an input
+
+The optional `--check-action-contract` check takes a generator certificate
+and a complete specification. No parser input, spans, payloads, DFS budget
+or path witness are required. For the same two-choice grammar, run
+
+```sh
+cat > "$out/contract.json" <<'JSON'
+{
+  "version": 1,
+  "terminals": [],
+  "nonterminals": ["integer", "integer", "integer"],
+  "allowReject": true,
+  "rules": [
+    {"id": 0, "expr": {"child":{"index":0}}},
+    {"id": 1, "expr": {"child":{"index":0}}},
+    {"id": 2, "expr": "reject"},
+    {"id": 3, "expr": {"lit":{"n":7}}}
+  ]
+}
+JSON
+"$RUSTYLR_CHECKER" --check-action-contract "$out/choice.json" "$out/contract.json"
+```
+
+Expect `Certified action contract`. The same contract can supply all
+actions for a value check. Include it as the `contract` member of the
+input-specific specification. This form has no separate `rules` field.
+
+```sh
+python3 - "$out" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+case = dict(contract=json.loads((root / "contract.json").read_text()),
+            spans=[dict(start=0, stop=2)], eof=2, payloads=[])
+(root / "case.json").write_text(json.dumps(case))
+PY
+"$RUSTYLR_CHECKER" --check-value "$out/choice.json" "$out/input.json" "$out/case.json" "$out/path.json" "$out/result.json"
+```
+
+- `nonterminals` gives one sort per original nonterminal in order,
+  including pattern helpers. Omit the final synthetic `Augmented`
+  nonterminal and its virtual dispatch rules. The first `values` record
+  contains the original snapshot at index zero. Read `ir.nts` there and
+  enumerate each entry's `rules` in order to obtain production IDs.
+  Duplicate productions need separate entries, including alternatives
+  eliminated later.
+- Use `integer`, `unit`, `node` or `any`. The `node` sort allows any
+  tag and children. Only a known integer can be used for arithmetic.
+  For literal inputs leave `terminals` empty. For custom inputs supply
+  one sort per declared pattern and one for the fallback. For example,
+  use `["integer","unit","any"]` for a number, a plus sign and the
+  fallback. A class containing different sorts has sort `any`.
+- Both branches of a conditional are checked. `allowReject: false`
+  forbids even a syntactically unreachable `reject`. With `true`, a
+  rejection is allowed. The checker does not predict which branch wins.
+
+[The expression checker](RustyLR/ActionTypes.lean) verifies the
+[contract](RustyLR/ActionContract.lean). [The proof](RustyLR/ActionTotality.lean)
+covers every original postorder with correctly sorted payloads. Each tree
+returns a frame of the start sort or explicitly rejects if allowed. The
+bound form checks actual payloads against original token identities and
+uses exactly the contract's expressions. Once expansion and restoration
+succeed, `judge_total` rules out evaluation errors and `select_total` rules
+out silently dropping an answer when rejection is forbidden. Restoration,
+valid spans and finding a path still have their own requirements. This
+does not prove that a Rust callback implements the specification.
+
 ## Specify operations
 
 Index `rules` by zero-based production IDs from the first typed snapshot.
@@ -53,6 +120,11 @@ the left, starting at zero, even if a value or location was optimized away.
 An unknown or duplicate rule, a bad child index, a missing action on a
 visited reduction, or arithmetic on a non-integer is an error. A reduction
 that explicitly rejects its branch needs no action for a later parent.
+
+Evaluation proceeds left to right and stops at the first rejection or error.
+Arithmetic checks each operand before evaluating the next. For example,
+subtracting `"unit"` from `"reject"` rejects the path. Swapping those operands
+makes the first type check fail, which aborts the request.
 
 | JSON expression | Result |
 |---|---|

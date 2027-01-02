@@ -23,11 +23,24 @@ pub struct Args {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Manage the Lean checker shared by the CLI and Cargo projects.
+    #[command(subcommand)]
+    Checker(CheckerCommand),
     /// Step through syntax, inspect branches or compare optimized LR tables.
     #[command(visible_alias = "debug", long_flag = "playground")]
     Playground(Box<PlaygroundArgs>),
     /// Run the RustyLR language server over stdio.
     Lsp(LspArgs),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CheckerCommand {
+    /// Download and install the matching checker, replacing the user installation.
+    Install,
+    /// Show the user installation and the checker selected by this CLI.
+    Status,
+    /// Remove only the checker installed by this command.
+    Uninstall,
 }
 
 #[derive(clap::Args, Debug)]
@@ -157,8 +170,8 @@ pub struct GenerateArgs {
 
     /// Fail if rustylr-check is missing. By default generation continues with a warning.
     ///
-    /// Keep the matching checker beside rustylr, add its directory to PATH,
-    /// or set RUSTYLR_CHECKER to its absolute path to override discovery.
+    /// Run `rustylr checker install` or keep the matching checker beside rustylr.
+    /// Set RUSTYLR_CHECKER to an absolute path to override discovery.
     #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub require_verification: bool,
 

@@ -1,16 +1,15 @@
 name: Playground
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      test:
+        required: true
+        type: boolean
+      publish:
+        required: true
+        type: boolean
   workflow_dispatch:
-
-# Serialize main builds so an older site cannot replace a newer deployment.
-concurrency:
-  group: playground-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -25,23 +24,29 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
+        if: inputs.test
         with:
           node-version: 22
       - name: Build the native checker for the certificate tests
+        if: inputs.test
         uses: leanprover/lean-action@v1
         with:
           lake-package-directory: verification
           auto-config: 'false'
           build: 'true'
-      - name: Build the CLI and the browser engine from this revision
+      - name: Build the browser engine
         run: |
           rustup update stable --no-self-update
           rustup target add wasm32-unknown-unknown
           python3 -B playground/build_samples.py --check
           python3 -B playground/build_wasm.py
+      - name: Build the CLI and check its offline viewer
+        if: inputs.test
+        run: |
           python3 -B playground/build_cli.py --check-ui
           cargo build -p rustylr
       - name: Check native and WebAssembly results
+        if: inputs.test
         env:
           RUSTYLR_CHECKER: ${{ github.workspace }}/verification/.lake/build/bin/rustylr-check
         run: |
@@ -57,15 +62,19 @@ jobs:
           sed -i -e "s|<!-- build revision -->|<a href=\"https://github.com/ehwan/RustyLR/commit/$GITHUB_SHA\">${GITHUB_SHA:0:8}</a>|" \
             -e "s/\.js\"/.js?v=$GITHUB_SHA\"/g" -e "s/\.css\"/.css?v=$GITHUB_SHA\"/g" target/site/index.html
       - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (inputs.publish || github.event_name == 'workflow_dispatch')
         with:
           path: target/site
 
   deploy:
     needs: playground
+    # Never cancel a direct push's tests to make room for a newer deployment.
+    concurrency:
+      group: playground-pages
+      queue: max
     if: >-
       github.repository == 'ehwan/RustyLR' && github.ref == 'refs/heads/main' &&
-      github.event_name != 'pull_request'
+      (inputs.publish || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       pages: write
@@ -75,15 +84,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      # A manual rerun can target a commit that is no longer on top of main.
-      - name: Check the current main revision
+      # A later push that did not change the site will not schedule a replacement.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: scripts/ci.py
+          sparse-checkout-cone-mode: false
+      - name: Check for newer site inputs on main
         id: revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          echo "tip=$tip" >> "$GITHUB_OUTPUT"
-      - name: Deploy the tested site
-        if: steps.revision.outputs.tip == github.sha
+        run: python3 -B scripts/ci.py --site-current
+      - name: Deploy the site
+        if: steps.revision.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@v4

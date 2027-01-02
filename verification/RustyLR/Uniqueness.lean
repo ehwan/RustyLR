@@ -171,17 +171,19 @@ def inputConfig (a : Emission) (s : Nat) (xs : List Classifier.Input) : DFS.Conf
   let src := a.payload.source
   ⟨[(0,0)],Queries.framedPrefix src a.classifier s xs ++ [src.terminals+1],[]⟩
 
-private theorem Certified.word {records a} {xs : List Classifier.Input} (cert : Certified records a)
+theorem input_word {a : Emission} {xs : List Classifier.Input}
+    (linked : a.Linked)
+    (cls : Classifier.Valid a.classifier a.grammar a.declared.otherToken a.payload.source.terminals)
     (s : Nat) (legal : ∀ x ∈ xs, Classifier.Input.legal a.original x = true) :
     let ids := xs.map (Classifier.Input.id a.classifier a.declared.otherToken)
     Handles.ValidTokens a.original ids ∧
       inputConfig a s xs = Handles.framed a.grammar a.payload.source s ids := by
-  obtain ⟨_,_,_,_,_,_,_,_,ty,_,size⟩ := cert.linked
+  obtain ⟨_,_,_,_,_,_,_,_,ty,_,size⟩ := linked
   have valid : ∀ x ∈ xs, Classifier.Input.legal a.grammar x = true := by
     intro x hx
     have h := legal x hx
     cases x <;> simpa only [Classifier.Input.legal,Classifier.literal,ty] using h
-  obtain ⟨ids,classes⟩ := cert.classifier.word valid
+  obtain ⟨ids,classes⟩ := cls.word valid
   refine ⟨fun i hi => by rw [size]; exact ids i hi,?_⟩
   simp [inputConfig,Queries.framedPrefix,Handles.framed,classes]
 
@@ -192,9 +194,10 @@ theorem PairCertified.sameInputCount {base opt a b s} {xs : List Classifier.Inpu
     (start : s < a.original.starts.size)
     (legal : ∀ x ∈ xs, Classifier.Input.legal a.original x = true) :
     ∃ k ≤ 1, CountAt a (inputConfig a s xs) k ∧ CountAt b (inputConfig b s xs) k := by
-  obtain ⟨valid,left⟩ := pair.baseline.word s legal
+  obtain ⟨valid,left⟩ := input_word pair.baseline.linked pair.baseline.classifier s legal
   have same := pair.preserved.grammar
-  obtain ⟨_,right⟩ := pair.optimized.word (xs := xs) s (by rwa [← same.2.2.1])
+  obtain ⟨_,right⟩ := input_word (xs := xs) pair.optimized.linked pair.optimized.classifier s
+    (by rwa [← same.2.2.1])
   rw [left,right,← same.identities]
   exact pair.sameCount start valid
 
