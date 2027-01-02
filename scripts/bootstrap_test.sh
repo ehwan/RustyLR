@@ -111,7 +111,14 @@ if [ "$is_from_github_actions" = "true" ]; then
 fi
 
 # Always rebuild after source changes. Lake reuses the CI build when current.
-(cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean && lake env lean FrontendTests.lean) || exit 1
+(
+    cd "$rustylr_path/verification" &&
+    lake env lean Style.lean &&
+    lake build &&
+    lake env lean Audit.lean &&
+    lake env lean ChoiceTests.lean &&
+    lake env lean FrontendTests.lean
+) || exit 1
 export RUSTYLR_CHECKER="$rustylr_path/verification/.lake/build/bin/rustylr-check"
 sh "$rustylr_path/verification/recovery/check.sh" || exit 1
 cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"

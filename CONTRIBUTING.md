@@ -27,6 +27,8 @@ If a change affects a terminal image or the first parser tutorial, follow the [e
 
 ### Verify LR table transformations
 
+For changes to Lean sources, follow the [Lean style guide](verification/STYLE.md) and run its [checks](verification/STYLE.md#checks).
+
 The CLI and build scripts check generated parsers automatically when [`rustylr-check`](verification/README.md#build-and-replay) is available. The grammar comparison, the full bootstrap suite and the generator's `verification-tests` require it. With elan installed, run these commands from the repository root.
 
 ```sh

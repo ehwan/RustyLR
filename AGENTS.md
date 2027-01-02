@@ -27,6 +27,7 @@ Preserve heading anchors used by diagnostics. When editing Markdown, verify that
 
 ## Implementation and verification
 
+- Read the [Lean style guide](verification/STYLE.md) before editing Lean in `verification/` or `research/`. Follow it for proofs, executable checks and fixtures, and run the [style and proof checks](verification/STYLE.md#checks) before submitting.
 - For grammar syntax, directive, pattern or variable changes, update [the language server](rusty_lr_executable/src/lsp), including semantic tokens, hover, completions, inlay hints and diagnostics.
 - Use formal language and type theory terminology internally, such as `Symbol` and `Production`. Keep Bison terminology for user-facing syntax such as `%token` and `%tokentype`.
 - Comment on purpose, design rationale and non-obvious behavior. Add unit or integration tests for new functionality.
