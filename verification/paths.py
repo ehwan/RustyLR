@@ -91,21 +91,30 @@ def ordered(tmp, cert, request, paths):
     return low
 
 
-def runtime(cli, tmp):
-    """Build the exact emitted Rust file and check every path, including EOF forks."""
-    app = tmp / "path-client"
-    app.mkdir()
+def rust_client(app, source, name):
+    """Run a generated parser in an isolated crate and read its JSON lines."""
     (app / "Cargo.toml").write_text(f"""[workspace]
 [package]
-name = "path-client"
+name = "{name}"
 version = "0.0.0"
 edition = "2024"
 [[bin]]
-name = "path-client"
+name = "{name}"
 path = "main.rs"
 [dependencies]
 rusty_lr = {{ path = {json.dumps(str(ROOT / "rusty_lr"))}, default-features = false, features = ["witness"] }}
 """)
+    (app / "main.rs").write_text(source, encoding="utf8")
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+    result = run("cargo", "run", "--quiet", "--offline", "--manifest-path", app / "Cargo.toml",
+                 env=dict(os.environ, CARGO_TARGET_DIR=str(target)))
+    return [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def runtime(cli, tmp):
+    """Build the exact emitted Rust file and check every path, including EOF forks."""
+    app = tmp / "path-client"
+    app.mkdir()
     cert = emit(cli, app, "parser", """
         %tokentype char;
         %start E;
@@ -121,7 +130,7 @@ rusty_lr = {{ path = {json.dumps(str(ROOT / "rusty_lr"))}, default-features = fa
         U: 'λ';
         V: 'λ';
     """)
-    (app / "main.rs").write_text("""
+    answers = rust_client(app, """
 mod parser;
 fn main() {
     for item in parser::EContext::new().parse_all_with_witness("x-x-x-x").unwrap() {
@@ -137,11 +146,7 @@ fn main() {
         println!("[{},null]", item.unwrap().witness);
     }
 }
-""", encoding="utf8")
-    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
-    result = run("cargo", "run", "--quiet", "--offline", "--manifest-path", app / "Cargo.toml",
-                 env=dict(os.environ, CARGO_TARGET_DIR=str(target)))
-    answers = [json.loads(line) for line in result.stdout.splitlines()]
+""", "path-client")
     paths = [path for path, _ in answers]
     assert [p["start"] for p in paths] == [0] * 5 + [1] * 2 + [2] * 2, paths
     assert [p["slots"] for p in paths[5:]] == [[1], [2], [0], [1]], paths

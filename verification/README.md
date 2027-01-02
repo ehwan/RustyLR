@@ -359,6 +359,9 @@ traversal for one lookahead and checks observations from Rust.
 
 ## Panic recovery
 
+Use [recovery witnesses](Paths.md#recovery-witnesses) to check the ordered
+results and recovery spans on a specific input under syntax-only execution.
+
 [Recovery.lean](RustyLR/Recovery.lean) uses the same logical stacks and
 `Lookahead.Plan` as the merge check. A plan must reach a shift on the
 current symbol after zero or more reductions. An empty list from a

@@ -3,6 +3,7 @@ import RustyLR.Enumeration
 import RustyLR.ActionTotality
 import RustyLR.OrderedComparison
 import RustyLR.Correspondence
+import RustyLR.RecoveryEvents
 
 open Lean RustyLR RustyLR.Generator
 
@@ -196,6 +197,30 @@ private def compareCheck (verify : Bool) (files : List String) : IO UInt32 := do
     IO.eprintln s!"Cannot certify correspondence: {e}"
     return 1
 
+private def recoveryUsage := "  --emit-recovery CERT INPUT LOCATIONS [--steps N]\n" ++
+  "  --check-recovery CERT INPUT LOCATIONS REPORT [--steps N]"
+
+private def recoveryCheck (verify : Bool) (files : List String) : IO UInt32 := do
+  let cert :: input :: spans :: rest := files | do IO.eprintln recoveryUsage; return 2
+  if verify && rest.isEmpty then
+    IO.eprintln recoveryUsage
+    return 2
+  let some depth := stepLimit (if verify then rest.drop 1 else rest)
+    | do IO.eprintln recoveryUsage; return 2
+  try
+    let i ← document input
+    let s ← IO.ofExcept (Path.load (← document cert) i)
+    let loc ← document spans
+    if verify then
+      IO.ofExcept (RecoveryPaths.check s i loc depth (← document (rest.headD "")))
+      IO.println "Certified syntax recovery paths"
+    else
+      IO.println (toJson (← IO.ofExcept (RecoveryPaths.output s i loc depth))).compress
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify recovery: {e}"
+    return 1
+
 private inductive Mode
   | prove
   | replay (path : String)
@@ -254,6 +279,8 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--emit-recovery" :: files => return ← recoveryCheck false files
+  | "--check-recovery" :: files => return ← recoveryCheck true files
   | "--check-path-equivalence" :: files => return ← staticCheck files
   | "--compare-paths" :: files => return ← compareCheck false files
   | "--check-correspondence" :: files => return ← compareCheck true files
@@ -294,6 +321,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println valueUsage
     IO.println staticUsage
     IO.println compareUsage
+    IO.println recoveryUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."
     IO.println "  --stack-depth          Print the logical LR stack bound as JSON (fixed + perToken × tokens)."

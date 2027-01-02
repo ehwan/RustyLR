@@ -267,6 +267,58 @@ an answer copies the vector while more work is pending and moves it on the
 last branch. A failure to allocate a copy is a search failure. Never treat
 an iterator error or a caller's early stop as evidence of exhaustion.
 
+## Recovery witnesses
+
+A recovery decision depends on every stack at the current token. Use a
+separate report for a complete input. Supply the locations independently,
+one half-open span per token in order, allowing gaps and zero width. Give
+the EOF position after the last span. Using `out` from the first example,
+run this on `ax?b`.
+
+```sh
+printf '%s\n' '%%' '%tokentype char;' '%start S;' "S: 'a' error 'b' | 'a' 'x' 'y' 'z';" > "$out/repair.rustylr"
+target/debug/rustylr --emit-certificate "$out/repair.json" "$out/repair.rustylr" "$out/repair.rs"
+printf '%s\n' '{"start":0,"kind":"char","tokens":[97,120,63,98]}' > "$out/word.json"
+printf '%s\n' '{"spans":[{"start":1,"stop":2},{"start":5,"stop":6},{"start":9,"stop":10},{"start":13,"stop":14}],"eof":14}' > "$out/locations.json"
+"$RUSTYLR_CHECKER" --emit-recovery "$out/repair.json" "$out/word.json" "$out/locations.json" > "$out/recovery.json"
+"$RUSTYLR_CHECKER" --check-recovery "$out/repair.json" "$out/word.json" "$out/locations.json" "$out/recovery.json"
+```
+
+Expect `Certified syntax recovery paths`. The path pops the shifted `x`,
+shifts a synthetic error and discards `?`. Its occupied extent is `5..10`.
+An insertion alone has an unoccupied extent even when a real token of
+the same width would be occupied.
+
+The version 1 report lists successful paths in order, including duplicates.
+Each path has an event per input position, including virtual start and EOF.
+`choice` is the zero-based ordinal among successful shift routes on that
+lookahead, with their preceding production IDs in `reductions`. A `repair`
+records the pop count, the corresponding route on synthetic error and the
+error extent. The ordinal addresses the routes at the nearest cut, even
+when several routes share a destination. A null outer choice means discard
+after a failed retry. The reported extent covers the popped symbols and
+any token discarded at that position. The stack separately retains the
+whole list extent when a shift folds an append.
+An empty list of paths means no syntax success after recovery.
+
+[The frontier](RustyLR/RecoveryFrontier.lean) probes each parent once
+before deciding whether to recover. [`Frontier.project`](RustyLR/RecoveryProjection.lean)
+proves agreement with [panic recovery](README.md#panic-recovery), so the
+checker does not replay the full frontier a second time.
+[`Certified.ordered` and `Certified.events`](RustyLR/RecoveryEvents.lean)
+relate the serialized histories to ordered groups of ordinary shifts,
+repairs and retries, including duplicate routes and empty groups. They
+identify the selected rule lists, pop counts, computed extents and index
+of each route. A deeper pop requires completed negative probes. A folded
+append of an occupied token has the same range as a shift and reduction
+in this extent model. This does not identify arbitrary Rust location
+implementations.
+All reductions succeed in this profile. Action rejection and semantic merges
+require separate evidence. A `--steps N` limit here bounds the depth of
+each single-lookahead probe. Total work and report size can be exponential.
+Run `python3 -B verification/recovery_paths.py target/debug/rustylr` to
+compare the ranges with a generated Rust parser.
+
 ## Evidence and limits
 
 The [checker](RustyLR/Path.lean) validates the complete version 4 generator
