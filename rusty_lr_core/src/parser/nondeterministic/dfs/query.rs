@@ -65,16 +65,14 @@ impl<
 {
     fn query_root(&self, node: NodeId) -> SimStack<I, Data::Allocator> {
         SimStack {
-            node_range: FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::node_subrange(
-                &self.pool, node,
-            ),
+            node_range: FeedPlanContainer::<I, Data::Allocator>::node_subrange(&self.pool, node),
             extra: Vec::new_in(self.allocator),
             sub_offset: self.pool.sub_offset(node),
         }
     }
 
     fn query_state(&self, stack: &SimStack<I, Data::Allocator>) -> usize {
-        FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::simulated_state(
+        FeedPlanContainer::<I, Data::Allocator>::simulated_state(
             &self.pool,
             &stack.extra,
             stack.node_range,
@@ -86,15 +84,14 @@ impl<
         stack: &mut SimStack<I, Data::Allocator>,
         rule: usize,
     ) -> AllocResult<()> {
-        stack.node_range =
-            FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::simulate_planned_reduction(
-                &self.pool,
-                self.tables,
-                &mut stack.extra,
-                stack.node_range,
-                rule,
-            )?
-            .0;
+        stack.node_range = FeedPlanContainer::<I, Data::Allocator>::simulate_planned_reduction(
+            &self.pool,
+            self.tables,
+            &mut stack.extra,
+            stack.node_range,
+            rule,
+        )?
+        .0;
         stack.sub_offset = 0;
         Ok(())
     }
@@ -140,9 +137,13 @@ impl<
                         match fold {
                             FoldAction::AppendLoop { pop_extra, .. }
                             | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
-                                next.node_range = FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::pop_simulated(
-                                    &self.pool, &mut next.extra, next.node_range, pop_extra as usize,
-                                );
+                                next.node_range =
+                                    FeedPlanContainer::<I, Data::Allocator>::pop_simulated(
+                                        &self.pool,
+                                        &mut next.extra,
+                                        next.node_range,
+                                        pop_extra as usize,
+                                    );
                             }
                             _ => next.extra.push_checked(target.state)?,
                         }
@@ -207,7 +208,7 @@ impl<
                     return Ok(true);
                 }
             }
-            stack.node_range = FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::pop_simulated(
+            stack.node_range = FeedPlanContainer::<I, Data::Allocator>::pop_simulated(
                 &self.pool,
                 &mut stack.extra,
                 stack.node_range,

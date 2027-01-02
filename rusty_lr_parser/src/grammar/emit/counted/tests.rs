@@ -1,6 +1,12 @@
 use crate::grammar::tests::build_full;
 use quote::quote;
 
+// Ordinary direct tables unpack serialized rows. A counted table embeds
+// its compact action and goto arrays directly, without the original rows.
+fn embeds_compact_rows(code: &str) -> bool {
+    code.contains("const DIRECT :") && !code.contains("const __ROWS")
+}
+
 #[test]
 fn a_counted_row_is_shared_across_list_iterations() {
     let g = build_full(quote! {
@@ -15,7 +21,14 @@ fn a_counted_row_is_shared_across_list_iterations() {
     assert_eq!((first.min, first.max), (2, 128));
     assert_ne!(first.early, first.open);
     assert!(p.fields.iter().all(|f| f.open == first.open));
-    assert!(g.explain_optimization().contains("Counted repetition"));
+    let report = g.explain_optimization();
+    let bytes = p.actions.len() * 4 + p.gotos.len() * 2;
+    assert!(report.contains(&format!("Packed lookup bytes       {bytes} ")));
+    assert!(report.contains(&format!(
+        "Counted repetition        {} -> {} rows",
+        g.states.len(),
+        p.count
+    )));
     syn::parse2::<syn::File>(g.emit_compiletime()).unwrap();
 }
 
@@ -74,7 +87,7 @@ fn counted_fields_keep_real_delimiters_distinct_and_respect_eof_sharing() {
     assert!(g.lookahead_savings > 0);
     assert!(g.lookahead_guards.is_empty());
     assert!(g.counted_plan().is_none());
-    assert!(!g.emit_compiletime().to_string().contains("__COUNTED"));
+    assert!(!embeds_compact_rows(&g.emit_compiletime().to_string()));
 }
 
 #[test]
@@ -85,6 +98,8 @@ fn only_closed_delimited_regions_change_drivers() {
         quote! { %optimize speed; S: 'x'{0,128}! ';'; },
         quote! { %optimize speed; S: $sep('x'{2,128}, ',', +)! ';'; },
         quote! { %location core::ops::Range<usize>; S: 'x'{2,128}! ';'; },
+        quote! { %location rusty_lr::DefaultLocation; S: 'x'{2,128}! ';'; },
+        quote! { %moduleprefix crate::runtime; S: 'x'{2,128}! ';'; },
         quote! { S: 'x'{2,128}! ';' | error ';'; },
         quote! { S: 'x'{2,128}! 'x'+!; },
         quote! { S: 'x'{2,128}?! 'x'{1,16}!; },
@@ -101,7 +116,7 @@ fn only_closed_delimited_regions_change_drivers() {
         let g = build_full(quote! { %tokentype char; %start S; #body });
         assert!(g.counted_plan().is_none(), "{body}");
         assert!(
-            !g.emit_compiletime().to_string().contains("__COUNTED"),
+            !embeds_compact_rows(&g.emit_compiletime().to_string()),
             "{body}"
         );
     }
@@ -123,7 +138,10 @@ fn initial_uniform_chains_are_private_to_the_counter() {
     }
     assert_eq!((plan.fields[0].min, plan.fields[0].max), (5, 256));
     assert!(plan.count < g.states.len() / 2);
-    syn::parse2::<syn::File>(g.emit_compiletime()).unwrap();
+    let code = g.emit_compiletime();
+    assert!(embeds_compact_rows(&code.to_string()));
+    assert!(!code.to_string().contains("const CHAINS"));
+    syn::parse2::<syn::File>(code).unwrap();
 }
 
 #[test]

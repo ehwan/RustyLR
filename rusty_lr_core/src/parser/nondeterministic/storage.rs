@@ -95,7 +95,7 @@ pub(super) fn singleton<T, A: Allocator>(x: T, alloc: A) -> AllocResult<Vec<T, A
 
 // Move the suffix between already distinct stack columns. No allocator
 // or user code may run while ownership of the suffix is being transferred.
-pub(crate) fn move_suffix<T, A: Allocator>(
+pub(super) fn move_suffix<T, A: Allocator>(
     src: &mut Vec<T, A>,
     dst: &mut Vec<T, A>,
     at: usize,

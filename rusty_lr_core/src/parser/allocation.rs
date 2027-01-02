@@ -23,7 +23,7 @@ use core::fmt;
 ///   [standard allocation error handler](alloc::alloc::handle_alloc_error)
 ///   and panic on capacity overflow. Their `try_` variants report either
 ///   failure as this error. If `try_reset` fails, retry the reset.
-/// * Queries, `debug_check`, `to_tree_list` and `discard_branch` panic on
+/// * Queries, `debug_check` and `discard_branch` panic on
 ///   allocation failure. Their `try_` variants and `try_clone` return this error.
 ///   A failed query or snapshot leaves the original search usable. A failed
 ///   `try_discard_branch` stops the search and requires a reset.

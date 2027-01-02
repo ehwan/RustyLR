@@ -108,7 +108,7 @@ where
     Data::Term: Clone,
 {
     fn options(
-        plans: &FeedPlanContainer<P::NonTerm, I, Data::Allocator>,
+        plans: &FeedPlanContainer<I, Data::Allocator>,
         id: usize,
     ) -> AllocResult<Choices<I, Data::Allocator>> {
         let plan = plans.plans[id];
@@ -250,7 +250,7 @@ where
         frame: &Frame<I, Data::Location, P::NonTerm, Data::Allocator>,
         (base, index): (NodeId, usize),
         end_class: P::TermClass,
-        plans: &mut FeedPlanContainer<P::NonTerm, I, Data::Allocator>,
+        plans: &mut FeedPlanContainer<I, Data::Allocator>,
     ) -> AllocResult<Option<ReplayBuffer<Step<I, Data::Allocator>, Data::Allocator>>> {
         let end = frame.leader.pos;
         if cp.input_index > end {
@@ -329,9 +329,7 @@ where
             CheckpointKind::PanicRecovery => unreachable!(),
         };
         let sim = SimStack {
-            node_range: FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::node_subrange(
-                &self.pool, cp.node,
-            ),
+            node_range: FeedPlanContainer::<I, Data::Allocator>::node_subrange(&self.pool, cp.node),
             extra: Vec::new_in(self.allocator),
             sub_offset: self.pool.sub_offset(cp.node),
         };
@@ -465,7 +463,7 @@ where
                             ))?;
                             continue;
                         }
-                        (s.node_range, _, _, _) = FeedPlanContainer::simulate_planned_reduction(
+                        (s.node_range, _) = FeedPlanContainer::simulate_planned_reduction(
                             &self.pool,
                             self.tables,
                             &mut s.extra,
@@ -476,13 +474,12 @@ where
                     }
                     Action::Shift(target, offset, fold) => {
                         if let Some(rule) = fold.rule() {
-                            s.node_range =
-                                FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::pop_simulated(
-                                    &self.pool,
-                                    &mut s.extra,
-                                    s.node_range,
-                                    self.tables.rule(rule as usize).len - 1,
-                                );
+                            s.node_range = FeedPlanContainer::<I, Data::Allocator>::pop_simulated(
+                                &self.pool,
+                                &mut s.extra,
+                                s.node_range,
+                                self.tables.rule(rule as usize).len - 1,
+                            );
                         }
                         s.extra.push_checked(target.state)?;
                         s.sub_offset = offset;
@@ -514,10 +511,7 @@ where
         // parked sibling owns the pre-reduction stack, never these slots.
         debug_assert!(pool.node(other.node).is_exclusive());
         debug_assert!(pool.node(leader.node).is_exclusive());
-        let right = pool.node_mut(other.node);
-        let rhs = right.data_stack.pop().unwrap();
-        #[cfg(feature = "tree")]
-        let tree = right.tree_stack.pop().unwrap();
+        let rhs = pool.node_mut(other.node).data_stack.pop().unwrap();
         pool.release_node_recursive(other.node);
         let left = pool.node_mut(leader.node);
         let lhs = left.data_stack.pop().unwrap();
@@ -531,19 +525,6 @@ where
         let value = Data::merge(symbol, lhs, rhs, loc, *left.data_stack.allocator())?;
 
         left.data_stack.push_checked(value)?;
-        #[cfg(feature = "tree")]
-        {
-            use crate::tree::Tree;
-            if let Some(Tree::Packed(alts)) = left.tree_stack.last_mut() {
-                alts.push_checked(tree)?;
-            } else {
-                let first = left.tree_stack.pop().unwrap();
-                let mut alts = Vec::new_in(*left.tree_stack.allocator());
-                alts.push_checked(first)?;
-                alts.push_checked(tree)?;
-                left.tree_stack.push_checked(Tree::Packed(alts))?;
-            }
-        }
         Ok(ActiveBranch { node: leader.node })
     }
 
@@ -697,12 +678,12 @@ where
                         } else {
                             let input = &self.input_buffer[job.pos - self.buffer_start_index];
                             job.pos += 1;
-                            self.shift_node_for_terminal(
+                            self.pool.shift_terminal::<P>(
                                 job.branch.node,
                                 fold,
                                 target,
                                 offset,
-                                Some(input.term.clone()),
+                                target.push.then(|| input.term.clone()),
                                 input.location.clone(),
                             )?
                         };
@@ -720,7 +701,8 @@ where
                             &mut self.pool,
                             self.tables,
                             job.branch.node,
-                            Reduction::Rule(rule),
+                            rule,
+                            None,
                             true,
                         )
                         .separate()?

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
 /// Evidence of arbitrarily long common prefixes, local to one action pair.
-/// The two infinite words head[i] cycle[i]^ω agree. Each finite prefix
+/// The two infinite words `head[i] cycle[i]^ω` agree. Each finite prefix
 /// has an accepting extension on both sides for a common entry history.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LookaheadWitness<T> {

@@ -288,6 +288,45 @@ mod clone_counting {
         }
     }
 
+    mod merge_replay {
+        use super::*;
+
+        thread_local! { static PARTICIPANTS: Cell<usize> = const { Cell::new(0) }; }
+
+        lr1! {
+            %tokentype TrackedToken;
+            %start Start;
+            %token first TrackedToken { kind: 'a', .. };
+            %token middle TrackedToken { kind: 'b', .. };
+            %token stop TrackedToken { kind: ';', .. };
+            %allow reduce_reduce_conflict(middle);
+            %merge Choice {
+                PARTICIPANTS.set(lhs | rhs);
+                lhs.min(rhs)
+            };
+            Start(usize): Choice stop! { Choice };
+            Choice(usize): Left middle! {{ 1 }} | Right middle! {{ 2 }};
+            Left: first! {};
+            Right: first! {};
+        }
+
+        #[test]
+        fn replay_skips_the_discarded_token_value() {
+            PARTICIPANTS.set(0);
+            let clones = Rc::new(Cell::new(0));
+            let mut ctx = StartContext::new();
+            ctx.feed(tok('a', &clones)).unwrap();
+            ctx.feed(tok('b', &clones)).unwrap();
+            assert_eq!(ctx.checkpoint_count(), 1);
+            ctx.feed(tok(';', &clones)).unwrap();
+            ctx.debug_check();
+            assert_eq!(ctx.checkpoint_count(), 0);
+            assert_eq!(ctx.accept().unwrap(), 1);
+            assert_eq!(PARTICIPANTS.get(), 3);
+            assert_eq!(clones.get(), 0);
+        }
+    }
+
     #[test]
     fn deterministic_path_and_static_precedence_perform_zero_clones() {
         let term_clones = Rc::new(Cell::new(0));
@@ -303,7 +342,6 @@ mod clone_counting {
         let val = dfs.accept().unwrap();
         assert_eq!(val.tag, "det");
         assert_eq!(value_clones.get(), 0);
-        #[cfg(not(feature = "tree"))]
         assert_eq!(term_clones.get(), 0);
 
         let mut assoc = SDfsContext::new();
@@ -332,7 +370,6 @@ mod clone_counting {
         assert_eq!(dfs.checkpoint_count(), 1);
         dfs.debug_check();
 
-        #[cfg(not(feature = "tree"))]
         let term_before = term_clones.get();
         let value_before = value_clones.get();
 
@@ -340,7 +377,6 @@ mod clone_counting {
         dfs.debug_check();
 
         assert_eq!(dfs.checkpoint_count(), 0);
-        #[cfg(not(feature = "tree"))]
         assert_eq!(term_clones.get(), term_before);
         assert_eq!(value_clones.get(), value_before);
 
@@ -602,7 +638,7 @@ mod error_and_recovery {
     }
 }
 
-mod queries_trees_and_starts {
+mod queries_and_starts {
     use super::*;
 
     lr1! {
@@ -658,17 +694,12 @@ mod queries_trees_and_starts {
         assert!(!dfs.can_feed(&'z'));
         assert!(dfs.can_accept());
 
-        #[cfg(feature = "tree")]
-        {
-            let before = format!("{:?}", dfs.to_tree_list());
-            assert!(!before.is_empty());
-            let mut fork = dfs.clone();
-            fork.feed('y').unwrap();
-            let after = format!("{:?}", fork.to_tree_list());
-            assert!(after.contains("B"), "expected B in tree list: {after}");
-        }
-
-        let _ = dfs.accept().unwrap();
+        let checkpoints = dfs.checkpoint_count();
+        assert_eq!(dfs.clone().parse("x").unwrap(), "A");
+        assert_eq!(dfs.clone().parse("y").unwrap(), "B");
+        assert_eq!(dfs.checkpoint_count(), checkpoints);
+        dfs.debug_check();
+        assert_eq!(dfs.accept().unwrap(), "C");
         assert!(!dfs.can_feed(&'x'));
         assert!(!dfs.can_accept());
         assert!(!dfs.can_panic());
@@ -849,8 +880,7 @@ mod greedy_and_lazy_quantifiers {
         }
     }
 
-    #[cfg(feature = "tree")]
-    mod tree_plus_wrapper {
+    mod lazy_prefix {
         use super::*;
 
         lr1! {
@@ -858,7 +888,7 @@ mod greedy_and_lazy_quantifiers {
             %start S;
 
             %allow shift_reduce_conflict('a');
-            S(usize): xs='a'+? tail='a'+ { xs.len() + tail.len() };
+            S((usize, usize)): xs='a'+? tail='a'+ { (xs.len(), tail.len()) };
         }
     }
 
@@ -964,7 +994,17 @@ mod greedy_and_lazy_quantifiers {
     }
 
     #[test]
-    fn per_terminal_shift_order_shift_first_backtrack_panic_and_tree() {
+    fn lazy_prefix_keeps_each_split_in_order() {
+        let results: Vec<_> = lazy_prefix::SDfsContext::new()
+            .parse_all("aaa")
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(results, [(1, 2), (2, 1)]);
+    }
+
+    #[test]
+    fn per_terminal_shift_order_shift_first_backtrack_and_panic() {
         use per_terminal_and_shared_inner::*;
 
         let mut m1 = MixedStateDfsContext::new();
@@ -1014,18 +1054,6 @@ mod greedy_and_lazy_quantifiers {
         let all: Vec<_> = p_dfs.accept_all().unwrap().map(Result::unwrap).collect();
         assert!(all.contains(&res));
         assert_eq!(res, 3);
-
-        #[cfg(feature = "tree")]
-        {
-            let mut tree_ctx = tree_plus_wrapper::SDfsContext::new();
-            feed_all(&mut tree_ctx, "aaa", |c, ch| c.feed(ch).unwrap());
-            let rendered = format!("{}", tree_ctx.to_tree_list());
-            assert!(rendered.contains("'a'+?"), "unexpected tree:\n{rendered}");
-            assert!(
-                !rendered.contains("PlusInner"),
-                "PlusInner leaked:\n{rendered}"
-            );
-        }
     }
 }
 

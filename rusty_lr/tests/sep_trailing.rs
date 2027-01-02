@@ -18,17 +18,19 @@ mod lists {
         Discard: '(' $sep(Item, Sep, trailing)! ')';
     }
 
-    #[cfg(feature = "tree")]
     #[test]
-    fn tree_includes_the_final_separator() {
+    fn the_final_separator_extends_the_list_span_across_a_chunk_boundary() {
         let mut ctx = ArgsContext::new();
-        ctx.feed_many("(a,b,)").unwrap();
-        let tree = ctx.to_tree_list().to_string();
-        assert_eq!(
-            tree.lines().filter(|line| line.ends_with(" ,")).count(),
-            2,
-            "{tree}"
-        );
+        ctx.feed_many_with_locations([('(', 0..1), ('a', 2..3), (',', 4..5), ('b', 6..7)])
+            .unwrap();
+        for (tail, end) in [
+            (vec![(')', 12..13)], 7),
+            (vec![(',', 9..11), (')', 12..13)], 11),
+        ] {
+            let (items, span) = ctx.clone().parse_with_locations(tail).unwrap();
+            assert_eq!(items, ['a', 'b']);
+            assert_eq!(span, 2..end);
+        }
     }
 
     #[test]

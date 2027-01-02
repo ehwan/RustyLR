@@ -370,8 +370,9 @@ impl Grammar {
     pub(super) fn counted_plan(&self) -> Option<Plan> {
         if !self.optimize
             || (!self.is_u8 && !self.is_char)
-            || self.custom_location
-            || crate::grammar::input::is_integer_range(&self.location_typename)
+            // The compact rows require the counter driver. The runtime skips
+            // that driver when it needs to maintain a location stack.
+            || !self.builtin_location
             || self.is_tokentype_boxed
             || self.error_used
             || self.layout != crate::parser::args::TableLayout::Auto
@@ -650,22 +651,6 @@ impl Plan {
         })
     }
 
-    pub(super) fn active(m: &TokenStream) -> TokenStream {
-        // A runtime from before counted batches uses the original rows.
-        // The target runtime owns the tree feature, not the host generator.
-        quote! {
-            impl Parser {
-                const __COUNTED:bool={
-                    #[allow(dead_code)]
-                    trait Previous { const COUNTED_BATCH:bool=false; }
-                    impl Previous for #m::parser::table::DirectTables {}
-                    #m::parser::table::DirectTables::COUNTED_BATCH
-                        && <#m::DefaultLocation as #m::Location>::IS_NOOP
-                };
-            }
-        }
-    }
-
     pub(super) fn direct(&self, m: &TokenStream, width: usize, stride: usize) -> TokenStream {
         let a = self.actions.iter().copied().map(Literal::u32_unsuffixed);
         let g = self.gotos.iter().copied().map(Literal::u16_unsuffixed);
@@ -674,15 +659,21 @@ impl Plan {
         })}
     }
 
-    pub(super) fn states(&self) -> TokenStream {
+    pub(super) fn control(&self, grammar: &Grammar) -> TokenStream {
         let count = self.count;
         let ids = &self.accepting;
+        let m = &grammar.module_prefix;
+        let location = &grammar.location_typename;
+        // Even the default crate path can resolve to a facade. Check the
+        // actual location type before exposing rows that require the driver.
         quote! {
-            &{
-                let mut control=[StaticState::Ordinary;#count];
-                #(control[#ids]=StaticState::Accept;)*
-                control
-            }
+            ::core::assert!(
+                <#location as #m::Location>::IS_NOOP,
+                "Counted repetition requires a no-op DefaultLocation. Specify %location explicitly."
+            );
+            let mut states = [StaticState::Ordinary; #count];
+            #(states[#ids] = StaticState::Accept;)*
+            let steps = [];
         }
     }
 
@@ -838,7 +829,7 @@ impl Plan {
             }
         });
         quote! {
-            const COMPILED_BATCH:bool=Parser::__COUNTED;
+            const COMPILED_BATCH:bool=true;
             #[allow(unreachable_patterns,unused_assignments)]
             #[inline(always)]
             fn compiled_batch<I:#m::parser::table::Index,T:#m::parser::input::BatchInput<Item=(Self::Term,Self::Location,usize)>>(

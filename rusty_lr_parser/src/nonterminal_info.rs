@@ -147,8 +147,7 @@ pub struct NonTerminalInfo {
     /// protected from optimization removal
     pub(crate) protected: bool,
 
-    /// if this non-terminal is auto-generated, the pattern that generated this rule.
-    /// This field is used in rusty_lr_core/tree.rs to unwrap left/right recursion parsing tree into flat array.
+    /// The pattern or internal role of a generated nonterminal.
     pub(crate) nonterm_type: Option<rusty_lr_core::parser::nonterminal::NonTerminalType>,
 }
 

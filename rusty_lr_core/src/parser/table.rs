@@ -271,30 +271,21 @@ impl Index for u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FoldAction {
     None,
-    /// Length-1 pure pattern fold (`VecInit`, `OptionSome`):
-    /// Push `target.state`, transform incoming data via `Data::fold_init`, merge 1 location,
-    /// and wrap 1 tree node.
+    /// Push the target state and wrap the incoming value in a list or option.
     Init {
         rule: u16,
     },
-    /// Length-1 valueless pure pattern fold (`None` action with `ruletype == None`):
-    /// Push `target.state`, keep `Empty` on `data_stack` (`push == false`), merge 1 location,
-    /// and wrap 1 tree node.
+    /// Push the target state and retain the empty value of a discarded item.
     InitEmpty {
         rule: u16,
     },
-    /// Left-recursive valued loop (`VecPush`):
-    /// Pop `pop_extra` states/data/locs/trees, keep top state as `target.state` (0 state push),
-    /// append incoming data in-place into top `Vec` via `Data::fold_append`, merge `2 + pop_extra`
-    /// locations, and wrap `2 + pop_extra` tree nodes.
+    /// Pop `pop_extra` separators, append the incoming value to the list
+    /// and merge the locations of the whole production. Keep the list state.
     AppendLoop {
         rule: u16,
         pop_extra: u8,
     },
-    /// Left-recursive valueless loop (`None` action with `ruletype == None`):
-    /// Pop `pop_extra` states/data/locs/trees, keep top state as `target.state`,
-    /// keep top `Empty` on `data_stack`, merge `2 + pop_extra` locations, and wrap `2 + pop_extra`
-    /// tree nodes.
+    /// Like [`Self::AppendLoop`], but retain only the empty list slot.
     AppendEmptyLoop {
         rule: u16,
         pop_extra: u8,
@@ -1879,13 +1870,6 @@ where
     fn rule_count(&self) -> usize {
         self.rules.len()
     }
-}
-
-impl DirectTables {
-    // Only the deterministic batch path can execute a counted shift.
-    // Tree construction uses the original table and individual shifts.
-    #[doc(hidden)]
-    pub const COUNTED_BATCH: bool = !cfg!(feature = "tree");
 }
 
 #[cfg(test)]

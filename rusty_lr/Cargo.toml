@@ -24,7 +24,6 @@ source = ["rusty_lr_core/source"]
 std = ["rusty_lr_core/std"]
 build = ["std", "dep:rusty_lr_buildscript"]
 derive = ["dep:rusty_lr_derive"]
-tree = ["std", "rusty_lr_core/tree"]
 
 [[test]]
 name = "integration"

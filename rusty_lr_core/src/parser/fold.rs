@@ -1,34 +1,20 @@
 use crate::parser::allocation::{AllocResult, CheckedVec};
 use alloc::vec::Vec;
 
-use super::Parser;
 use super::semantic_value::SemanticValue;
-#[cfg(feature = "tree")]
-use super::table::ParserTables;
 use super::table::{FoldAction, Index, ShiftTarget};
 
-/// Commit a pure reduction after the incoming value, location and tree have
-/// been pushed. The incoming state has not been pushed yet.
+/// Commit a pure reduction after pushing the incoming value and any
+/// stored location, before pushing the incoming state.
 #[inline]
-pub(super) fn apply<P, Data>(
-    states: &mut Vec<P::StateIndex, Data::Allocator>,
+pub(super) fn apply<I: Index, Data: SemanticValue>(
+    states: &mut Vec<I, Data::Allocator>,
     data: &mut Vec<Data, Data::Allocator>,
     locations: &mut Vec<Data::Location, Data::Allocator>,
     empty: &mut Vec<usize, Data::Allocator>,
-    tables: &P::Tables,
-    #[cfg(feature = "tree")] trees: &mut Vec<
-        crate::tree::Tree<Data::Term, Data::NonTerm, Data::Allocator>,
-        Data::Allocator,
-    >,
-    target: ShiftTarget<P::StateIndex>,
+    target: ShiftTarget<I>,
     fold: FoldAction,
-) -> AllocResult<()>
-where
-    P: Parser<Term = Data::Term, NonTerm = Data::NonTerm>,
-    Data: SemanticValue,
-{
-    #[cfg(not(feature = "tree"))]
-    let _ = tables;
+) -> AllocResult<()> {
     let width = match fold {
         FoldAction::Init { rule } | FoldAction::InitEmpty { rule } => {
             states.push_checked(target.state)?;
@@ -58,17 +44,6 @@ where
         let merged = crate::location::reduced(locations, empty, width);
         locations.truncate(locations.len() - (width - 1));
         *locations.last_mut().unwrap() = merged;
-    }
-    #[cfg(feature = "tree")]
-    {
-        let mut children = Vec::new_in(*trees.allocator());
-        let at = trees.len() - width;
-        super::nondeterministic::storage::move_suffix(trees, &mut children, at)?;
-        let rule = fold.rule().unwrap();
-        trees.push_checked(crate::tree::Tree::new_nonterminal(
-            tables.rule(rule as usize).lhs,
-            children,
-        ))?;
     }
     Ok(())
 }

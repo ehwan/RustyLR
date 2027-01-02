@@ -578,7 +578,7 @@ Actions can have side effects during `parse()` and before `parse_all()` returns 
 
 If a branch consumes the current token normally, the parser discards failures for that token. [Panic-mode recovery](#panic-mode-error-recovery) starts only when every branch reaching the token fails syntactically.
 
-With the `tree` feature, `Tree::Packed` contains every participating derivation even if the action chooses a single value.
+To keep all interpretations, return them in the merged value as in the [call example](README.md#keeping-two-readings-in-one-subtree).
 
 ### Recursive merge costs
 
@@ -999,7 +999,7 @@ Use `%optimize none;` when debugging the grammar or inspecting states. It disabl
 
 The [static path check](verification/Uniqueness.md) compares an optimized build with `none` for the same grammar and conflict policy. It requires at most one accepting path per start and complete input.
 
-A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. The [location](#location-tracking) of a single child is preserved even when the reduction is eliminated. A forwarded nonterminal can disappear from the generated `NonTerminals` enum and tree snapshots. Removing unused stack fields can also change whether a context implements `Send` or `Sync`.
+A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. The [location](#location-tracking) of a single child is preserved even when the reduction is eliminated. A forwarded nonterminal can disappear from the generated `NonTerminals` enum. Removing unused stack fields can also change whether a context implements `Send` or `Sync`.
 
 Terminal merging keeps alternatives separate when choosing one representative could reverse the order of competing reductions.
 
@@ -1025,7 +1025,7 @@ The generator checks for competing actions, precedence decisions and recovery po
 
 When a list reduction immediately follows an item reduction, RustyLR can combine the two. This works even when `Item+` collects values into a vector. The item action runs first. If a checkpoint separates the item from the list or its separator, the parser runs both reductions separately.
 
-Both optimizations are disabled with [`%optimize none;`](#optimization-levels). Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
+Both optimizations are disabled with [`%optimize none;`](#optimization-levels). Retaining a vector still takes space proportional to the number of items.
 
 A private left-recursive repetition can also avoid allocating a vector when all consumers of the shared pattern agree. For example, the following action only needs counts. It can read each list several times, test a condition, return an error or use a [location](#location-tracking). These expressions stay at the consuming reduction.
 

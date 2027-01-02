@@ -2,7 +2,6 @@ use super::storage::{ReplayBuffer, singleton};
 use crate::parser::allocation::Failure;
 use crate::parser::allocation::Separate;
 use crate::parser::allocation::{AllocResult, CheckedVec};
-#[cfg(not(feature = "tree"))]
 mod direct;
 mod merge;
 mod query;
@@ -31,7 +30,6 @@ use super::node::{NodePool, Reserve, StackAllocation, TryReserve};
 use super::plan::DirectAction;
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
-use super::plan::PlannedGlrReduction;
 use crate::parser::table::FoldAction;
 
 use crate::Location;
@@ -152,12 +150,6 @@ impl<StateIndex, const N: usize> LinearReduction<StateIndex, N> {
     fn list_fold(&self) -> FoldAction {
         self.fold.first().copied().unwrap_or(FoldAction::None)
     }
-}
-
-enum Reduction<'a, NonTerm, StateIndex> {
-    Rule(usize),
-    Linear(usize, ShiftTarget<StateIndex>),
-    Planned(&'a PlannedGlrReduction<NonTerm, StateIndex>),
 }
 
 // The next token is already classified. Read farther only while a
@@ -396,7 +388,7 @@ pub struct Context<
     simulated: Vec<StateIndex, Data::Allocator>,
 
     /// Reusable CFG-only feed plan container.
-    feed_plan_container: FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
+    feed_plan_container: FeedPlanContainer<StateIndex, Data::Allocator>,
 
     /// Reusable state stack for lookahead queries on the active branch.
     query_scratch: RefCell<Vec<StateIndex, Data::Allocator>>,
@@ -822,13 +814,6 @@ impl<
                 Data::Location::empty_after(None),
             )?;
         }
-        #[cfg(feature = "tree")]
-        {
-            R::push(
-                &mut root_node.tree_stack,
-                crate::tree::Tree::new_terminal(TerminalSymbol::VirtualStart(branch_idx)),
-            )?;
-        }
         Ok(())
     }
 
@@ -917,54 +902,6 @@ impl<
         copy.buffer_start_index = self.buffer_start_index;
         copy.next_input_index = self.next_input_index;
         Ok(copy)
-    }
-
-    /// Copy the active branch's syntax trees from root to top.
-    ///
-    /// This is a snapshot of the current stack. Before the next token,
-    /// a shift may already have grouped terminals under a generated list
-    /// or optional pattern. The timing of this grouping can vary with
-    /// optimization. Preserve terminal order, user-visible nodes and all
-    /// alternatives of a packed merge. Generated pattern nodes can be
-    /// regrouped, so avoid depending on their shape or creation time.
-    ///
-    /// # Panics
-    ///
-    /// Panics if there is no active branch or allocation fails.
-    /// Use [`Self::try_to_tree_list`] to handle allocation failures.
-    #[cfg(feature = "tree")]
-    pub fn to_tree_list(&self) -> crate::tree::TreeList<Data::Term, Data::NonTerm, Data::Allocator>
-    where
-        Data::Term: Clone,
-        Data::NonTerm: Clone,
-    {
-        self.try_to_tree_list()
-            .expect("failed to copy syntax trees")
-    }
-
-    /// Like [`Self::to_tree_list`], returning an allocation error if copying fails.
-    ///
-    /// # Panics
-    ///
-    /// Panics if there is no active branch.
-    #[cfg(feature = "tree")]
-    pub fn try_to_tree_list(
-        &self,
-    ) -> AllocResult<crate::tree::TreeList<Data::Term, Data::NonTerm, Data::Allocator>>
-    where
-        Data::Term: Clone,
-        Data::NonTerm: Clone,
-    {
-        let branch = self
-            .active
-            .as_ref()
-            .expect("to_tree_list() requires an active parse branch");
-        let mut trees = Vec::new_in(self.allocator);
-        for tree in self.pool.tree_iter(branch.node) {
-            trees.push_checked(tree.try_copy()?)?;
-        }
-        trees.reverse();
-        Ok(crate::tree::TreeList { trees })
     }
 
     /// Verify node-pool reachability, reference counts and buffer invariants.
@@ -1101,16 +1038,14 @@ impl<
         class: P::TermClass,
         first_rule: Option<usize>,
     ) -> AllocResult<Option<FeedPath<StateIndex>>> {
-        let mut range = FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::node_subrange(
-            &self.pool, node,
-        );
+        let mut range =
+            FeedPlanContainer::<StateIndex, Data::Allocator>::node_subrange(&self.pool, node);
         let extra = &mut self.simulated;
         extra.clear();
         self.linear.clear();
-        let mut state =
-            FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::simulated_state(
-                &self.pool, extra, range,
-            );
+        let mut state = FeedPlanContainer::<StateIndex, Data::Allocator>::simulated_state(
+            &self.pool, extra, range,
+        );
         // A direct lookup can supply the first rule. Replay and EOF start
         // with a fresh lookup. In either case, the stack stays speculative.
         let mut pending = first_rule;
@@ -1127,13 +1062,12 @@ impl<
                     (Some(_), len) => len - 1,
                     (None, len) => len,
                 };
-                range = FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::pop_simulated(
+                range = FeedPlanContainer::<StateIndex, Data::Allocator>::pop_simulated(
                     &self.pool, extra, range, pop,
                 );
-                let base =
-                    FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::simulated_state(
-                        &self.pool, extra, range,
-                    );
+                let base = FeedPlanContainer::<StateIndex, Data::Allocator>::simulated_state(
+                    &self.pool, extra, range,
+                );
                 let goto = self
                     .tables
                     .shift_goto_nonterm(base, info.lhs)
@@ -1163,12 +1097,13 @@ impl<
                         let len = ((cell >> 22) & 511) as usize;
                         if len > 0 {
                             let pop = len - usize::from(!self.linear.is_empty());
-                            range = FeedPlanContainer::<P::NonTerm, StateIndex,Data::Allocator>::pop_simulated(
+                            range = FeedPlanContainer::<StateIndex, Data::Allocator>::pop_simulated(
                                 &self.pool, extra, range, pop,
                             );
-                            let base = FeedPlanContainer::<P::NonTerm, StateIndex,Data::Allocator>::simulated_state(
-                                &self.pool, extra, range,
-                            );
+                            let base =
+                                FeedPlanContainer::<StateIndex, Data::Allocator>::simulated_state(
+                                    &self.pool, extra, range,
+                                );
                             let rule = (cell & 0xfff) as usize;
                             let raw = direct.gotos
                                 [base * direct.goto_width + ((cell >> 12) & 1023) as usize];
@@ -1232,8 +1167,13 @@ impl<
                     let info = self.tables.rule(rule);
                     if info.len > 0 {
                         let pop = info.len - usize::from(!self.linear.is_empty());
-                        let r=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::pop_simulated(&self.pool,extra,range,pop);
-                        let base=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::simulated_state(&self.pool,extra,r);
+                        let r = FeedPlanContainer::<StateIndex, Data::Allocator>::pop_simulated(
+                            &self.pool, extra, range, pop,
+                        );
+                        let base =
+                            FeedPlanContainer::<StateIndex, Data::Allocator>::simulated_state(
+                                &self.pool, extra, r,
+                            );
                         if let Some(dest) = self.tables.shift_goto_nonterm(base, info.lhs)
                             && let Some(TermActionRef::Shift(right)) =
                                 self.tables.term_action(dest.state.into_usize(), class)
@@ -1259,8 +1199,13 @@ impl<
                     let b = self.tables.rule(second);
                     if a.len != 0 && a.len == b.len {
                         let pop = a.len - usize::from(!self.linear.is_empty());
-                        let r=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::pop_simulated(&self.pool,extra,range,pop);
-                        let base=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::simulated_state(&self.pool,extra,r);
+                        let r = FeedPlanContainer::<StateIndex, Data::Allocator>::pop_simulated(
+                            &self.pool, extra, range, pop,
+                        );
+                        let base =
+                            FeedPlanContainer::<StateIndex, Data::Allocator>::simulated_state(
+                                &self.pool, extra, r,
+                            );
                         let target = |nt| {
                             let dest = self.tables.shift_goto_nonterm(base, nt)?;
                             match self.tables.term_action(dest.state.into_usize(), class)? {
@@ -1300,7 +1245,6 @@ impl<
     /// On an exclusive node every nonempty reduction consumes the preceding
     /// goto. Keep only the logical depth until we reach a fold, an empty rule
     /// or the edge of the node. Actions still see the complete value stack.
-    #[cfg(not(feature = "tree"))]
     #[inline(always)]
     fn execute_local_prefix(
         pool: &mut NodePool<Data, StateIndex>,
@@ -1368,9 +1312,7 @@ impl<
     ) -> Result<(ActiveBranch, FeedPath<StateIndex>), Failure<StepOutcome<Data::ReduceActionError>>>
     where
         Data: Clone,
-        P::Term: Clone,
     {
-        #[cfg(not(feature = "tree"))]
         if !P::HAS_CONFLICTS
             && !Data::HAS_MERGES
             && Data::ELIDE_NOOP_LOCATION_STACK
@@ -1399,9 +1341,6 @@ impl<
             return Err(Failure::Syntax(StepOutcome::NoAction(branch)));
         };
         *feedable = true;
-        #[cfg(feature = "tree")]
-        let start = 0;
-        #[cfg(not(feature = "tree"))]
         let start = if P::HAS_CONFLICTS
             && Data::ELIDE_NOOP_LOCATION_STACK
             && !self.linear.is_empty()
@@ -1429,8 +1368,7 @@ impl<
             if Data::HAS_LIST_FOLDS
                 && fold != FoldAction::None
                 && index != 0
-                && self.pool.node_mut(branch.node).try_fold_list::<P>(
-                    self.tables,
+                && self.pool.node_mut(branch.node).try_fold_list(
                     self.linear[index - 1].goto,
                     step.goto,
                     fold,
@@ -1446,7 +1384,8 @@ impl<
                 &mut self.pool,
                 self.tables,
                 branch.node,
-                Reduction::Linear(step.rule, step.goto),
+                step.rule,
+                Some(step.goto),
                 true,
             ) {
                 Ok(next) => {
@@ -1472,29 +1411,15 @@ impl<
         pool: &mut NodePool<Data, StateIndex>,
         tables: &'static P::Tables,
         node: NodeId,
-        reduction: Reduction<P::NonTerm, StateIndex>,
+        rule_index: usize,
+        planned_goto: Option<ShiftTarget<StateIndex>>,
         can_reuse_node_for_reduce: bool,
     ) -> Result<NodeId, Failure<ReduceFailure<Data::ReduceActionError>>>
     where
         Data: Clone,
-        P::Term: Clone,
     {
-        let (rule_index, count, lhs, planned_goto) = match reduction {
-            Reduction::Planned(red) => (
-                red.rule_index,
-                red.tokens_len,
-                red.lhs,
-                Some(red.next_nonterm_shift),
-            ),
-            Reduction::Linear(rule_index, goto) => {
-                let rule = tables.rule(rule_index);
-                (rule_index, rule.len, rule.lhs, Some(goto))
-            }
-            Reduction::Rule(rule_index) => {
-                let rule = tables.rule(rule_index);
-                (rule_index, rule.len, rule.lhs, None)
-            }
-        };
+        let rule = tables.rule(rule_index);
+        let count = rule.len;
         let node_to_shift =
             pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce)?;
 
@@ -1514,7 +1439,7 @@ impl<
         let next_nonterm_shift = match planned_goto {
             Some(target) => target,
             None => tables
-                .shift_goto_nonterm(pool.state(node_to_shift), lhs)
+                .shift_goto_nonterm(pool.state(node_to_shift), rule.lhs)
                 .expect("missing goto after reduction"),
         };
 
@@ -1523,8 +1448,6 @@ impl<
             rule_index,
             next_nonterm_shift,
             new_location,
-            #[cfg(feature = "tree")]
-            (lhs, count),
         ) {
             Ok(()) => Ok(node_to_shift),
             Err(Failure::Allocation(e)) => Err(e.into()),
@@ -1565,15 +1488,7 @@ impl<
         rule: usize,
         goto: ShiftTarget<StateIndex>,
         location: Data::Location,
-        #[cfg(feature = "tree")] (lhs, count): (P::NonTerm, usize),
     ) -> Result<(), Failure<Data::ReduceActionError>> {
-        #[cfg(feature = "tree")]
-        let trees = {
-            let mut rest = Vec::new_in(*node.tree_stack.allocator());
-            let at = node.tree_stack.len() - count;
-            super::storage::move_suffix(&mut node.tree_stack, &mut rest, at)?;
-            rest
-        };
         let result = Data::reduce_action(
             &mut node.data_stack,
             &mut node.location_stack,
@@ -1593,9 +1508,6 @@ impl<
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             node.location_stack.push_checked(location)?;
         }
-        #[cfg(feature = "tree")]
-        node.tree_stack
-            .push_checked(crate::tree::Tree::new_nonterminal(lhs, trees))?;
         Ok(())
     }
 
@@ -1605,13 +1517,12 @@ impl<
     fn reduce_linear_prefix(
         pool: &mut NodePool<Data, StateIndex>,
         tables: &'static P::Tables,
-        plans: &FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
+        plans: &FeedPlanContainer<StateIndex, Data::Allocator>,
         mut id: usize,
         node: &mut NodeId,
     ) -> Result<PlanEnd<StateIndex>, Failure<ReduceFailure<Data::ReduceActionError>>>
     where
         Data: Clone,
-        P::Term: Clone,
     {
         loop {
             let plan = &plans.plans[id];
@@ -1626,34 +1537,17 @@ impl<
             if plan.shift.is_some() || red.next_sibling.is_some() {
                 break;
             }
-            *node = Self::execute_reduce(pool, tables, *node, Reduction::Planned(red), true)?;
+            *node = Self::execute_reduce(
+                pool,
+                tables,
+                *node,
+                red.rule_index,
+                Some(red.next_nonterm_shift),
+                true,
+            )?;
             id = red.next_plan;
         }
         Ok(PlanEnd::Conflict(id))
-    }
-
-    #[inline(always)]
-    fn shift_node_for_terminal(
-        &mut self,
-        node: NodeId,
-        fold: FoldAction,
-        shift: ShiftTarget<StateIndex>,
-        next_sub_offset: u16,
-        term: Option<TerminalSymbol<P::Term>>,
-        location: Data::Location,
-    ) -> AllocResult<NodeId>
-    where
-        P::Term: Clone,
-    {
-        Ok(self.pool.shift_terminal::<P>(
-            node,
-            self.tables,
-            fold,
-            shift,
-            next_sub_offset,
-            term,
-            location,
-        )?)
     }
 
     /// Pin the branch before exploring competing actions.
@@ -1921,7 +1815,8 @@ impl<
                         &mut self.pool,
                         self.tables,
                         node,
-                        Reduction::Rule(rule_index),
+                        rule_index,
+                        None,
                         can_reuse_node,
                     ) {
                         Ok(next_node) => {
@@ -1993,7 +1888,6 @@ impl<
         crate::profile::replay();
         let buf_pos = input_index - self.buffer_start_index;
         let class = self.input_buffer[buf_pos].class;
-        #[cfg(not(feature = "tree"))]
         if matches!(entry, StepEntry::Fresh)
             && !P::ERROR_USED
             && !Data::HAS_MERGES
@@ -2025,7 +1919,6 @@ impl<
                     None
                 };
                 top.shift_terminal::<P>(
-                    self.tables,
                     FoldAction::None,
                     target,
                     0,
@@ -2071,15 +1964,10 @@ impl<
             (Some(buffered.term), buffered.location)
         } else {
             let buffered = &self.input_buffer[buf_pos];
-            let need_term = shift_target.push || cfg!(feature = "tree");
-            let term_opt = if need_term {
-                Some(buffered.term.clone())
-            } else {
-                None
-            };
+            let term_opt = shift_target.push.then(|| buffered.term.clone());
             (term_opt, buffered.location.clone())
         };
-        let shift_node = self.shift_node_for_terminal(
+        let shift_node = self.pool.shift_terminal::<P>(
             node,
             fold,
             shift_target,
@@ -2094,7 +1982,7 @@ impl<
     ///
     /// If no checkpoint exists when reaching `shift`, `input_slot` is moved directly into the
     /// stack with zero clones. Otherwise `input_slot` is kept intact for the caller to push into
-    /// `input_buffer`, and `term` is cloned only if `shift.push` or `feature = "tree"` needs it.
+    /// `input_buffer`, and `term` is cloned only when the shift needs its value.
     fn run_owned_terminal_step(
         &mut self,
         node: NodeId,
@@ -2122,15 +2010,10 @@ impl<
             (Some(owned.term), owned.location)
         } else {
             let borrowed = input_slot.as_ref().unwrap();
-            let need_term = shift_target.push || cfg!(feature = "tree");
-            let term_opt = if need_term {
-                Some(borrowed.term.clone())
-            } else {
-                None
-            };
+            let term_opt = shift_target.push.then(|| borrowed.term.clone());
             (term_opt, borrowed.location.clone())
         };
-        let shift_node = self.shift_node_for_terminal(
+        let shift_node = self.pool.shift_terminal::<P>(
             node,
             fold,
             shift_target,
@@ -2144,7 +2027,6 @@ impl<
     // A long right-recursive suffix often ends with the same reduction at
     // every depth. Validate all the way to the EOF shift before executing
     // any action, recording runs instead of allocating a plan per frame.
-    #[cfg(not(feature = "tree"))]
     #[inline(never)]
     fn deep_eof(
         top: &mut Node<Data, StateIndex>,
@@ -2270,6 +2152,10 @@ impl<
         }
     }
 
+    // The EOF shift and start-value extraction must agree on whether EOF
+    // occupies a slot, even when the start value lives in a shared parent.
+    const STORE_EOF: bool = !Data::ELIDE_NOOP_LOCATION_STACK || Data::HAS_MERGES;
+
     /// Run a single-token DFS step for `TerminalSymbol::Eof` at `input_index`.
     fn run_eof_step(
         &mut self,
@@ -2301,11 +2187,11 @@ impl<
             Err(failure) => return Ok(failure),
         };
 
-        if Data::ELIDE_NOOP_LOCATION_STACK && !Data::HAS_MERGES && !cfg!(feature = "tree") {
+        if !Self::STORE_EOF {
             debug_assert_eq!(fold, FoldAction::None);
             return Ok(StepOutcome::Shifted(ActiveBranch { node }));
         }
-        let shift_node = self.shift_node_for_terminal(
+        let shift_node = self.pool.shift_terminal::<P>(
             node,
             fold,
             shift_target,
@@ -2325,10 +2211,7 @@ impl<
         offset: u16,
         fold: FoldAction,
         span: RecoverySpan<Data::Location>,
-    ) -> AllocResult<NodeId>
-    where
-        P::Term: Clone,
-    {
+    ) -> AllocResult<NodeId> {
         let inserted = matches!(span, RecoverySpan::Insertion);
         let location = match span {
             RecoverySpan::Covered(location) => location,
@@ -2339,7 +2222,7 @@ impl<
                 Data::Location::empty_after(self.pool.location_iter(node).next())
             }
         };
-        let node = self.shift_node_for_terminal(
+        let node = self.pool.shift_terminal::<P>(
             node,
             fold,
             target,
@@ -2494,8 +2377,6 @@ impl<
                 let cut = node_.empty_locations.partition_point(|&i| i < retained_len);
                 node_.empty_locations.truncate(cut);
             }
-            #[cfg(feature = "tree")]
-            node_.tree_stack.truncate(retained_len);
             debug_assert!(
                 !self.tables.is_chain_state(self.pool.state(target_node)),
                 "panic-mode unwind stopped on chain state {}",
@@ -2894,7 +2775,6 @@ impl<
                 pos += 1;
                 entry = StepEntry::Fresh;
             }
-            #[cfg(not(feature = "tree"))]
             if Data::ELIDE_NOOP_LOCATION_STACK
                 && matches!(entry, StepEntry::Fresh)
                 && let Some(direct) = P::DIRECT
@@ -3374,7 +3254,6 @@ impl<
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
     {
-        #[cfg(not(feature = "tree"))]
         if Store::ENABLED
             && Data::TYPED_STACK
             && !P::PLAN_REDUCTIONS
@@ -3441,7 +3320,6 @@ impl<
         // A one-token compiled feed cannot scan past a mismatch or
         // switch payload representations. Commit its progress in place
         // and let the planner resume only the unconsumed token.
-        #[cfg(not(feature = "tree"))]
         if !P::HAS_CONFLICTS
             && !P::ERROR_USED
             && !Data::HAS_MERGES
@@ -3524,9 +3402,8 @@ impl<
     {
         self.restore_columns()?;
         let tokens = input.into_tokens();
-        // Only the exclusive direct driver can skip shifts. Replay, recovery
-        // and tree construction need the individual tokens.
-        #[cfg(not(feature = "tree"))]
+        // Only the exclusive direct driver can skip shifts. Replay and recovery
+        // need the individual tokens.
         if I::CONTIGUOUS
             && Data::HAS_BYTE_RUNS
             && Data::ELIDE_NOOP_LOCATION_STACK
@@ -3669,11 +3546,10 @@ impl<
         if P::HAS_CONFLICTS
             || P::ERROR_USED
             || Data::HAS_MERGES
-            || (P::PLAN_REDUCTIONS && (cfg!(feature = "tree") || P::DIRECT.is_none()))
+            || (P::PLAN_REDUCTIONS && P::DIRECT.is_none())
         {
             let mut input = input.into_iter();
             while let Some((term, location)) = input.next() {
-                #[cfg(not(feature = "tree"))]
                 let result = match P::DIRECT {
                     Some(ref direct) if !P::HAS_CONFLICTS && !Data::HAS_MERGES => {
                         let (term, location) =
@@ -3691,8 +3567,6 @@ impl<
                     }
                     _ => self.feed_planned(term, location),
                 };
-                #[cfg(feature = "tree")]
-                let result = self.feed_planned(term, location);
                 if let Err(error) = result {
                     self.active = None;
                     self.checkpoints.clear();
@@ -3712,7 +3586,6 @@ impl<
                 None => Ok(()),
             };
         };
-        #[cfg(not(feature = "tree"))]
         if let Some(direct) = P::DIRECT {
             let classified = input.into_iter().map(|(term, location)| {
                 let class = P::TermClass::from_term(&term).to_usize();
@@ -3735,14 +3608,7 @@ impl<
                 let rule = match Self::eager_action(self.tables, state, top.sub_offset, class) {
                     Some(DirectAction::Reduce(rule)) => rule,
                     Some(DirectAction::Shift(shift, offset, fold)) => {
-                        top.shift_terminal::<P>(
-                            self.tables,
-                            fold,
-                            shift,
-                            offset,
-                            Some(term),
-                            location,
-                        )?;
+                        top.shift_terminal::<P>(fold, shift, offset, Some(term), location)?;
                         // A discarded repetition stays in the same state. Avoid
                         // making the next lookup depend on the loaded target.
                         if !P::HAS_TERMINAL_FOLDS
@@ -3772,9 +3638,7 @@ impl<
                 if Data::HAS_LIST_FOLDS {
                     if let Some(item) = previous.replace(goto) {
                         let fold = Data::planned_list_fold(rule);
-                        if fold != FoldAction::None
-                            && top.try_fold_list::<P>(self.tables, item, goto, fold)?
-                        {
+                        if fold != FoldAction::None && top.try_fold_list(item, goto, fold)? {
                             #[cfg(feature = "verification-tests")]
                             verification::reduced(rule);
                             continue;
@@ -3787,15 +3651,8 @@ impl<
                     info.len,
                 )?;
                 top.state_stack.truncate(depth);
-                if let Err(source) = Self::apply_reduction(
-                    top,
-                    rule,
-                    goto,
-                    reduced_location,
-                    #[cfg(feature = "tree")]
-                    (info.lhs, info.len),
-                )
-                .separate()?
+                if let Err(source) =
+                    Self::apply_reduction(top, rule, goto, reduced_location).separate()?
                 {
                     self.next_input_index = index;
                     return Err(Failure::Syntax(self.eager_error(
@@ -3816,7 +3673,6 @@ impl<
     // Nonempty reductions consume the preceding goto immediately, so validation
     // needs just a cursor into the real stack and one pending state. Leave
     // epsilon, complicated error shifts and failed validation to the planner.
-    #[cfg(not(feature = "tree"))]
     #[inline(always)]
     fn feed_recoverable(
         &mut self,
@@ -3942,7 +3798,6 @@ impl<
 
     // With recovery the caller already proved that this token can shift.
     // Commit each transition directly to the active stacks.
-    #[cfg(not(feature = "tree"))]
     #[inline(always)]
     fn feed_direct<const SINGLE: bool>(
         &mut self,
@@ -3978,7 +3833,6 @@ impl<
         }
     }
 
-    #[cfg(not(feature = "tree"))]
     #[inline(always)]
     fn drive_direct<const SINGLE: bool, const STREAM: bool, S: PayloadStack<Data>>(
         &mut self,
@@ -4326,12 +4180,11 @@ impl<
                             self.tables.rule(fold.rule().unwrap() as usize).len,
                         )?;
                     }
-                    crate::parser::fold::apply::<P, Data>(
+                    crate::parser::fold::apply(
                         states,
                         values,
                         locations,
                         &mut top.empty_locations,
-                        self.tables,
                         target,
                         fold,
                     )?;
@@ -4635,7 +4488,6 @@ impl<
                 self.invalid_context_error(TerminalSymbol::Terminal(term), location),
             ));
         };
-        #[cfg(not(feature = "tree"))]
         if P::HAS_CONFLICTS
             && !P::ERROR_USED
             && !Data::HAS_MERGES
@@ -4783,8 +4635,8 @@ impl<
                 class,
                 location,
             };
-            let payload = (shift.push || cfg!(feature = "tree")).then(|| input.term.clone());
-            let next = self.shift_node_for_terminal(
+            let payload = shift.push.then(|| input.term.clone());
+            let next = self.pool.shift_terminal::<P>(
                 node,
                 fold,
                 shift,
@@ -4796,7 +4648,8 @@ impl<
             next
         } else {
             self.buffer_start_index = self.next_input_index + 1;
-            self.shift_node_for_terminal(node, fold, shift, offset, Some(term), location)?
+            self.pool
+                .shift_terminal::<P>(node, fold, shift, offset, Some(term), location)?
         };
         self.active.as_mut().unwrap().node = next;
         self.next_input_index += 1;
@@ -4852,7 +4705,7 @@ impl<
                 if !P::HAS_CONFLICTS || self.checkpoints.is_empty() =>
             {
                 let input = current_input.take().unwrap();
-                branch.node = self.shift_node_for_terminal(
+                branch.node = self.pool.shift_terminal::<P>(
                     branch.node,
                     fold,
                     target,
@@ -5312,7 +5165,6 @@ impl<
         P::NonTerm: core::fmt::Debug,
     {
         self.restore_columns()?;
-        #[cfg(not(feature = "tree"))]
         if !P::HAS_CONFLICTS && !Data::HAS_MERGES && Data::ELIDE_NOOP_LOCATION_STACK {
             if let (Some(direct), Some(branch)) = (P::DIRECT, self.active.as_mut()) {
                 let top = self.pool.node_mut(branch.node);
@@ -5603,15 +5455,12 @@ impl<
         Ok(value)
     }
 
-    /// Extract the start symbol semantic value immediately below the shifted `EOF` slot.
+    /// Extract the start value, skipping the EOF slot when present.
     fn take_start_value_after_eof(&mut self, mut node: NodeId) -> AllocResult<Start::StartType>
     where
         Data: Clone,
     {
-        // First skip the 1 shifted `EOF` element.
-        let mut to_skip = usize::from(
-            !Data::ELIDE_NOOP_LOCATION_STACK || Data::HAS_MERGES || cfg!(feature = "tree"),
-        );
+        let mut to_skip = usize::from(Self::STORE_EOF);
         let start_data = loop {
             // EOF can live in a child of a still-pinned stack segment. Never pop
             // through a shared boundary while another result may need that prefix.

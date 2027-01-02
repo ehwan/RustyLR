@@ -272,6 +272,6 @@ The final application must provide a global allocator for `alloc`. Parser stacks
 
 Regenerate any checked-in parsers with a [compatible generator](rusty_lr_executable/README.md#upgrading-an-existing-parser). In a `#![no_std]` crate, add `extern crate alloc;` at the crate root if your grammar or actions import types such as `alloc::vec::Vec`.
 
-The CLI, procedural macros and build scripts run on the host. For `lr1!`, add `features = ["derive"]` to the dependency above. For `build.rs`, enable `build` only under `[build-dependencies]`. Both `build` and `tree` enable `std`, even with `default-features = false`. Check that other dependencies do not enable `std` for the target runtime.
+The CLI, procedural macros and build scripts run on the host. For `lr1!`, add `features = ["derive"]` to the dependency above. For `build.rs`, enable `build` only under `[build-dependencies]`. The `build` feature enables `std`, even with `default-features = false`. Check that other dependencies do not enable `std` for the target runtime.
 
 The [`no_std` example](example/no_std) uses both generation methods and tests error recovery and multiple results.

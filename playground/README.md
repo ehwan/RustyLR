@@ -222,7 +222,7 @@ Try **Guided → List folding** with `(a)(a)(a)`. After reducing `Item`, the par
 
 In this example, the packed input driver uses ordinary reductions between items (`direct input`). At EOF, `parse_all()` and `accept_all()` use the planner, which can fold the last item. The short EOF path for `parse()` uses ordinary reductions (`direct EOF`). The `size` build omits the packed driver. An explicit location type can still allow list folds. For example, add `%location custom::Span;` to this grammar and run `(a)(a)` at `size` in batch mode. The two folds occur at positions 3 and 6. The Playground never evaluates the Rust type.
 
-Replay assumes the default runtime without the `tree` feature and successful actions. **All paths** shows plain table reductions. Planning modes check the item and list transitions, separator width and saved list state. With conflicts, `%merge` or `error`, an eligible reduction is labeled `fold unknown` and counted as a reduction. The syntax trace cannot establish ownership of the runtime stack in those cases.
+Replay assumes that Rust actions succeed. **All paths** shows plain table reductions. Planning modes check the item and list transitions, separator width and saved list state. With conflicts, `%merge` or `error`, an eligible reduction is labeled `fold unknown` and counted as a reduction. The syntax trace cannot establish ownership of the runtime stack in those cases.
 
 ### Inspect the tables
 
