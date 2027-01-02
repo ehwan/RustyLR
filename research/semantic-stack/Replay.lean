@@ -2,6 +2,9 @@ import RustyLR.Stack
 import Lean.Util.CollectAxioms
 import Lean.Elab.Command
 
+/-! Audit reduction soundness before decoding the stack plan. Replay a
+    reduction with incoming unit edges and check that changing which
+    arguments push values invalidates the evidence. -/
 open Lean RustyLR SemanticStack GrammarEvidence
 
 run_cmd do
@@ -26,7 +29,7 @@ abbrev Result := Except String
 
 def shift (row : Encoding.State) (t : Encoding.Symbol) : Result Encoding.Shift := do
   let some edge := row.shifts.find? (·.term == t) | throw "missing shift"
-  unless row.chain.isNone && edge.fold == #[0,0,0] do throw "unsupported shift"
+  unless row.chain.isNone && edge.fold == #[0, 0, 0] do throw "unsupported shift"
   return edge
 
 def row (states : Array Encoding.State) (i : Nat) : Result Encoding.State := do
@@ -45,19 +48,19 @@ def units (e : Evidence) (caller : Encoding.State) (digit target : Nat)
   let rules := Normalization.productions e.source.ir
   let mut symbol := digit
   let mut steps := #[]
-  for _ in [:e.reference.size+1] do
+  for _ in [:e.reference.size + 1] do
     let some edge := caller.gotos.find? (·.nt == symbol) | throw "missing reference goto"
-    unless edge.push && edge.fold == #[0,0,0] do throw "unexpected reference shortcut"
-    if 4 * symbol == target then return (steps.toList,edge.dst)
+    unless edge.push && edge.fold == #[0, 0, 0] do throw "unexpected reference shortcut"
+    if 4 * symbol == target then return (steps.toList, edge.dst)
     let s ← row e.reference edge.dst
     let some id := s.reductions[0]?.bind (·.rules[0]?) | throw "missing unit"
     for t in look do reduction s id t
-    let some (lhs,p) := rules[id]? | throw "missing production"
+    let some (lhs, p) := rules[id]? | throw "missing production"
     let #[x] := p.rhs | throw "non-unit alternative"
     let nt := e.source.ir.nts[lhs]!
     unless x.sym == 4 * symbol && x.steps.isEmpty && !p.required && nt.merge.isNone do
       throw "unsupported unit"
-    steps := steps.push (p.action,nt.ty.map (·,nt.boxed))
+    steps := steps.push (p.action, nt.ty.map (·, nt.boxed))
     symbol := lhs
   throw "reference unit cycle"
 
@@ -101,8 +104,8 @@ def selected (e : Evidence) (pair digit : Nat) : Result (Plan × Plan) := do
   for entry in e.plans do
     let some (_, p) := rules[entry.rule]? | throw "unknown rule"
     unless entry.inOrder p.rhs.size do throw "occurrence order"
-  let #[a,b] := e.plans | throw "expected two plans"
-  return (a.plan,b.plan)
+  let #[a, b] := e.plans | throw "expected two plans"
+  return (a.plan, b.plan)
 
 /-- Trace the three incoming edges from the virtual start. For 'z',
     Digit's opaque action runs first and its goto carries the push bit.
@@ -115,7 +118,7 @@ def replay (e : Evidence) : Result Sample := do
   let some ty := nt.ty | throw "missing Pair type"
   let #[pair] := nt.rules | throw "expected Pair"
   let some digit := g.ir.nts.findIdx? (·.name == "Digit") | throw "missing Digit"
-  let #[numberRule,custom] := g.ir.nts[digit]!.rules | throw "expected two Digit rules"
+  let #[numberRule, custom] := g.ir.nts[digit]!.rules | throw "expected two Digit rules"
   let #[num] := numberRule.rhs | throw "expected numeric unit"
   let #[ch] := custom.rhs | throw "expected custom unit"
   let t := Normalization.tagged num.sym
@@ -126,20 +129,20 @@ def replay (e : Evidence) : Result Sample := do
       g.ir.nts[digit]!.ty == some g.tokenType && !g.tokenBoxed && !g.ir.nts[digit]!.boxed do
     throw "unsupported fixture"
   let (pairPlan, digitPlan) ← selected e (rule start 0) (rule digit 1)
-  let mut before := (← shift (← row e.reference 0) (3,0)).dst
-  let mut atState := (← shift (← row e.table 0) (3,0)).dst
+  let mut before := (← shift (← row e.reference 0) (3, 0)).dst
+  let mut atState := (← shift (← row e.table 0) (3, 0)).dst
   let initial ← row e.table atState
   let some result := initial.gotos.find? (·.nt == start) | throw "missing Pair goto"
-  unless result.push && stores pairPlan (ty,nt.boxed) result.push do throw "Pair store"
-  let _ ← shift (← row e.table result.dst) (2,0)
+  unless result.push && stores pairPlan (ty, nt.boxed) result.push do throw "Pair store"
+  let _ ← shift (← row e.table result.dst) (2, 0)
   let mut sites := #[]
   let mut args := []
   let mut letters := []
   for x in pair.rhs, i in [:pair.rhs.size] do
     let s ← row e.table atState
     let original ← row e.reference before
-    let looks := if i + 1 == pair.rhs.size then [(2,0)] else [t,z]
-    let (steps,next) ← units e original digit x.sym looks
+    let looks := if i + 1 == pair.rhs.size then [(2, 0)] else [t, z]
+    let (steps, next) ← units e original digit x.sym looks
     let number ← shift s t
     let letter ← shift s z
     for look in looks do
@@ -147,20 +150,20 @@ def replay (e : Evidence) : Result Sample := do
       reduction (← row e.reference (← shift original z).dst) (rule digit 1) look
       reduction (← row e.table letter.dst) (rule digit 1) look
     let some after := s.gotos.find? (·.nt == digit) | throw "missing Digit goto"
-    unless after.dst == number.dst && after.fold == #[0,0,0] do throw "wrong destination"
-    unless stores digitPlan (g.tokenType,false) after.push do throw "Digit store"
+    unless after.dst == number.dst && after.fold == #[0, 0, 0] do throw "wrong destination"
+    unless stores digitPlan (g.tokenType, false) after.push do throw "Digit store"
     validate k [← argument g custom 0 [] letter.push] digitPlan
-    let all := (numberRule.action,some (g.tokenType,false)) :: steps
+    let all := (numberRule.action, some (g.tokenType, false)) :: steps
     args := (← argument g pair i all number.push) :: args
     letters := (← argument g pair i steps after.push) :: letters
     before := next
-    sites := sites.push ⟨atState,t,z,digit⟩
+    sites := sites.push ⟨atState, t, z, digit⟩
     atState := number.dst
-  reduction (← row e.reference before) (rule start 0) (2,0)
-  reduction (← row e.table atState) (rule start 0) (2,0)
+  reduction (← row e.reference before) (rule start 0) (2, 0)
+  reduction (← row e.table atState) (rule start 0) (2, 0)
   validate k args pairPlan
   validate k letters pairPlan
-  return ⟨sites,args⟩
+  return ⟨sites, args⟩
 
 def flipPush (e : Evidence) (site : Site) (onGoto : Bool) : Evidence :=
   let states := e.table.modify site.state fun s =>
@@ -182,8 +185,9 @@ def main : IO Unit := do
   let e : Evidence ← IO.ofExcept (Json.parse input >>= fromJson?)
   IO.ofExcept (Values.check e.source {e.source with terminals := e.terminals})
   let sample ← IO.ofExcept (replay e)
-  IO.println s!"Accepted unit counts {sample.args.reverse.map (·.steps.length)} with push bits {sample.args.reverse.map (·.push)}"
-  let #[a,b] := e.plans | throw (IO.userError "expected two plans")
+  let args := sample.args.reverse
+  IO.println s!"Accepted unit counts {args.map (·.steps.length)} with push bits {args.map (·.push)}"
+  let #[a, b] := e.plans | throw (IO.userError "expected two plans")
   let pairPlan := a.plan
   let digitPlan := b.plan
   let pair := fun p => replay {e with plans := #[{a with plan := p}, b]}
@@ -197,13 +201,13 @@ def main : IO Unit := do
   reject "missing input to discarded Digit" "unit payload"
     (replay (flipPush e {middle with term := middle.letter} false))
   let rhs :: rest := sample.args | throw (IO.userError "no RHS")
-  let lost := {rhs with steps := rhs.steps ++ [("None",none)], push := false}
+  let lost := {rhs with steps := rhs.steps ++ [("None", none)], push := false}
   let verify := fun a => validate (e.location, false) (a :: rest) pairPlan
   reject "missing rhs after consistent discard" "value extraction" (verify lost)
   reject "resurrected rhs" "unit payload"
-    (verify {rhs with steps := lost.steps ++ [("Identity(0)",some rhs.input)]})
+    (verify {rhs with steps := lost.steps ++ [("Identity(0)", some rhs.input)]})
   reject "boxed rhs" "unit payload"
-    (verify {rhs with input := (rhs.input.1,true)})
+    (verify {rhs with input := (rhs.input.1, true)})
   reject "wrong unit location source" "unit location"
     (digit {digitPlan with moved := false})
   reject "unconditional Digit store" "Digit store" (digit e.unguarded)
@@ -222,7 +226,7 @@ def main : IO Unit := do
 
   -- Changes to the emitter/Lean interface, separate from the 19 semantic cases.
   reject "missing custom plan" "custom plan coverage" (replay {e with plans := #[a]})
-  reject "duplicate custom plan" "custom plan coverage" (replay {e with plans := #[a,a,b]})
+  reject "duplicate custom plan" "custom plan coverage" (replay {e with plans := #[a, a, b]})
   reject "wrong production" "custom plan coverage"
     (replay {e with plans := #[a, {b with rule := b.rule - 1}]})
   reject "swapped occurrence IDs" "occurrence order"

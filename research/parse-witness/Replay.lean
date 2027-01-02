@@ -13,7 +13,8 @@ def pick (ms : List Move) (slots : List Nat) : Option (Move × List Nat) :=
   | _ :: _ :: _, [] => none
   | _ :: _ :: _, i :: js => ms[i]?.map (fun m => (m, js))
 
-theorem pick_mem {ms slots m rest} (ok : pick ms slots = some (m, rest)) :
+theorem pick_mem {ms : List Move} {slots : List Nat} {m : Move} {rest : List Nat}
+    (ok : pick ms slots = some (m, rest)) :
     m ∈ ms := by
   unfold pick at ok
   split at ok
@@ -29,7 +30,7 @@ theorem pick_mem {ms slots m rest} (ok : pick ms slots = some (m, rest)) :
 -- Only "some" is evidence. Failure here must never prove rejection.
 def replay (t : Machine) : Nat → Config → List Nat → Option Trace
   | 0, _, _ => none
-  | n+1, c, js =>
+  | n + 1, c, js =>
     if accepted c then if js.isEmpty then some [] else none
     else match pick (order (moves t c)) js with
       | none => none
@@ -38,10 +39,12 @@ def replay (t : Machine) : Nat → Config → List Nat → Option Trace
         | none => none
         | some d => (replay t n d rest).map (m :: ·)
 
-theorem replay_sound {t n c js tr} (ok : replay t n c js = some tr) :
+theorem replay_sound {t : Machine} {n : Nat} {c : Config} {js : List Nat} {tr : Trace}
+    (ok : replay t n c js = some tr) :
     Exec t c tr := by
   induction n generalizing c js tr with
-  | zero => simp [replay] at ok
+  | zero =>
+    simp [replay] at ok
   | succ n ih =>
     rw [replay] at ok
     split at ok
@@ -63,19 +66,26 @@ theorem replay_sound {t n c js tr} (ok : replay t n c js = some tr) :
 -- A suffix with two occurrences of the same epsilon reduction before EOF.
 def suffix : Machine where
   lookup q _ :=
-    if q.1 == 0 then { plan := { rules := [7,7] } }
-    else { plan := { shift := true }, edge := some ⟨(2,0), none⟩ }
-  rule _ := some (0,0)
+    if q.1 == 0 then { plan := { rules := [7, 7] } }
+    else { plan := { shift := true }, edge := some ⟨(2, 0), none⟩ }
+  rule _ := some (0, 0)
   goto _ _ := some 1
 
-def atEOF : Config := ⟨[(0,0)], [1], []⟩
-example : replay suffix 3 atEOF [0] = some [.reduce 7, .shift] := by decide
-example : replay suffix 3 atEOF [1] = some [.reduce 7, .shift] := by decide
-example : paths suffix 3 atEOF = [[.reduce 7, .shift], [.reduce 7, .shift]] := by decide
-example : replay suffix 3 atEOF [] = none := by decide
-example : replay suffix 3 atEOF [2] = none := by decide
-example : replay suffix 3 atEOF [0,1] = none := by decide
-example : replay suffix 2 atEOF [1] = none := by decide
+def atEOF : Config := ⟨[(0, 0)], [1], []⟩
+example : replay suffix 3 atEOF [0] = some [.reduce 7, .shift] := by
+  decide
+example : replay suffix 3 atEOF [1] = some [.reduce 7, .shift] := by
+  decide
+example : paths suffix 3 atEOF = [[.reduce 7, .shift], [.reduce 7, .shift]] := by
+  decide
+example : replay suffix 3 atEOF [] = none := by
+  decide
+example : replay suffix 3 atEOF [2] = none := by
+  decide
+example : replay suffix 3 atEOF [0, 1] = none := by
+  decide
+example : replay suffix 2 atEOF [1] = none := by
+  decide
 
 #print axioms replay_sound
 end RustyLR.DFS.ResultProbe

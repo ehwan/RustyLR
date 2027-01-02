@@ -5,9 +5,9 @@ import RustyLR.FrontendModel
 open Lean RustyLR
 
 def main (args : List String) : IO Unit := do
-  let [file,data,stamp] := args | throw (IO.userError "expected CERT MODEL.lean MODEL.id")
+  let [file, data, stamp] := args | throw (IO.userError "expected CERT MODEL.lean MODEL.id")
   let json ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
-  let s ← IO.ofExcept (Path.load (← IO.ofExcept (Generator.decode json)) ⟨0,"patterns",[]⟩)
+  let s ← IO.ofExcept (Path.load (← IO.ofExcept (Generator.decode json)) ⟨0, "patterns", []⟩)
   let m := Frontend.project s
   unless m.matchesSession s do throw (IO.userError "cannot encode this grammar parser")
   -- A Lean source dependency also invalidates Lake's cache when only the

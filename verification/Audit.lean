@@ -4,12 +4,14 @@ import RustyLR.RecoverySnapshot
 
 open Lean RustyLR.Generator
 
--- Audit the public results in the actual imported artifacts. In particular,
--- a proof containing a hole would introduce sorryAx.
+/-! Audit the public results in the imported artifacts. Collect each
+    result's transitive axiom dependencies so a hole in a helper proof
+    also fails the audit through sorryAx. -/
 run_cmd do
   let proofs := #[``RustyLR.Generation.paths_sound, ``RustyLR.Generation.verify_sound,
     ``RustyLR.Tables.check_sound, ``RustyLR.Tables.compose,
-    ``RustyLR.Lookahead.guards_sound, ``RustyLR.Lookahead.quotient, ``RustyLR.Lookahead.Sharing.sound, ``RustyLR.Early.permits_sound,
+    ``RustyLR.Lookahead.guards_sound, ``RustyLR.Lookahead.quotient,
+    ``RustyLR.Lookahead.Sharing.sound, ``RustyLR.Early.permits_sound,
     ``RustyLR.Lookahead.Model.pred_goto, ``RustyLR.Lookahead.Model.pred_shift,
     ``RustyLR.Lookahead.same_order, ``RustyLR.Lookahead.check_sound, ``RustyLR.Lookahead.same_plans,
     ``RustyLR.Lookahead.same_reports, ``RustyLR.Lookahead.same_runs,
@@ -159,7 +161,8 @@ run_cmd do
     ``RustyLR.Queries.Engine.unwind_iff, ``RustyLR.Queries.Engine.retry_iff, ``RustyLR.Queries.Engine.live_iff,
     ``RustyLR.Queries.Engine.live_compact, ``RustyLR.Queries.Engine.Ready.compact,
     ``RustyLR.Queries.Engine.compact, ``RustyLR.Queries.Engine.same_scope,
-    ``RustyLR.Queries.Engine.expected_iff, ``RustyLR.Queries.Engine.report_iff, ``RustyLR.Queries.Engine.normalized,
+    ``RustyLR.Queries.Engine.expected_iff, ``RustyLR.Queries.Engine.report_iff,
+    ``RustyLR.Queries.Engine.normalized,
     ``RustyLR.Queries.Engine.feed_iff, ``RustyLR.Queries.Engine.ordinary_iff,
     ``RustyLR.Queries.Engine.literal_iff, ``RustyLR.Queries.Engine.accept_iff,
     ``RustyLR.Queries.Engine.completion_requires_shift, ``RustyLR.Queries.Engine.special,
@@ -189,7 +192,8 @@ run_cmd do
     ``RustyLR.Queries.Engine.diagnostic_spec,
     ``RustyLR.Queries.local_depth, ``RustyLR.Queries.depth,
     ``RustyLR.Queries.Generated.valid, ``RustyLR.Queries.exact_queries, ``RustyLR.Queries.recognizes,
-    ``RustyLR.Queries.route, ``RustyLR.Queries.corresponds, ``RustyLR.Queries.raw_shifts, ``RustyLR.Queries.verify_sound,
+    ``RustyLR.Queries.route, ``RustyLR.Queries.corresponds,
+    ``RustyLR.Queries.raw_shifts, ``RustyLR.Queries.verify_sound,
     ``RustyLR.Counted.probe_sound, ``RustyLR.Counted.miss_sound,
     ``RustyLR.Counted.advance_sound, ``RustyLR.Counted.resume_sound,
     ``RustyLR.Counted.stopped, ``RustyLR.Counted.verifyRows_sound,
@@ -250,6 +254,7 @@ run_cmd do
     ``RustyLR.Suffix.PairCertified.sameInputCount,
     ``RustyLR.Suffix.sameAcceptance, ``RustyLR.Suffix.verify_sound,
     ``Emission.linked_sound, ``validate_sound, ``validateDepth_erase, ``validateDepth_sound]
+
   for name in proofs do
     for ax in ← collectAxioms name do
       unless #[``propext, ``Classical.choice, ``Quot.sound].contains ax do

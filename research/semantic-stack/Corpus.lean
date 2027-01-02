@@ -1,7 +1,7 @@
 import RustyLR.GeneratorHeader
 import RustyLR.Stack
 
-/- Run the same plan checker as the generator tests against each grammar
+/-! Run the same plan checker as the generator tests against each grammar
    and optimization mode. Replay.lean also exercises incoming unit edges. -/
 open Lean RustyLR
 

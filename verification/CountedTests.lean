@@ -5,10 +5,10 @@ open Lean RustyLR RustyLR.Path RustyLR.CountedPaths
 /-- Exercise the internal boundaries with a retained two-digit field.
     A forged report alone would only test the final comparison. -/
 def exercise (records : Generator.Records) : Except String Unit := do
-  let i : Input := ⟨0,"u8",[49,50,59]⟩
+  let i : Input := ⟨0, "u8", [49, 50, 59]⟩
   let s ← Path.load records i
   let some p := s.emission.counted | throw "expected counted plan"
-  let tr ← Path.check s i ⟨1,0,[]⟩ 10000
+  let tr ← Path.check s i ⟨1, 0, []⟩ 10000
   let root := i.root s.emission
   let outside ← next s p root 0 tr
   let c := outside.state
@@ -18,12 +18,12 @@ def exercise (records : Generator.Records) : Except String Unit := do
   let d := x.state
   let width := s.emission.payload.width
   let exit ← Counted.live p f.exit
-  let word := fun row k => row*width+k
+  let word := fun row k => row * width + k
   let change := fun row k => {p with actions := p.actions.modify (word row k) (· + 1)}
-  unless v.kept == some [0,1] && v.rows == [f.early,f.openRow] && f.min == 2 &&
+  unless v.kept == some [0, 1] && v.rows == [f.early, f.openRow] && f.min == 2 &&
       f.key != v.look && Counted.verifyRows p width f do throw "wrong retained field"
-  for (row,k) in [(x.segment.row,f.key), (f.early,f.key), (f.openRow,f.key),
-      (exit,f.key), (f.early,v.look), (f.openRow,v.look), (exit,v.look)] do
+  for (row, k) in [(x.segment.row, f.key), (f.early, f.key), (f.openRow, f.key),
+      (exit, f.key), (f.early, v.look), (f.openRow, v.look), (exit, v.look)] do
     if Counted.verifyRows (change row k) width f then throw "accepted a damaged phase row"
   if Counted.verifyRows p width {f with min := 1} then
     throw "accepted distinct early and open rows for a minimum of one"
