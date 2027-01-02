@@ -27,6 +27,8 @@ builder = ["std"]
 diagnostic-replay = ["builder"]
 # Enable opt-in evidence collection for verified parser generation.
 verification = ["builder"]
+# Collect syntax choices without linking the generator or requiring std.
+witness = []
 # Observe private DFS storage from the separate verification/recovery workspace.
 verification-tests = ["std"]
 tree = ["std", "dep:termtree"]

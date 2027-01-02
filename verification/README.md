@@ -79,6 +79,9 @@ target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
 * **Generation** sends the complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. Optimized builds using `--require-unique` send their `none` reference in the same invocation. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
 
+To check an individual parse on a chosen input, use
+[`rustylr-check --check-path`](Paths.md). This reuses the exported certificate.
+
 ### Optional logical stack bound
 
 Run the standalone checker on a complete certificate to bound logical

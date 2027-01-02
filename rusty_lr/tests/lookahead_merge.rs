@@ -216,6 +216,135 @@ fn separate_conflict_keeps_lazy_order_rejection_and_duplicates() {
     }
 }
 
+#[cfg(feature = "witness")]
+#[test]
+fn witnesses_follow_live_actions_without_replaying_rust() {
+    use rusty_lr::parser::nondeterministic::WitnessError;
+    let mut ctx = alternatives::SContext::new();
+    let mut first_only = ctx.parse_all_with_witness("w!").unwrap();
+    assert_eq!(CALLS.take(), ['A', 'B']);
+    let first = first_only.next().unwrap().unwrap();
+    assert_eq!(first.value, 7);
+    assert_eq!(
+        first.witness.to_string(),
+        r#"{"version":1,"start":0,"slots":[1]}"#
+    );
+    drop(first_only);
+    assert!(CALLS.take().is_empty());
+
+    let word = "w!01234567";
+    for split in 0..=word.len() {
+        ctx.reset();
+        ctx.begin_witness().unwrap();
+        let (prefix, suffix) = word.split_at(split);
+        ctx.feed_many(prefix).unwrap();
+        ctx.feed_many("").unwrap();
+        let mut answers = ctx.parse_all_with_witness(suffix).unwrap();
+        ctx.reset();
+        let first = answers.next().unwrap().unwrap();
+        assert_eq!(first.value, 7);
+        assert_eq!(first.witness.slots, [1]);
+        assert_eq!(CALLS.take(), ['A', 'B'], "split at {split}");
+        let second = answers.next().unwrap().unwrap();
+        assert_eq!(second.value, 7);
+        assert_eq!(second.witness.slots, [2]);
+        assert_eq!(CALLS.take(), ['C']);
+        assert!(answers.next().is_none());
+    }
+    ctx.feed('w').unwrap();
+    assert!(matches!(
+        ctx.begin_witness(),
+        Err(WitnessError::MissingPrefix)
+    ));
+    assert!(matches!(
+        recovered::SContext::new().begin_witness(),
+        Err(WitnessError::Recovery)
+    ));
+    assert!(matches!(
+        semantic_merge::SContext::new().begin_witness(),
+        Err(WitnessError::Merge)
+    ));
+}
+
+#[cfg(feature = "witness")]
+mod strict {
+    use rusty_lr::parser::nondeterministic::WitnessError;
+    use std::error::Error;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %allow reduce_reduce_conflict('!');
+        S(u8): 'a' error 'b' {{ 0 }} | 'a' 'b' {{ 1 }}
+             | A '!' error 'b' {{ 2 }} | B '!' error 'b' {{ 3 }}
+             | A '!' 'x' {{ 4 }} | B '!' 'x' {{ 5 }};
+        A: 'w';
+        B: 'w';
+    }
+
+    mod merged {
+        rusty_lr::lr1! {
+            %tokentype char;
+            %start T;
+            %merge T { lhs + rhs };
+            T(usize): 'a' {{1}} | error 'a' {{2}};
+        }
+    }
+
+    #[test]
+    fn strict_recording_never_repairs_a_word_and_reset_restores_recovery() {
+        assert!(matches!(
+            merged::TContext::new().begin_witness(),
+            Err(WitnessError::Merge)
+        ));
+        for word in ["a?b", "w!?b"] {
+            let mut ctx = SContext::new();
+            ctx.begin_strict_witness().unwrap();
+            let err = ctx.parse_with_witness(word).unwrap_err();
+            let WitnessError::Parse(inner) = &err else {
+                panic!("expected a syntax error");
+            };
+            assert_eq!(err.to_string(), inner.to_string());
+            assert_eq!(
+                err.source().map(ToString::to_string),
+                inner.source().map(ToString::to_string)
+            );
+            ctx.reset();
+            assert!(matches!(ctx.begin_witness(), Err(WitnessError::Recovery)));
+            assert!(ctx.parse(word).is_ok());
+        }
+        let mut ctx = SContext::new();
+        ctx.begin_strict_witness().unwrap();
+        ctx.feed_many("w!").unwrap();
+        // Single feeds cannot prune either branch by previewing '?'.
+        let mut broken = ctx.try_clone().unwrap();
+        let mut second = ctx.try_clone().unwrap();
+        assert!(second.try_discard_branch().unwrap());
+        let error = broken.feed('?').unwrap_err().into_syntax().unwrap();
+        assert_eq!(error.input_index, 2);
+        assert_eq!(second.parse_with_witness("x").unwrap().value, 5);
+        let results = ctx
+            .parse_all_with_witness("x")
+            .unwrap()
+            .map(|a| {
+                let a = a.unwrap();
+                (a.value, a.witness.slots)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(results, [(4, vec![0]), (5, vec![1])]);
+        let mut ctx = SContext::new();
+        ctx.feed('a').unwrap();
+        assert!(matches!(
+            ctx.begin_witness(),
+            Err(WitnessError::MissingPrefix)
+        ));
+        assert!(matches!(
+            ctx.begin_strict_witness(),
+            Err(WitnessError::MissingPrefix)
+        ));
+    }
+}
+
 mod nullable {
     rusty_lr::lr1! {
         %tokentype char;

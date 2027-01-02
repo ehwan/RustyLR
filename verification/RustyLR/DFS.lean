@@ -125,6 +125,35 @@ def transition (t : Machine) (c : Config) (m : Move) : Option Config := do
 def child (t : Machine) (c : Config) (m : Move) : Config :=
   (transition t c m).getD ⟨[],c.input,[]⟩
 
+/-- A successful transition records one move and only a shift consumes input. -/
+theorem recorded {t : Machine} {m c} (ok : (transition t c m).isSome = true) :
+    let next := child t c m
+    next.history = m :: c.history ∧
+    next.input = (if m = .shift then c.input.tail else c.input) ∧
+    transition t {c with history := []} m = some {next with history := [m]} := by
+  rcases c with ⟨_|⟨q,qs⟩,_|⟨a,as⟩,h⟩ <;> try solve | simp [transition] at ok
+  cases m with
+  | reduce id =>
+    cases rule : t.rule id with
+    | none => simp [transition,rule] at ok
+    | some arg =>
+      obtain ⟨lhs,n⟩ := arg
+      simp only [child,transition,rule,bind,Option.bind] at ok ⊢
+      split at ok
+      · rename_i s _ drop
+        cases go : t.goto s lhs <;> simp [drop,go] at ok ⊢
+      · contradiction
+  | shift =>
+    cases edge : (t.lookup q a).edge with
+    | none => simp [transition,edge] at ok
+    | some e =>
+      cases append : e.append with
+      | none => simp [child,transition,edge,append]
+      | some n =>
+        by_cases hit : (List.drop n (q::qs)).head? = some e.target <;>
+          simp [child,transition,edge,append,guard,hit,-List.head?_drop] at ok ⊢
+        contradiction
+
 /-- The reference traverses every sibling in order. Depth is a proof
     parameter. A cutoff alone is never evidence of rejection. -/
 def paths (t : Machine) : Nat → Config → List Trace

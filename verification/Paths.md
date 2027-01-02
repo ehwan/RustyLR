@@ -1,0 +1,78 @@
+# Checking a parse result
+
+A **syntax path** is one accepting occurrence in a fixed decoded LR table,
+after precedence and priority decisions. A path witness records only the
+choices. The consumer supplies the generator certificate, start symbol and
+input independently. The checker runs no Rust callbacks.
+
+## Check one path
+
+[Build the checker and CLI](README.md#verify-a-grammar), then run from the repository root.
+
+```sh
+out=target/certificates
+mkdir -p "$out"
+printf '%s\n' '%%' '%tokentype char;' '%start S;' "S: A | B; A: 'λ'; B: 'λ';" > "$out/choice.rustylr"
+target/debug/rustylr --emit-certificate "$out/choice.json" "$out/choice.rustylr" "$out/choice.rs"
+printf '%s\n' '{"start":0,"kind":"char","tokens":[955]}' > "$out/input.json"
+printf '%s\n' '{"version":1,"start":0,"slots":[1]}' > "$out/path.json"
+"$RUSTYLR_CHECKER" --check-path "$out/choice.json" "$out/input.json" "$out/path.json"
+```
+
+Expect `Certified syntax path`. Slot 0 also succeeds. Slot 2, no slot,
+or another slot after the first one fails. An unambiguous input can still
+need a choice when a competing branch fails later.
+
+Use zero-based declaration order for `start`. Omit the virtual start and
+EOF from `tokens`. Choose the input kind for the grammar.
+
+| Kind | Token representation |
+|---|---|
+| `char` | Unicode scalar values |
+| `u8` | Integers from 0 to 255 |
+| `patterns` | For a custom token type, the zero-based index of the first matching pattern, or the number of patterns for fallback |
+
+For custom tokens the claim concerns the supplied pattern winners. It
+does not establish that an actual Rust token has those matches. Use
+[`--verify-certificate`](README.md#verify-a-grammar) to check the certificate
+against the source and generated file. Select the exact build whose choices
+you want to check. A witness can work on multiple inputs or builds when its
+choices are legal on each. It does not authenticate a file or an execution.
+
+## Recording in Rust
+
+Enable [runtime recording](../RUNTIME.md#recording-syntax-witnesses) to produce
+the witness file directly. Only the chosen slots are stored. A checkpoint
+saves the length before the fork. Resumption discards the abandoned suffix
+and searches strictly after the slot previously tried, even for equal rule
+IDs. Look up the original row when committing the move, since prediction
+may already have removed some or all of its siblings. Queries add no choices.
+
+The recorder shares a single vector between nested live prefixes. Producing
+an answer copies the vector while more work is pending and moves it on the
+last branch. A failure to allocate a copy is a search failure. Never treat
+an iterator error or a caller's early stop as evidence of exhaustion.
+
+## Evidence and limits
+
+The [checker](RustyLR/Path.lean) validates the complete version 4 generator
+certificate and keeps its decoded machine. At each competing cell, consume
+one zero-based index into [DFS order](RustyLR/DFS.lean), including a shift
+in its preferred position. Count every slot before preview pruning, even
+when two slots have identical moves. Recompute all forced actions.
+The path must consume exactly the framed word and all choices.
+
+`Path.check_sound` proves that a successful check yields the specified
+occurrence and membership of the original token identities in the grammar.
+`Occurrence.replay` proves the converse for a legal occurrence with enough
+steps. This is a syntax claim. It does not establish a particular source
+tree, a Rust return value, recovery, merge semantics, or a result's rank.
+
+The default limit is 1,000,000 steps including the final acceptance check.
+Append `--steps N` to change it. Only exit status 0 certifies the claim.
+Exit 1 reports a failed check, including exhaustion of the step limit.
+A limit or invalid path gives no evidence of rejection of the input.
+Exit 2 indicates incorrect usage.
+
+Run `python3 -B verification/paths.py target/debug/rustylr` for the
+[kernel examples](PathTests.lean) and replay tests on generated certificates.
