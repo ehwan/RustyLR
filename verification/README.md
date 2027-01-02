@@ -236,6 +236,7 @@ must use the checked rows and production metadata.
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |
 | [Counted repetitions](Encoding.md#counted-repetitions) | Replay bounded fields against the ordinary LR rows and check the compact actions, gotos, counter transitions and ordered values. |
 | [Syntax recognition](Grammar.md#syntax-recognition) | Check equality of the unfiltered grammar languages and preservation of success and failure under the declared conflict policy for every start and finite input. |
+| [Optional path comparison](Paths.md#compare-syntax-paths-for-every-input) | Prove equal syntax path counts across builds for every input, including ambiguous words, and compare ordered builder choices. |
 | [Optional uniqueness](Uniqueness.md) | Exclude simultaneous successes at each first split and transfer this bound through a checked stack relation across grammar rewrites. |
 | [Ordered syntax paths](#ordered-syntax-paths) | Check virtual starts, EOF, decoded choices, stack safety and termination on all finite inputs. |
 | [Checkpoint queries](#checkpoint-queries) | Check classification, one-token shifts, goto reports, buffered alternatives, EOF and diagnostic scope. |
