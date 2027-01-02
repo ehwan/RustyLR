@@ -7,6 +7,7 @@ import RustyLR.GrammarPath
 import RustyLR.LR
 import RustyLR.MergeOrder
 import RustyLR.Policy
+import RustyLR.Origins
 import RustyLR.QueryTables
 import RustyLR.Stack
 import RustyLR.StackDepth
@@ -269,6 +270,7 @@ def Emission.classification (out : Emission) : Except String Unit :=
 private def Emission.prepare (out : Emission) : Except String Unit := do
   unless out.linked do throw "grammar and production metadata disagree"
   Language.verify (Language.view out.original) (Language.view out.grammar) out.transformations
+  Origins.verify out.original out.transformations
   Marked.verify out.original out.grammar out.payload.source out.builder
   Conflict.check out.builder out.ambiguities
   checkSharing out.route.sharing out.payload.source.rules out.payload.source.states
@@ -379,10 +381,21 @@ private theorem join_checks {a : Except String Unit} {b : Unit → Except String
     (a >>= b) = .ok () ↔ a = .ok () ∧ b () = .ok () := by
   cases a <;> simp [bind,Except.bind]
 
+/-- Even a generation without a parse request checks the inverse catalogs. -/
+theorem validate_origins {records out} (parsed : validatedPayload records = .ok out)
+    (checked : validate records = .ok ()) : Origins.Valid out.original out.transformations := by
+  simp only [validate,parsed] at checked
+  have ok := (Emission.checkWith_ok checked).1
+  unfold Emission.prepare at ok
+  split at ok <;> try contradiction
+  simp only [join_checks] at ok
+  exact Origins.verify_sound ok.2.1
+
 /-- All of these results use the same emitted grammar and decoded rows.
     Language checks the unfiltered rewrites. Marked also compares
     acceptance under the declared conflict policy. The stack simulation
-    crosses shortcuts, quotients, optional widening and compression. -/
+    crosses shortcuts, quotients, optional widening and compression.
+    See also validate_origins for the production occurrence checks. -/
 theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
     ∃ out, validatedPayload records = .ok out ∧ out.Linked ∧
       Language.languages (Language.view out.original) = Language.languages (Language.view out.grammar) ∧
@@ -411,7 +424,7 @@ theorem validate_sound {records : Records} (ok : validate records = .ok ()) :
   rename_i linked
   unfold Emission.finish at after
   simp only [join_checks] at before after
-  obtain ⟨words,builder,ambiguities,merge⟩ := before
+  obtain ⟨words,_,builder,ambiguities,merge⟩ := before
   obtain ⟨handles,early,aligned,counted,physical,cls⟩ := after
   have layout : out.route.checkLayout out.payload = .ok () := by
     rw [DFS.Route.checkLayout,hm]; exact aligned

@@ -27,6 +27,7 @@ structure Plan where
 def prepare (s : Session) (i : Input) : Except String Plan := do
   let a := s.emission.original
   let base ← Marked.reconstruct a s.emission.declared none
+  Origins.verify a base.path
   return ⟨base, Unwind.schedule a i.start s.emission.transformations,
     Unwind.schedule a i.start base.path⟩
 
@@ -104,18 +105,34 @@ theorem derive_sound {s i p fuel before body}
 theorem reference_sound {s i p} (ok : prepare s i = .ok p) :
     Marked.reference s.emission.original s.emission.declared = .ok p.base.ref ∧
     p.undo = Unwind.schedule s.emission.original i.start s.emission.transformations ∧
-    p.plain = Unwind.schedule s.emission.original i.start p.base.path := by
+    p.plain = Unwind.schedule s.emission.original i.start p.base.path ∧
+    Origins.Valid s.emission.original p.base.path := by
   unfold prepare at ok
   simp only [bind,Except.bind] at ok
   split at ok <;> try contradiction
   rename_i r built
+  split at ok <;> try contradiction
+  rename_i verified
   cases ok
-  exact ⟨Marked.reference_sound built,rfl,rfl⟩
+  exact ⟨Marked.reference_sound built,rfl,rfl,Origins.verify_sound verified⟩
+
+def Plan.Checked (p : Plan) : Prop :=
+  (∀ pass ∈ p.undo, pass.toStage.check = true) ∧
+  (∀ pass ∈ p.plain, pass.toStage.check = true)
+
+theorem checked_maps {records i s p} (loaded : load records i = .ok s)
+    (prepared : prepare s i = .ok p) : p.Checked := by
+  obtain ⟨_,undo,plain,proof⟩ := reference_sound prepared
+  have cert := load_sound loaded
+  have main := validate_origins cert.parsed cert.checked
+  unfold Plan.Checked
+  rw [undo,plain]
+  exact ⟨Unwind.schedule_checked main _,Unwind.schedule_checked proof _⟩
 
 theorem output_sound {records i s w fuel v} (loaded : load records i = .ok s)
     (ok : output s i w fuel = .ok v) :
     ∃ e p body, ParseTree.Valid s i w e ∧ prepare s i = .ok p ∧
-      Restored s i p fuel e.before body ∧ v = make s i body ∧ v.log = frame body := by
+      p.Checked ∧ Restored s i p fuel e.before body ∧ v = make s i body ∧ v.log = frame body := by
   unfold output at ok
   simp only [bind,Except.bind] at ok
   split at ok <;> try contradiction
@@ -125,7 +142,8 @@ theorem output_sound {records i s w fuel v} (loaded : load records i = .ok s)
   split at ok <;> try contradiction
   rename_i body derived
   cases ok
-  refine ⟨e,p,body,expand_sound loaded expanded,prepared,derive_sound derived,rfl,?_⟩
+  refine ⟨e,p,body,expand_sound loaded expanded,prepared,checked_maps loaded prepared,
+    derive_sound derived,rfl,?_⟩
   have inverse : decodeMove ∘ encode = id := by funext m; cases m <;> rfl
   simp [make,Tree.log,frame,List.map_map,inverse]
 

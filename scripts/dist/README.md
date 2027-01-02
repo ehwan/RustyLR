@@ -48,10 +48,11 @@ the corresponding release.
 
 ## Release path
 
-The [workflow](../../.github/workflows/release.yml) has no crates.io step. Pull
-requests changing the packaging, its installation test or the Lean toolchain
-run both builds. These and manual `workflow_dispatch` runs only produce Actions
-artifacts. On a release tag push, both hosts validate `v<rusty_lr version>`, the convention of
+The [workflow](../../.github/workflows/release.yml) has no crates.io step. Only
+release tags and manual runs build the archives. Manual runs produce Actions
+artifacts. [PR CI](../../CONTRIBUTING.md#check-a-change) runs offline tests for
+changes to packaging, its installation test or the Lean toolchain.
+On a release tag push, both hosts validate `v<rusty_lr version>`, the convention of
 [release.py](../release.py). The CLI has its own version recorded in `BUILD.json`.
 
 Publication is **off by default**. Before enabling it, review a manual build and

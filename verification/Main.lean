@@ -1,6 +1,6 @@
 import RustyLR.Uniqueness
 import RustyLR.Enumeration
-import RustyLR.ActionResults
+import RustyLR.ActionTotality
 
 open Lean RustyLR RustyLR.Generator
 
@@ -95,6 +95,18 @@ private def orderCheck (mode : OrderMode) (files : List String) : IO UInt32 := d
     IO.eprintln s!"Cannot certify syntax results: {e}"
     return 1
 
+private def contractUsage := "--check-action-contract CERT CONTRACT"
+
+private def contractCheck (files : List String) : IO UInt32 := do
+  let [cert,contract] := files | do IO.eprintln contractUsage; return 2
+  try
+    IO.ofExcept (ActionContract.verify (← document cert) (← document contract))
+    IO.println "Certified action contract"
+    return 0
+  catch e =>
+    IO.eprintln s!"Cannot certify action contract: {e}"
+    return 1
+
 private def valueUsage := "  --check-value CERT INPUT SPEC WITNESS RESULT [--steps N]\n" ++
   "  --check-rejection CERT INPUT SPEC WITNESS [--steps N]\n" ++
   "  --emit-values CERT INPUT SPEC [--steps N]\n" ++
@@ -119,7 +131,11 @@ private def valueCheck (mode : ValueMode) (files : List String) : IO UInt32 := d
   try
     let i ← document input
     let s ← IO.ofExcept (Path.load (← document cert) i)
-    let d ← IO.ofExcept (ActionResults.prepare s i (← document spec))
+    let json ← IO.ofExcept (Json.parse (← IO.FS.readFile spec))
+    let d ← IO.ofExcept (do
+      if (json.getObjVal? "contract").isOk then
+        ActionContract.bindInput s i (← decode json)
+      else ActionResults.prepare s i (← decode json))
     match mode with
     | .emit =>
       let results ← IO.ofExcept (ActionResults.collect s i d fuel none)
@@ -197,6 +213,7 @@ private def replay (mode : Request) (input : String) :
 def main (args : List String) : IO UInt32 := do
   match args with
   | "--check-path" :: files => return ← pathCheck files
+  | "--check-action-contract" :: files => return ← contractCheck files
   | "--check-value" :: files => return ← valueCheck .one files
   | "--check-rejection" :: files => return ← valueCheck .reject files
   | "--emit-values" :: files => return ← valueCheck .emit files
@@ -229,6 +246,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"  {pathUsage}  Check one accepting syntax path."
     IO.println orderUsage
     IO.println treeUsage
+    IO.println ("  " ++ contractUsage)
     IO.println valueUsage
     IO.println "  --prove-unique FILE [OPT]        Print a path uniqueness witness. For two files use none first."
     IO.println "  --check-unique PROOF FILE [OPT]  Replay that witness on the same file or pair."

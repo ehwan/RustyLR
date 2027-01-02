@@ -72,7 +72,9 @@ by policy. These are per-input claims, separate from
 The checker charges one step per visited configuration across the search,
 including dead ends and accepting configurations. For two-path ambiguity
 the step limit applies to each independent replay. Exhaustive enumeration
-can require exponential time and output. A cutoff produces no certified list.
+can require exponential time and output. A cutoff produces no certified list. The checker can refute a singleton after
+two successes and a proposed exhaustive list after one excess success. A
+successful exhaustive comparison still requires the entire search.
 
 `Enumeration.erase` gives exactly the existing `DFS.paths` after dropping
 the slots. `member` characterizes these addresses by `Path.Occurrence`
@@ -135,8 +137,9 @@ the one before empty-set lowering if that record exists, otherwise the
 first input of the first `values` record or, without grammar optimization,
 `normalization.source`. This is a grammar tree, not a Rust AST.
 
-The [inverse passes](RustyLR/Unwind.lean) run in reverse order on the
-chosen production postorder. The callback text and binding metadata remain
+The [inverse passes](RustyLR/Unwind.lean) use the
+[occurrence maps checked at generation](Grammar.md#production-occurrence-maps)
+in reverse order on the chosen production postorder. The callback text and binding metadata remain
 in the independently checked snapshots. The tree identifies where to read
 them without executing them.
 
@@ -156,7 +159,8 @@ original grammar and policy. It replays the restored log directly where
 possible. Mandatory expansion may require a bounded search for a reference
 log that restores to the same source tree. A successful candidate must
 also replay. The step limit applies to each replay, restored postorder and
-reference search separately.
+reference search separately. Restoration joins reversed fragments and
+flattens the tree once per pass, including for deep right recursion.
 
 [`SourceTree.output_sound`](RustyLR/SourceTree.lean) ties a successful result
 to the specified optimized path, a derivation in the original grammar and

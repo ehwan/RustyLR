@@ -110,26 +110,39 @@ structure Program where
   eof : Nat
   initial : State
 
-def compile (s : Session) (i : Input) (spec : Spec) : Except String Program := do
-  unless spec.version == 1 do throw "wrong action specification version"
-  let values ← if i.kind == "patterns" then pure spec.payloads else do
-    unless spec.payloads.isEmpty do throw "payloads require custom tokens"
-    pure (i.tokens.map fun n => Value.integer (Int.ofNat n))
-  unless values.length == i.tokens.length && spec.spans.length == i.tokens.length do
-    throw "expected one value and span per token"
+abbrev Actions := Array (Option (Nat × Expr))
+
+/-- The static contract and the per-input evaluator use the same action slots. -/
+def compileRules (g : Language.Grammar) (rules : List Rule) : Except String Actions := do
+  let rs := Language.catalog g
+  let mut actions := Array.replicate rs.size none
+  for r in rules do
+    let some (_,rhs) := rs[r.id]? | throw "unknown original production"
+    unless r.expr.valid rhs.length do throw "unknown production child"
+    if actions[r.id]?.join.isSome then throw "duplicate action definition"
+    actions := actions.set! r.id (some (rhs.length,r.expr))
+  return actions
+
+def payloads (i : Input) (spec : Spec) :=
+  if i.kind == "patterns" then spec.payloads
+  else i.tokens.map fun n => Value.integer (Int.ofNat n)
+
+def checkSpans (spec : Spec) : Except String Unit := do
   let mut previous := 0
   for span in spec.spans do
     unless previous ≤ span.start && span.start ≤ span.stop do throw "invalid token span"
     previous := span.stop
   unless previous ≤ spec.eof do throw "EOF precedes the end of a token"
+
+def compile (s : Session) (i : Input) (spec : Spec) : Except String Program := do
+  unless spec.version == 1 do throw "wrong action specification version"
+  unless i.kind == "patterns" || spec.payloads.isEmpty do throw "payloads require custom tokens"
+  let values := payloads i spec
+  unless values.length == i.tokens.length && spec.spans.length == i.tokens.length do
+    throw "expected one value and span per token"
+  checkSpans spec
   let input := values.zipWith (fun value span => Frame.mk value span true) spec.spans
-  let rs := Language.catalog (Language.grammar s.emission.original.ir)
-  let mut actions := Array.replicate rs.size none
-  for r in spec.rules do
-    let some (_,rhs) := rs[r.id]? | throw "unknown original production"
-    unless r.expr.valid rhs.length do throw "unknown production child"
-    if actions[r.id]?.join.isSome then throw "duplicate action definition"
-    actions := actions.set! r.id (some (rhs.length,r.expr))
+  let actions ← compileRules (Language.grammar s.emission.original.ir) spec.rules
   return ⟨actions,spec.eof,⟨[],input,0⟩⟩
 
 def argsFor (eof previous : Nat) (children : List Frame) : Args × Bool :=
