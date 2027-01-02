@@ -32,24 +32,25 @@ def sameGrammar (a b : Emission) : Bool :=
   decide (a.original = b.original) && a.declared == b.declared &&
   a.classifier.ranges == b.classifier.ranges
 
-theorem sameGrammar_sound {a b} (h : sameGrammar a b = true) : SameGrammar a b := by
-  simpa [sameGrammar,SameGrammar,and_assoc] using h
+theorem sameGrammar_sound {a b : Emission} (h : sameGrammar a b = true) : SameGrammar a b := by
+  simpa [sameGrammar, SameGrammar, and_assoc] using h
 
-theorem SameGrammar.identities {a b} (h : SameGrammar a b) :
+theorem SameGrammar.identities {a b : Emission} (h : SameGrammar a b) :
     Classifier.Input.id a.classifier a.declared.otherToken =
       Classifier.Input.id b.classifier b.declared.otherToken := by
   funext x
-  cases x <;> simp [Classifier.Input.id,Classifier.identity,h.2.2.2.1,h.2.2.2.2]
+  cases x
+  all_goals simp [Classifier.Input.id, Classifier.identity, h.2.2.2.1, h.2.2.2.2]
 
 def owner (a : Emission) := Handles.classify a.grammar
 
 def comparison (a b : Emission) : Refinement.Model :=
   let classes := b.grammar.ir.classes.map fun members =>
     let xs := (members.toList.map (owner a)).eraseDups
-    (xs.headD 0,xs.tail)
+    (xs.headD 0, xs.tail)
   let lhs := b.grammar.ir.nts.map fun n =>
     a.grammar.ir.nts.findIdx? (·.name == n.name)
-  ⟨source a,source b,classes,lhs⟩
+  ⟨source a, source b, classes, lhs⟩
 
 -- Check each original token, including fallback, against both
 -- classifications. A single representative per new class is insufficient.
@@ -57,16 +58,17 @@ def covers (a b : Emission) (m : Refinement.Model) : Bool :=
   (List.range a.grammar.ir.owners.size).all fun k =>
     (m.preimages (owner b k)).contains (owner a k)
 
-theorem covers_sound {a b m} (ok : covers a b m = true)
+theorem covers_sound {a b : Emission} {m : Refinement.Model} (ok : covers a b m = true)
     {word : List Nat} (valid : Handles.ValidTokens a.grammar word) :
     Refinement.SameInput m (word.map (owner a)) (word.map (owner b)) := by
   induction word with
-  | nil => exact .cons (by simp [Refinement.Model.tokens,eof]) .nil
+  | nil =>
+    exact .cons (by simp [Refinement.Model.tokens, eof]) .nil
   | cons x xs ih =>
     have mem := List.contains_iff_mem.mp
       (List.all_eq_true.mp ok x (List.mem_range.mpr (valid x List.mem_cons_self)))
-    exact .cons (by simp [Refinement.Model.tokens,mem])
-      (ih (fun i h => valid i (List.mem_cons_of_mem _ h)))
+    exact .cons (by simp [Refinement.Model.tokens, mem])
+      (ih (fun i h => valid i (List.mem_cons_of_mem x h)))
 
 /-- Distinct optimized successes lift to distinct baseline successes
     for the same concrete input. This is stronger than language inclusion. -/
@@ -89,20 +91,25 @@ def transfer (a b : Emission) (g : Refinement.Graph) : Except String Unit :=
     else .error "incomplete stack refinement"
   else .error "expected none and optimized certificates for the same grammar and alphabet"
 
-theorem transfer_sound {a b g} (ok : transfer a b g = .ok ()) : Preserved a b := by
+theorem transfer_sound {a b : Emission} {g : Refinement.Graph} (ok : transfer a b g = .ok ()) :
+    Preserved a b := by
   unfold transfer at ok
-  split at ok <;> try contradiction
+  split at ok
+  case isFalse =>
+    contradiction
   rename_i same
   dsimp only at ok
-  split at ok <;> try contradiction
+  split at ok
+  case isFalse =>
+    contradiction
   rename_i yes
-  obtain ⟨classes,closed⟩ := Bool.and_eq_true_iff.mp yes
-  refine ⟨sameGrammar_sound same,?_,Refinement.preserves (p := comparison a b) closed⟩
+  obtain ⟨classes, closed⟩ := Bool.and_eq_true_iff.mp yes
+  refine ⟨sameGrammar_sound same, ?_, Refinement.preserves (p := comparison a b) closed⟩
   intro s w l r valid left right
   have rep := covers_sound classes valid
-  obtain ⟨x,hx,ex⟩ := Refinement.lift (p := comparison a b) (s := s) closed rep left
-  obtain ⟨y,hy,ey⟩ := Refinement.lift (p := comparison a b) (s := s) closed rep right
-  refine ⟨x,y,hx,hy,?_⟩
+  obtain ⟨x, hx, ex⟩ := Refinement.lift (p := comparison a b) (s := s) closed rep left
+  obtain ⟨y, hy, ey⟩ := Refinement.lift (p := comparison a b) (s := s) closed rep right
+  refine ⟨x, y, hx, hy, ?_⟩
   intro eq
   subst y
   exact Refinement.decisions_injective left right (ex.symm.trans ey)
@@ -113,13 +120,15 @@ def certifyPair (a b : Emission) (c : Certificate) (entries : List Callers.Entry
   if Callers.check (source a) c entries then transfer a b g
   else .error "incomplete baseline suffix certificate"
 
-theorem certifyPair_sound {a b c entries g} (ok : certifyPair a b c entries g = .ok ()) :
+theorem certifyPair_sound {a b : Emission} {c : Certificate} {entries : List Callers.Entry}
+    {g : Refinement.Graph} (ok : certifyPair a b c entries g = .ok ()) :
     Preserved a b ∧ Unique (source a) ∧ Unique (source b) := by
   unfold certifyPair at ok
   split at ok
-  · have h : Unique (source a) := Callers.check_sound (by assumption)
+  · have h : Unique (source a) := by
+      exact Callers.check_sound (by assumption)
     have t := transfer_sound ok
-    exact ⟨t,h,t.unique h⟩
+    exact ⟨t, h, t.unique h⟩
   · contradiction
 
 end RustyLR.Suffix

@@ -12,16 +12,19 @@ structure Domain where
 
 def prepare (s : Session) (i : Input) (spec : Spec) : Except String Domain := do
   let program ← ActionSpec.compile s i spec
-  return ⟨← SourceTree.prepare s i,program⟩
+  return ⟨← SourceTree.prepare s i, program⟩
 
-theorem prepare_sound {s i spec d} (ok : prepare s i spec = .ok d) :
+theorem prepare_sound {s : Session} {i : Input} {spec : Spec} {d : Domain}
+    (ok : prepare s i spec = .ok d) :
     ActionSpec.compile s i spec = .ok d.program ∧ SourceTree.prepare s i = .ok d.trees := by
   unfold prepare at ok
-  simp only [bind,Except.bind] at ok
-  split at ok <;> try contradiction
-  split at ok <;> try contradiction
+  simp only [bind, Except.bind] at ok
+  split at ok
+  · contradiction
+  split at ok
+  · contradiction
   cases ok
-  exact ⟨by assumption,by assumption⟩
+  exact ⟨by assumption, by assumption⟩
 
 def judge (s : Session) (i : Input) (d : Domain) (fuel : Nat) (w : Witness) :
     Except String (Option Frame) := do
@@ -33,22 +36,26 @@ def judge (s : Session) (i : Input) (d : Domain) (fuel : Nat) (w : Witness) :
   | .ok value => return some value
 
 def Outcome (p : ActionSpec.Program) (body : Trace) : Option Frame → Prop
-  | some x => ∃ pos, Steps p p.initial body ⟨[x],[],pos⟩
+  | some x => ∃ pos, Steps p p.initial body ⟨[x], [], pos⟩
   | none => ∃ pre id post d, body = pre ++ .reduce id :: post ∧
       Steps p p.initial pre d ∧ reduce p d id = .error .rejected
 
-theorem judge_sound {records i s d fuel w x} (loaded : load records i = .ok s)
+theorem judge_sound {records : Generator.Records} {i : Input} {s : Session} {d : Domain}
+    {fuel : Nat} {w : Witness} {x : Option Frame} (loaded : load records i = .ok s)
     (ok : judge s i d fuel w = .ok x) :
     ∃ e body, ParseTree.Valid s i w e ∧ SourceTree.Restored s i d.trees fuel e.before body ∧
       Outcome d.program body x := by
   unfold judge at ok
-  simp only [bind,Except.bind] at ok
-  split at ok <;> try contradiction
+  simp only [bind, Except.bind] at ok
+  split at ok
+  · contradiction
   rename_i e path
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
   rename_i body tree
-  refine ⟨e,body,ParseTree.expand_sound loaded path,SourceTree.derive_sound tree,?_⟩
-  split at ok <;> try contradiction
+  refine ⟨e, body, ParseTree.expand_sound loaded path, SourceTree.derive_sound tree, ?_⟩
+  split at ok
+  all_goals try contradiction
   · cases ok
     exact run_rejected (by assumption)
   · cases ok
@@ -60,11 +67,15 @@ def check (s : Session) (i : Input) (d : Domain) (fuel : Nat) (w : Witness)
   | .error e => .error e
   | .ok x => if x = expected then .ok () else .error "different value, span or rejection"
 
-theorem check_sound {s i d fuel w x} (ok : check s i d fuel w x = .ok ()) :
+theorem check_sound {s : Session} {i : Input} {d : Domain} {fuel : Nat} {w : Witness}
+    {x : Option Frame} (ok : check s i d fuel w x = .ok ()) :
     judge s i d fuel w = .ok x := by
   unfold check at ok
-  split at ok <;> try contradiction
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
+  split at ok
+  case isFalse =>
+    contradiction
   subst x
   assumption
 
@@ -86,21 +97,24 @@ def select (s : Session) (i : Input) (d : Domain) (fuel : Nat)
   match judge s i d fuel path with
   | .error e => some (.invalid e)
   | .ok none => none
-  | .ok (some value) => some (.answer ⟨path,value⟩)
+  | .ok (some value) => some (.answer ⟨path, value⟩)
 
-theorem skip_iff {s i d fuel a} :
+theorem skip_iff {s : Session} {i : Input} {d : Domain} {fuel : Nat} {a : Enumeration.Answer} :
     select s i d fuel a = none ↔ judge s i d fuel (a.witness i) = .ok none := by
   unfold select
   simp only
-  split <;> simp_all
+  split
+  all_goals simp_all
 
-theorem selected {s i d fuel a claim} (ok : select s i d fuel a = some (.answer claim)) :
+theorem selected {s : Session} {i : Input} {d : Domain} {fuel : Nat} {a : Enumeration.Answer}
+    {claim : Claim} (ok : select s i d fuel a = some (.answer claim)) :
     claim.path = a.witness i ∧ judge s i d fuel claim.path = .ok (some claim.result) := by
   unfold select at ok
   simp only at ok
-  split at ok <;> simp at ok
+  split at ok
+  all_goals simp at ok
   subst claim
-  exact ⟨rfl,by assumption⟩
+  exact ⟨rfl, by assumption⟩
 
 def unwrap : Checked → Except String Claim
   | .invalid e => .error e
@@ -111,33 +125,40 @@ def collect (s : Session) (i : Input) (d : Domain) (fuel : Nat) (limit : Option 
   let xs ← Enumeration.enumerate s i fuel limit (select s i d fuel)
   xs.mapM unwrap
 
-private theorem unwrap_sound {xs ys} (ok : List.mapM unwrap xs = .ok ys) :
+private theorem unwrap_sound {xs : List Checked} {ys : List Claim}
+    (ok : List.mapM unwrap xs = .ok ys) :
     xs = ys.map Checked.answer := by
   induction xs generalizing ys with
-  | nil => cases ok; rfl
+  | nil =>
+    cases ok
+    rfl
   | cons x xs ih =>
     rw [List.mapM_cons] at ok
     cases x with
-    | invalid => contradiction
+    | invalid =>
+      contradiction
     | answer c =>
       cases h : xs.mapM unwrap with
-      | error => simp [unwrap,h,bind,Except.bind] at ok
+      | error =>
+        simp [unwrap, h, bind, Except.bind] at ok
       | ok cs =>
-        simp [unwrap,h,bind,Except.bind,pure,Except.pure] at ok
+        simp [unwrap, h, bind, Except.bind, pure, Except.pure] at ok
         subst ys
         simp [ih h]
 
-theorem collect_sound {records i s d fuel limit ys} (loaded : load records i = .ok s)
+theorem collect_sound {records : Generator.Records} {i : Input} {s : Session} {d : Domain}
+    {fuel : Nat} {limit : Option Nat} {ys : List Claim} (loaded : load records i = .ok s)
     (ok : collect s i d fuel limit = .ok ys) :
     ∃ n, covered s.table.machine n (i.root s.emission) = true ∧
       Enumeration.want limit ((Enumeration.reference s.table.machine n (Enumeration.start s i)).filterMap
         (select s i d fuel)) = ys.map Checked.answer := by
   unfold collect at ok
-  simp only [bind,Except.bind] at ok
-  split at ok <;> try contradiction
+  simp only [bind, Except.bind] at ok
+  split at ok
+  · contradiction
   rename_i xs search
-  obtain ⟨n,bound,eq⟩ := Enumeration.enumerate_sound loaded search
-  exact ⟨n,bound,eq.symm.trans (unwrap_sound ok)⟩
+  obtain ⟨n, bound, eq⟩ := Enumeration.enumerate_sound loaded search
+  exact ⟨n, bound, eq.symm.trans (unwrap_sound ok)⟩
 
 def compare (s : Session) (i : Input) (d : Domain) (fuel : Nat)
     (req : Enumeration.Request) (expected : List Claim) : Except String Unit :=
@@ -145,17 +166,22 @@ def compare (s : Session) (i : Input) (d : Domain) (fuel : Nat)
   | .error e => .error e
   | .ok got => if req.matches got expected then .ok () else .error "different semantic results or order"
 
-theorem compare_sound {records i s d fuel req expected} (loaded : load records i = .ok s)
+theorem compare_sound {records : Generator.Records} {i : Input} {s : Session} {d : Domain}
+    {fuel : Nat} {req : Enumeration.Request} {expected : List Claim}
+    (loaded : load records i = .ok s)
     (ok : compare s i d fuel req expected = .ok ()) :
     ∃ n got, covered s.table.machine n (i.root s.emission) = true ∧
       Enumeration.want req.limit ((Enumeration.reference s.table.machine n (Enumeration.start s i)).filterMap
         (select s i d fuel)) = got.map Checked.answer ∧ req.matches got expected := by
   unfold compare at ok
-  split at ok <;> try contradiction
+  split at ok
+  · contradiction
   rename_i got search
-  split at ok <;> try contradiction
-  obtain ⟨n,bound,eq⟩ := collect_sound loaded search
+  split at ok
+  case isFalse =>
+    contradiction
+  obtain ⟨n, bound, eq⟩ := collect_sound loaded search
   rename_i matched
-  exact ⟨n,got,bound,req.confirmed Checked.answer eq matched,matched⟩
+  exact ⟨n, got, bound, req.confirmed Checked.answer eq matched, matched⟩
 
 end RustyLR.ActionResults

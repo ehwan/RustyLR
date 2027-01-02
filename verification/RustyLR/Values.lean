@@ -1,6 +1,9 @@
 import RustyLR.Semantics
 import RustyLR.Grammar
 
+/-! Track which inputs each action needs by walking its helpers backwards.
+    Prove that evaluating the retained steps preserves demanded values,
+    then check the symbol and production data of the two snapshots. -/
 namespace RustyLR.Values
 open Lean
 
@@ -22,15 +25,16 @@ def reads (h : Helper) : Bool := h.input.isSome
     Lists run from consumer back to producer. -/
 inductive Preserves (hs : Array Helper) : List Nat → List Nat → Bool → Bool → Prop
   | done (needed : Bool) : Preserves hs [] [] needed needed
-  | keep {i xs ys need src h} : hs[i]? = some h →
-      Preserves hs xs ys (reads h) src → Preserves hs (i::xs) (i::ys) need src
-  | drop {i xs ys src h} : hs[i]? = some h → h.required = false →
-      Preserves hs xs ys false src → Preserves hs (i::xs) ys false src
+  | keep {i : Nat} {xs ys : List Nat} {need src : Bool} {h : Helper} : hs[i]? = some h →
+      Preserves hs xs ys (reads h) src → Preserves hs (i :: xs) (i :: ys) need src
+  | drop {i : Nat} {xs ys : List Nat} {src : Bool} {h : Helper} :
+      hs[i]? = some h → h.required = false →
+      Preserves hs xs ys false src → Preserves hs (i :: xs) ys false src
 
 def demandSteps (hs : Array Helper) : List Nat → List Nat → Bool → Option Bool
   | [], [], need => some need
-  | [], _::_, _ => none
-  | i::xs, ys, need =>
+  | [], _ :: _, _ => none
+  | i :: xs, ys, need =>
     match hs[i]? with
     | none => none
     | some h =>
@@ -42,19 +46,22 @@ theorem demandSteps_sound {hs : Array Helper} {xs ys : List Nat} {need src : Boo
     (ok : demandSteps hs xs ys need = some src) : Preserves hs xs ys need src := by
   induction xs generalizing need ys with
   | nil =>
-    cases ys <;> simp [demandSteps] at ok
+    cases ys
+    all_goals simp [demandSteps] at ok
     subst src
-    exact .done _
+    exact .done need
   | cons i xs ih =>
     rw [demandSteps] at ok
     cases found : hs[i]? with
-    | none => simp [found] at ok
+    | none =>
+      simp [found] at ok
     | some h =>
       simp only [found] at ok
       split at ok
       next eq =>
         cases ys with
-        | nil => simp at eq
+        | nil =>
+          simp at eq
         | cons j ys =>
           simp at eq
           subst j
@@ -96,17 +103,20 @@ theorem helpers_sound {V E : Type} (run : Nat → V → Except E V)
   have proof := demandSteps_sound ok
   clear ok
   induction proof with
-  | done => exact same
+  | done =>
+    exact same
   | @keep i as bs need src h found _ ih =>
     have agree := ih same
     simp only [evalSteps]
-    cases a : evalSteps run as x <;> cases b : evalSteps run bs y <;>
-      simp [a, b, observe] at agree
+    cases a : evalSteps run as x
+    all_goals cases b : evalSteps run bs y
+    all_goals simp [a, b, observe] at agree
     · rw [agree]
     · rename_i v w
       change observe need (run i v) = observe need (run i w)
       cases r : reads h with
-      | false => rw [uses i h found r v w]
+      | false =>
+        rw [uses i h found r v w]
       | true =>
         simp [r] at agree
         rw [agree]
@@ -114,7 +124,8 @@ theorem helpers_sound {V E : Type} (run : Nat → V → Except E V)
     refine Eq.trans ?_ (ih same)
     simp only [evalSteps]
     cases a : evalSteps run as x with
-    | error => rfl
+    | error =>
+      rfl
     | ok v =>
       obtain ⟨w, eq⟩ := total i h found dead v
       change observe false (run i v) = .ok none
@@ -137,8 +148,8 @@ theorem action_sound {I E V : Type} (run : String → I → Except E V)
     rw [ok.1.1.1]
   | false =>
     simp [liveAction] at h
-    obtain ⟨v,hv⟩ := skippable h.1.1 i
-    obtain ⟨w,hw⟩ := empty i
+    obtain ⟨v, hv⟩ := skippable h.1.1 i
+    obtain ⟨w, hw⟩ := empty i
     rw [hv, h.2, hw, h.1.2]
     rfl
 
@@ -165,8 +176,8 @@ theorem reduction_sound {L E V : Type} (run : String → Action L V E)
       (fun h zs => skip h zs pos) (fun zs => empty zs pos) ys
   | false =>
     simp [liveAction] at live
-    obtain ⟨_,ha⟩ := skip live.1.1 xs pos
-    obtain ⟨_,hb⟩ := empty ys pos
+    obtain ⟨_, ha⟩ := skip live.1.1 xs pos
+    obtain ⟨_, hb⟩ := empty ys pos
     rw [ha, live.2, hb, live.1.2]
     rfl
 
@@ -175,7 +186,8 @@ theorem reduction_sound {L E V : Type} (run : String → Action L V E)
 def check (a b : Snapshot) : Except String Unit := do
   let u := a.ir
   let v := b.ir
-  unless a.tokenType == b.tokenType && a.tokenBoxed == b.tokenBoxed && u.nts.size == v.nts.size && a.starts == b.starts && u.helpers == v.helpers &&
+  unless a.tokenType == b.tokenType && a.tokenBoxed == b.tokenBoxed &&
+      u.nts.size == v.nts.size && a.starts == b.starts && u.helpers == v.helpers &&
       u.classes == v.classes && u.owners == v.owners && u.other == v.other &&
       a.localMerge.size == u.nts.size && b.localMerge.size == u.nts.size &&
       a.terminals.size == u.classes.size && b.terminals.size == u.classes.size do

@@ -55,10 +55,12 @@ def store (x : Slot × V) : Cell V := x.1.stored.map (·, x.2)
 def named (x : Slot × V) : Option (String × V) := x.1.name.map (·, x.2)
 
 theorem load_sound {s : Slot} {op : Op} (ok : accepts s op = true) (v : V) (env : Env V) :
-    load op (store (s,v)) env = some ((named (s,v)).toList ++ env) := by
+    load op (store (s, v)) env = some ((named (s, v)).toList ++ env) := by
   rcases s with ⟨key, name⟩
   rcases op with ⟨bind, keep⟩
-  cases name <;> cases bind <;> simp [accepts, load, store, named] at *
+  cases name
+  all_goals cases bind
+  all_goals simp [accepts, load, store, named] at *
   obtain ⟨rfl, rfl⟩ := ok
   simp [guard]
 
@@ -69,21 +71,25 @@ theorem check_sound {reserve : Bool} {xs : List (Slot × V)} {ops : List Op}
     run ops (xs.map store ++ tail) env =
       some (xs.reverse.filterMap named ++ env, if reserve then none :: tail else tail) := by
   induction xs generalizing ops env with
-  | nil => cases ops <;> simp_all [check, run]
+  | nil =>
+    cases ops
+    all_goals simp_all [check, run]
   | cons x xs ih =>
-    rcases x with ⟨s,v⟩
+    rcases x with ⟨s, v⟩
     cases ops with
-    | nil => simp [check] at ok
+    | nil =>
+      simp [check] at ok
     | cons op ops =>
       simp only [List.map_cons, check, Bool.and_eq_true] at ok
-      have h := load_sound ok.1 v env
+      have loaded := load_sound ok.1 v env
       cases keep : op.keep
       · have rest := ih (ops := ops) (by simpa [keep] using ok.2)
-        cases b : named (s,v) <;>
-          simp [run, h, keep, rest, List.filterMap_append, b]
+        cases b : named (s, v)
+        all_goals simp [run, loaded, keep, rest, List.filterMap_append, b]
       · simp [keep] at ok
         obtain ⟨_, ⟨rfl, rfl⟩, rfl⟩ := ok
-        cases b : named (s,v) <;> simp [run, h, keep, b]
+        cases b : named (s, v)
+        all_goals simp [run, loaded, keep, b]
 
 abbrev Step := String × Option Key
 
@@ -116,11 +122,13 @@ theorem route_sound (loc : Semantics.Locations L) {input output : Option Key} {s
   | cons step steps ih =>
     rcases step with ⟨action, ty⟩
     cases h : Shortcuts.unitPush action with
-    | none => simp [route, h] at ok
+    | none =>
+      simp [route, h] at ok
     | some forward =>
       have unit := Shortcuts.unit_sound loc h (input.map (·, v)) span
       rw [walk, (Prod.mk.inj unit).1, (Prod.mk.inj unit).2]
-      cases forward <;> simp [route, h] at ok
+      cases forward
+      all_goals simp [route, h] at ok
       · simpa [ok.1] using ih ok.2
       · simpa [ok.1.2] using ih ok.2
 
@@ -170,20 +178,21 @@ def frame (loc : Semantics.Locations L) (k : Key) (x : Child L V) :
     Option (Cell V × Cell L) := do
   let (cell, some span) ← walk loc x.1.steps (some (x.1.input, x.2.value)) (some x.2.location)
     | none
-  return (cell, some (k,span))
+  return (cell, some (k, span))
 
 theorem frames_sound (loc : Semantics.Locations L) (k : Key) {xs : List (Child L V)}
     (ok : (xs.map Prod.fst).all Arg.supplied = true) :
     xs.mapM (frame loc k) =
       some (xs.map fun x => (store (values x), store (positions k x))) := by
   induction xs with
-  | nil => rfl
+  | nil =>
+    rfl
   | cons x xs ih =>
     simp only [List.map_cons, List.all_cons, Bool.and_eq_true] at ok
-    have h := route_sound loc (beq_iff_eq.mp ok.1) x.2.value (some x.2.location)
-    simp only [Option.map_some] at h
+    have route_ok := route_sound loc (beq_iff_eq.mp ok.1) x.2.value (some x.2.location)
+    simp only [Option.map_some] at route_ok
     have one : frame loc k x = some (store (values x), store (positions k x)) := by
-      simp [frame, h, store, values, positions, Arg.pos]
+      simp [frame, route_ok, store, values, positions, Arg.pos]
     simp [List.mapM_cons, one, ih ok.2]
 
 /-- The driver pops a single child before calling the action. Only a
@@ -204,11 +213,16 @@ theorem positions_sound {p : Plan} {slots : List Slot}
   match slots with
   | [_] =>
     cases ops : p.locations with
-    | nil => simp [ops, check] at checked
+    | nil =>
+      simp [ops, check] at checked
     | cons op rest =>
-      cases kept : op.keep <;> cases rest <;> simp [ops, check, kept] at checked
-      cases stack <;> simp [readPositions, source, ops, kept, run]
-  | [] | _ :: _ :: _ => simp [readPositions, source]
+      cases kept : op.keep
+      all_goals cases rest
+      all_goals simp [ops, check, kept] at checked
+      cases stack
+      all_goals simp [readPositions, source, ops, kept, run]
+  | [] | _ :: _ :: _ =>
+    simp [readPositions, source]
 
 def extract (loc : Semantics.Locations L) (k : Key) (xs : List (Child L V)) (p : Plan)
     (ds : List (Cell V)) (ls : List (Cell L)) :
@@ -225,7 +239,15 @@ theorem validate_sound (loc : Semantics.Locations L) {k : Key} {xs : List (Child
     some ((xs.reverse.filterMap (named ∘ values), none :: ds),
           (xs.reverse.filterMap (named ∘ positions k), ls)) := by
   unfold validate at ok
-  repeat' first | contradiction | split at ok
+  -- Each failed check returns a distinct validation error.
+  split at ok
+  · contradiction
+  split at ok
+  · contradiction
+  split at ok
+  · contradiction
+  split at ok
+  · contradiction
   rename_i supply data source spans
   have dispatch := positions_sound (L := L) (p := p) (slots := (xs.map Prod.fst).map (Arg.pos k))
     (by simpa using source) (by simpa using spans)
@@ -247,7 +269,7 @@ def commit (p : Plan) (push : Bool) (stack : List (Cell V)) (out : Except E V) :
     Except E (List (Cell V)) := do
   let v ← out
   if p.conditional && !push then return stack
-  return some (p.result,v) :: stack.tail
+  return some (p.result, v) :: stack.tail
 
 theorem stores_sound {p : Plan} {ty : Key} {push : Bool} (ok : stores p ty push = true)
     (ds : List (Cell V)) (out : Except E V) :
@@ -256,7 +278,18 @@ theorem stores_sound {p : Plan} {ty : Key} {push : Bool} (ok : stores p ty push 
   simp [stores] at ok
   rw [← ok.1]
   rcases p with ⟨_, _, _, _, conditional⟩
-  cases out <;> cases push <;> cases conditional <;> first | rfl | simp at ok
+  -- An omitted push requires a conditional store.
+  cases push with
+  | false =>
+    have conditional_store : conditional = true := by
+      simpa using ok.2
+    subst conditional
+    cases out
+    all_goals rfl
+  | true =>
+    cases conditional
+    all_goals cases out
+    all_goals rfl
 
 /-- Any fixed action receives the source bindings and a common parent
     span. The result or rejection is observed at the actual goto. -/
@@ -265,7 +298,7 @@ theorem reduction_sound (loc : Semantics.Locations L) {k ty : Key} {push : Bool}
     (output : stores p ty push = true) (act : Env V → Env L → L → Except E V)
     (parent : L) (ds : List (Cell V)) (ls : List (Cell L)) :
     (do
-      let ((vs,stack),(spans,rest)) ← extract loc k xs p ds ls
+      let ((vs, stack), (spans, rest)) ← extract loc k xs p ds ls
       return (commit p push stack (act vs spans parent), rest)) =
     some ((Semantics.observe push (act (xs.reverse.filterMap (named ∘ values))
       (xs.reverse.filterMap (named ∘ positions k)) parent)).map
@@ -290,20 +323,20 @@ open GrammarEvidence
 private def layout (g : Values.Snapshot) (optimized : Bool) (acc : Array (Nat × String)) :
     Except String (Array (Option Key)) := do
   let nts := g.ir.nts
-  let mut keys := (Array.range nts.size).map fun i => Early.storage g (4,i)
+  let mut keys := (Array.range nts.size).map fun i => Early.storage g (4, i)
   if acc.isEmpty then return keys
   unless optimized && nts.all (·.merge.isNone) do throw "unexpected accumulator layout"
   let mut changed := Array.replicate nts.size false
   let mut next := 0
-  for (i,ty) in acc do
+  for (i, ty) in acc do
     let some n := nts[i]? | throw "unknown accumulator"
     unless next ≤ i && !ty.isEmpty && n.ty.isSome && !n.boxed &&
-        n.pattern.any (#["PlusLeft","Plus","Star","Group","Optional"].contains ·) do
+        n.pattern.any (#["PlusLeft", "Plus", "Star", "Group", "Optional"].contains ·) do
       throw "invalid accumulator"
     changed := changed.set! i true
-    keys := keys.set! i (some (ty,false))
+    keys := keys.set! i (some (ty, false))
     next := i + 1
-  for (i,ty) in acc do
+  for (i, ty) in acc do
     let n := nts[i]!
     if n.pattern == some "PlusLeft" then
       unless n.rules.any (·.action.startsWith "VecInit(") &&
@@ -315,7 +348,7 @@ private def layout (g : Values.Snapshot) (optimized : Bool) (acc : Array (Nat ×
         for x in p.rhs, j in [:p.rhs.size] do
           let forward := if optional then s!"OptionSome({j})" else s!"Identity({j})"
           if p.action == forward && x.sym % 4 == 0 && changed[x.sym / 4]? == some true then
-            let some (fromTy,_) := keys[x.sym / 4]! | throw "missing accumulator type"
+            let some (fromTy, _) := keys[x.sym / 4]! | throw "missing accumulator type"
             let expected := if optional then s!"Option < {fromTy} >" else fromTy
             unless ty == expected do throw "inconsistent accumulator type"
             linked := true
@@ -358,7 +391,7 @@ def requirements (g : Values.Snapshot) (optimized : Bool) (marked : Array Bool)
       if a.nt ≥ guarded.size then throw "unknown stack goto"
       if !a.push then guarded := guarded.set! a.nt true
   let mut required := #[]
-  for (lhs,p) in rules, live in used, rule in [:rules.size] do
+  for (lhs, p) in rules, live in used, rule in [:rules.size] do
     if !live || !p.action.startsWith "custom:" || p.rhs.any (!·.steps.isEmpty) then continue
     let some result := keys[lhs]! | continue
     let conditional := guarded[lhs]!
@@ -366,7 +399,7 @@ def requirements (g : Values.Snapshot) (optimized : Bool) (marked : Array Bool)
     let some bindings := p.rhs.mapIdxM fun i x => reads p x i | continue
     let mut data := []
     let mut spans := []
-    for x in p.rhs, (name,span) in bindings, i in [:p.rhs.size] do
+    for x in p.rhs, (name, span) in bindings, i in [:p.rhs.size] do
       unless name.isSome == p.inputs.contains i do throw "inconsistent action reads"
       let sym := Normalization.tagged x.sym
       if sym.1 == 4 && sym.2 ≥ keys.size then throw "unknown stack input"
@@ -374,11 +407,11 @@ def requirements (g : Values.Snapshot) (optimized : Bool) (marked : Array Bool)
       if sym.1 == 0 && name.isSome && key.isNone then throw "missing terminal payload"
       -- An identifier can refer to surrounding Rust when the underlying
       -- symbol has no value. Its child span is still independently live.
-      data := (⟨key,if key.isSome then name else none⟩ : Slot) :: data
-      spans := (⟨some (location,false),span⟩ : Slot) :: spans
+      data := (⟨key, if key.isSome then name else none⟩ : Slot) :: data
+      spans := (⟨some (location, false), span⟩ : Slot) :: spans
     let some first := data.getLast? | continue
     if first.name.isNone then continue
-    required := required.push (⟨rule,data,spans,result,conditional⟩ : Requirement)
+    required := required.push (⟨rule, data, spans, result, conditional⟩ : Requirement)
   return required.toList
 
 def matchesPlan (r : Requirement) (e : Entry) : Bool :=
@@ -394,7 +427,7 @@ theorem matchesPlan_valid {r : Requirement} {e : Entry} {args : List Arg} {k : K
     (allowed : (push || r.conditional) = true) :
     validate k args e.plan = .ok () ∧ stores e.plan r.result push = true := by
   simp only [matchesPlan, ← data, ← spans, List.length_map, Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨⟨⟨⟨_,moved⟩,result⟩,conditional⟩,values⟩,locations⟩ := ok
+  obtain ⟨⟨⟨⟨⟨_, moved⟩, result⟩, conditional⟩, values⟩, locations⟩ := ok
   simp [validate, supply, values, moved, locations, stores, result, conditional, allowed]
 
 def compare : List Requirement → List Entry → Except String Unit
@@ -410,12 +443,15 @@ def compare : List Requirement → List Entry → Except String Unit
     missing and additional entries fail even if all other reads agree. -/
 theorem compare_sound {rs : List Requirement} {es : List Entry} (ok : compare rs es = .ok ()) :
     rs.map Requirement.rule = es.map Entry.rule ∧
-    (rs.zip es).all (fun (r,e) => matchesPlan r e) = true := by
+    (rs.zip es).all (fun (r, e) => matchesPlan r e) = true := by
   induction rs generalizing es with
-  | nil => cases es <;> simp_all [compare]
+  | nil =>
+    cases es
+    all_goals simp_all [compare]
   | cons r rs ih =>
     cases es with
-    | nil => simp [compare] at ok
+    | nil =>
+      simp [compare] at ok
     | cons e es =>
       simp only [compare] at ok
       split at ok
@@ -423,8 +459,9 @@ theorem compare_sound {rs : List Requirement} {es : List Entry} (ok : compare rs
       · rename_i eq
         split at ok
         · rename_i accepted
-          have same : r.rule = e.rule := by simpa using eq
-          obtain ⟨ids,plans⟩ := ih ok
+          have same : r.rule = e.rule := by
+            simpa using eq
+          obtain ⟨ids, plans⟩ := ih ok
           simp [same, ids, accepted, plans]
         · contradiction
 
@@ -434,16 +471,19 @@ def verify (g : Values.Snapshot) (optimized : Bool) (used : Array Bool)
   compare expected report.entries
 
 theorem verify_sound {g : Values.Snapshot} {optimized : Bool} {used : Array Bool}
-    {rows : Array Encoding.State} {report : Report} (ok : verify g optimized used rows report = .ok ()) :
+    {rows : Array Encoding.State} {report : Report}
+    (ok : verify g optimized used rows report = .ok ()) :
     ∃ rs, requirements g optimized used rows report.location report.accumulators = .ok rs ∧
       rs.map Requirement.rule = report.entries.map Entry.rule ∧
-      ∀ r e, (r,e) ∈ rs.zip report.entries → matchesPlan r e = true := by
+      ∀ r e, (r, e) ∈ rs.zip report.entries → matchesPlan r e = true := by
   unfold verify at ok
   cases h : requirements g optimized used rows report.location report.accumulators with
-  | error why => rw [h] at ok; contradiction
+  | error why =>
+    rw [h] at ok
+    contradiction
   | ok rs =>
     rw [h] at ok
-    obtain ⟨ids,all⟩ := compare_sound (rs := rs) (es := report.entries) ok
-    exact ⟨rs,rfl,ids,fun r e pair => List.all_eq_true.mp all (r,e) pair⟩
+    obtain ⟨ids, all⟩ := compare_sound (rs := rs) (es := report.entries) ok
+    exact ⟨rs, rfl, ids, fun r e pair => List.all_eq_true.mp all (r, e) pair⟩
 
 end RustyLR.SemanticStack
