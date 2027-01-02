@@ -301,6 +301,27 @@ impl Grammar {
             .transpose()
     }
 
+    /// Source-based entry points must never fall back to verifying only
+    /// the translation if the parser observation is lost during lowering.
+    #[doc(hidden)]
+    pub fn verify_parsed_emission(
+        &self,
+        reference: Option<crate::GrammarArgs>,
+        requirements: VerificationRequirements<'_>,
+    ) -> Result<Option<String>, String> {
+        if self.grammar_input.is_none() {
+            return Err("Missing grammar input for verified generation".into());
+        }
+        if requirements.unique
+            || requirements.path_equivalence
+            || requirements.action_contract.is_some()
+        {
+            self.verify_required(reference, requirements).map(Some)
+        } else {
+            self.verify_emission()
+        }
+    }
+
     /// Check the complete emission and require a static proof of uniqueness
     /// of resolved LR paths. Pass the original parsed arguments for an
     /// optimized grammar and `None` for an unoptimized grammar. An optimized
@@ -454,9 +475,13 @@ fn invoke(
         path_equivalence,
         action_contract,
     } = requirements;
-    let confirm = report.is_some() || unique || path_equivalence || action_contract.is_some();
+    let bare = report.is_none() && !unique && !path_equivalence && action_contract.is_none();
     if fragment {
         cmd.arg("--fragment");
+    } else if bare {
+        // Standalone file replay is silent. Even a programmatic grammar
+        // needs a positive acknowledgement from the generation checker.
+        cmd.arg("--check-generation");
     }
     if action_contract.is_some() {
         cmd.arg("--with-action-contract");
@@ -470,10 +495,10 @@ fn invoke(
     if path_equivalence {
         cmd.arg("--require-path-equivalence");
     }
-    cmd.stdout(if confirm {
-        Stdio::piped()
-    } else {
+    cmd.stdout(if fragment {
         Stdio::null()
+    } else {
+        Stdio::piped()
     });
     let mut child = cmd
         .stdin(Stdio::piped())
@@ -522,10 +547,12 @@ fn invoke(
         ));
     }
     sent.map_err(|e| e.to_string())?;
-    if !confirm {
+    if fragment {
         return Ok(());
     }
-    let mut expected = if report.is_some() {
+    let mut expected = if bare {
+        "Certified generation".to_owned()
+    } else if report.is_some() {
         "Certified grammar input and generation".to_owned()
     } else {
         "Certified".to_owned()
@@ -549,8 +576,10 @@ fn invoke(
         "all requested path properties"
     } else if unique {
         "path uniqueness"
-    } else {
+    } else if report.is_some() {
         "the grammar input and generation"
+    } else {
+        "generation"
     };
     if out.stdout.trim_ascii() != expected.as_bytes() {
         return Err(format!("Unknown — the checker did not confirm {claim}"));

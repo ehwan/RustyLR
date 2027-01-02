@@ -314,6 +314,7 @@ private def bootstrap (cert report : String) : IO UInt32 := do
 
 private inductive Request
   | ordinary
+  | generation
   | fragment
   | depth
   | limit (tokens frames : Nat)
@@ -322,6 +323,7 @@ private def usage := "usage: rustylr-check [--stack-depth [--limit TOKENS FRAMES
 
 private def request (args : List String) : Option (Request × Option String) := do
   let (mode, rest) ← match args with
+    | ["--check-generation"] => pure (Request.generation, [])
     | ["--fragment"] => pure (Request.fragment, [])
     | "--stack-depth" :: "--limit" :: n :: k :: xs => do
       pure (.limit (← n.toNat?) (← k.toNat?), xs)
@@ -337,7 +339,7 @@ private def replay (mode : Request) (input : String) :
     Except String (Option DFS.StackDepth) := do
   let records ← decode (← Json.parse input)
   match mode with
-  | .ordinary => validate records; return none
+  | .ordinary | .generation => validate records; return none
   | .fragment => fragment records; return none
   | .depth | .limit .. => return some (← validateDepth records)
 
@@ -427,7 +429,9 @@ def main (args : List String) : IO UInt32 := do
     return 1
   match replay mode input with
   | .error e => IO.eprintln s!"certificate rejected: {e}"; return 1
-  | .ok none => return 0
+  | .ok none =>
+    if let .generation := mode then IO.println "Certified generation"
+    return 0
   | .ok (some d) =>
     if let .limit tokens frames := mode then
       unless d.fits tokens frames do

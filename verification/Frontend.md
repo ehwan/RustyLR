@@ -27,7 +27,9 @@ whose *generated* parser will have conflicts, recovery or Rust actions.
 The extra input report is local to the build. Saved version 4 certificates
 remain byte-for-byte translation records. Standalone replay and low-level
 generation from programmatically assembled arguments can check the
-translation without a grammar input. Use `--verify-certificate` with the
+translation without a grammar input. The low-level generator still requires
+an explicit checker acknowledgement. The CLI, build scripts and opted-in
+macros reject missing input observations. Use `--verify-certificate` with the
 grammar and generated Rust to repeat the live checks. Ordinary macros,
 analysis and the language server do not opt in through feature unification.
 Applications need no new Cargo feature or runtime calls.

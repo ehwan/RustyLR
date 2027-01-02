@@ -159,7 +159,7 @@ fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
 
     let mut output = grammar.emit_compiletime();
     #[cfg(feature = "verification")]
-    if verify && let Err(err) = grammar.verify_emission() {
+    if verify && let Err(err) = grammar.verify_parsed_emission(None, Default::default()) {
         let message = format!("Generator verification failed: {err}");
         return quote! { compile_error!(#message); }.into();
     }

@@ -1347,43 +1347,38 @@ impl Builder {
         let expanded_stream = grammar.emit_compiletime();
         // The envelope covers every intermediate transformation. Retain the
         // exact bytes we checked so export and replay need only one process.
-        let certificate = if self.requires_paths() || self.action_contract.is_some() {
-            let contract = self
-                .action_contract
-                .as_ref()
-                .map(|path| {
-                    std::fs::read_to_string(path).map_err(|e| {
-                        self.verification_error(format!(
-                            "Cannot read action contract {}: {e}",
-                            path.display()
-                        ))
-                    })
+        let contract = self
+            .action_contract
+            .as_ref()
+            .map(|path| {
+                std::fs::read_to_string(path).map_err(|e| {
+                    self.verification_error(format!(
+                        "Cannot read action contract {}: {e}",
+                        path.display()
+                    ))
                 })
-                .transpose()?;
-            let requirements = rusty_lr_parser::grammar::VerificationRequirements {
-                unique: self.require_unique,
-                path_equivalence: self.require_path_equivalence,
-                action_contract: contract.as_deref(),
-            };
-            grammar
-                .verify_required(reference.map(|args| *args), requirements)
-                .map(Some)
-        } else {
-            grammar.verify_emission()
-        }
-        .map_err(|err| {
-            if let (Some(path), Some(reason)) = (
-                &self.action_contract,
-                err.strip_prefix("action contract rejected: "),
-            ) {
-                self.verification_error(format!(
-                    "Action contract {} rejected: {reason}",
-                    path.display()
-                ))
-            } else {
-                self.verification_error(format!("Generator verification failed: {err}"))
-            }
-        })?;
+            })
+            .transpose()?;
+        let requirements = rusty_lr_parser::grammar::VerificationRequirements {
+            unique: self.require_unique,
+            path_equivalence: self.require_path_equivalence,
+            action_contract: contract.as_deref(),
+        };
+        let certificate = grammar
+            .verify_parsed_emission(reference.map(|args| *args), requirements)
+            .map_err(|err| {
+                if let (Some(path), Some(reason)) = (
+                    &self.action_contract,
+                    err.strip_prefix("action contract rejected: "),
+                ) {
+                    self.verification_error(format!(
+                        "Action contract {} rejected: {reason}",
+                        path.display()
+                    ))
+                } else {
+                    self.verification_error(format!("Generator verification failed: {err}"))
+                }
+            })?;
 
         let num_classes = grammar.terminal_classes.len();
         let num_states = grammar.states.len();

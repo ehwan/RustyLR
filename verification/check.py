@@ -745,7 +745,7 @@ def generation_policy(cli, tmp):
     wrapper = tmp / "checker"
     wrapper.write_text("""#!/bin/sh
 if [ "$RUSTYLR_TEST_CLIENT" = macro ]; then
-    echo macro >> "$LOG"
+    echo macro "$@" >> "$LOG"
     exec "$MACRO_CHECKER" "$@"
 fi
 echo checked "$@" >> "$LOG"
@@ -767,6 +767,14 @@ exec "$CHECKER" "$@"
             expected += " --require-path-equivalence"
         if log.read_text().splitlines() != [expected] or parser.read_bytes() != original:
             raise RuntimeError(f"expected one complete verification for {flags}")
+    # Low-level generation must receive a positive answer even without
+    # a parser report. Ordinary file replay stays silent.
+    assert run(CHECKER, "--check-generation", data=cert.read_bytes()).stdout.strip() == b"Certified generation"
+    assert not run(CHECKER, cert).stdout
+    bad = subprocess.run([CHECKER, "--check-generation", "--with-grammar-input"],
+                         input=cert.read_bytes(), capture_output=True)
+    assert bad.returncode == 2 and not bad.stdout
+    run(CHECKER, "--check-generation", data=b"[]", reject=True)
     # A checker predating the protocol might exit successfully without
     # confirming both checks. No parser or certificate may be installed.
     silent = tmp / "silent-checker"
@@ -877,8 +885,17 @@ fn main() {{
     # Coarse filesystem timestamps can make Cargo rerun build.rs even
     # after a lib.rs-only edit. Attribute each check to its actual caller.
     calls = log.read_text().splitlines()
-    if calls not in (["macro"], ["checked --with-grammar-input", "macro"]):
+    macro = "macro --with-grammar-input"
+    build = "checked --with-grammar-input"
+    if calls not in ([macro], [build, macro]):
         raise RuntimeError(f"expected exactly one opted-in macro check, got {calls}")
+    # option_env! in the proc macro makes Cargo track the policy. Changing
+    # only the environment must re-expand all three macros in a warm build.
+    log.write_text("")
+    run(*cmd, env=dict(env, RUSTYLR_REQUIRE_MACRO_VERIFICATION="1"))
+    calls = log.read_text().splitlines()
+    if calls not in ([macro] * 3, [build] + [macro] * 3):
+        raise RuntimeError(f"expected three strict macro checks, got {calls}")
     # Reject only the macro, independently of Cargo's build script cache.
     source.write_text(source.read_text() + "// expand the macros again\n")
 
