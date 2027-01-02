@@ -332,7 +332,7 @@ impl Grammar {
                 let Some(ReduceAction::Custom(action)) = &bin.reduce_action else {
                     return None;
                 };
-                let block = syn::parse2::<syn::Block>(action.body.clone()).ok()?;
+                let block = action.block()?;
                 let [Stmt::Expr(Expr::Call(call), None)] = block.stmts.as_slice() else {
                     return None;
                 };

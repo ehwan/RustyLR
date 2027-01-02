@@ -1938,19 +1938,13 @@ impl Grammar {
                     {
                         let forwarded = match &rule.reduce_action {
                             Some(ReduceAction::Identity(i)) => Some(*i),
-                            Some(ReduceAction::Custom(action)) => {
-                                syn::parse2::<syn::Block>(action.body.clone())
-                                    .ok()
-                                    .and_then(|b| {
-                                        let [syn::Stmt::Expr(value, None)] = b.stmts.as_slice()
-                                        else {
-                                            return None;
-                                        };
-                                        (0..rule.tokens.len()).find(|&i| {
-                                            list::binding(value, &rule.token_binding_ident(i))
-                                        })
-                                    })
-                            }
+                            Some(ReduceAction::Custom(action)) => action.block().and_then(|b| {
+                                let [syn::Stmt::Expr(value, None)] = b.stmts.as_slice() else {
+                                    return None;
+                                };
+                                (0..rule.tokens.len())
+                                    .find(|&i| list::binding(value, &rule.token_binding_ident(i)))
+                            }),
                             _ => None,
                         };
                         if let Some(pos) = forwarded {

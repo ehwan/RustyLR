@@ -394,6 +394,8 @@ Use distinct names or write `($1, $2)` to keep both characters. Repeated implici
 
 Use `%allow binding_shadow(Pair);` to silence it for all alternatives of `Pair`, or `%allow binding_shadow;` for the whole grammar.
 
+Rust locals can shadow a grammar name. In `x=Word { let id = |x: String| x; id($1) }`, both occurrences of `x` inside the closure belong to the closure. Only `$1` reads the matched word. RustyLR follows scopes for local patterns, closure parameters, match arms, loops and `if let` chains. In `let x = x;`, the initializer still reads the outer value. The language server uses the same scopes to distinguish these names in hovers and completions. Macro input and conditional bindings can keep a possible read live.
+
 If at least one binding is implicit, `ambiguous_binding` checks whether the action actually refers to the shared name. In `Pair((char, char)): T T { (T, $2) };`, both reads select the last `T`. The same rule applies to `@T`. Write `($1, $2)` or bind `left=T right=T` and use `(left, right)`. The check skips Rust macro inputs and names that may refer to local bindings.
 
 `unused_binding` checks explicit names in alternatives with actions. In `left=T right=T { (left, left) }`, check whether the second read should be `right`. A positional reference, a location, a format capture or a `%prec` reference can also use a binding. Prefix an intentionally unused name with `_`.

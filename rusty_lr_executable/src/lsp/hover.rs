@@ -23,6 +23,12 @@ pub(super) fn hover_in(source: &Source, position: Position) -> Option<Hover> {
     let parsed = source.analysis();
 
     if let Some(args) = parsed {
+        if args
+            .action_local(offset)
+            .is_some_and(|r| r.contains(&offset))
+        {
+            return None;
+        }
         if let Some(mut bindings) = args.merge_bindings_at(offset) {
             let word = hover_word(content, offset).unwrap_or_default();
             let doc = completion::keyword_documentation("%merge")?;

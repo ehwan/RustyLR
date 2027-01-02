@@ -295,6 +295,22 @@ pub enum ResolvedAllowTarget {
 }
 
 impl Grammar {
+    /// Identifiers that belong to Rust patterns and their local uses in
+    /// the source actions. Editors can exclude them from grammar binding
+    /// queries before optimization renames or inlines productions.
+    #[doc(hidden)]
+    pub fn action_local_spans(&self) -> impl Iterator<Item = proc_macro2::Span> + '_ {
+        self.nonterminals
+            .iter()
+            .flat_map(|nt| &nt.rules)
+            .filter_map(|r| match &r.reduce_action {
+                Some(crate::nonterminal_info::ReduceAction::Custom(a)) => Some(a.local_spans()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+    }
+
     #[cfg(feature = "verification")]
     pub(crate) fn record_certificate(&self, kind: &str, payload: serde_json::Value) {
         self.evidence

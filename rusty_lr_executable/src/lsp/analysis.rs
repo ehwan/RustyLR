@@ -68,11 +68,19 @@ pub(super) struct Types {
     pub boxed: bool,
     pub terminals: HashSet<String>,
     nonterminals: HashMap<String, (Option<String>, bool)>,
+    action_locals: Vec<Range<usize>>,
 }
 
 impl Types {
     fn new(args: &GrammarArgs, grammar: &Grammar) -> Self {
+        let mut action_locals: Vec<_> = grammar
+            .action_local_spans()
+            .map(|span| span.byte_range())
+            .filter(|r| !r.is_empty())
+            .collect();
+        action_locals.sort_unstable_by_key(|r| r.start);
         Self {
+            action_locals,
             token: grammar.token_type().to_string(),
             boxed: grammar.token_type_boxed(),
             terminals: grammar
@@ -102,6 +110,15 @@ impl Types {
 }
 
 impl Analysis {
+    // A local can shadow a grammar value while @name and $1 still refer
+    // to the production. Only hide the actual Rust identifier under the cursor.
+    pub fn action_local(&self, offset: usize) -> Option<Range<usize>> {
+        let locals = &self.types.as_ref()?.action_locals;
+        let i = locals.partition_point(|r| r.start <= offset);
+        let r = locals.get(i.checked_sub(1)?)?;
+        (offset <= r.end).then(|| r.clone())
+    }
+
     pub fn new(args: GrammarArgs, content: &str, collect_sets: bool) -> Self {
         let grammar = grammar::resolve_grammar(&args);
         let types = grammar.as_ref().map(|g| Types::new(&args, g));
