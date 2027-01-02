@@ -31,17 +31,15 @@ assert_eq!(args, ["x", "y"]);
 
 ## Verification with Lean
 
-The CLI can [export a certificate](verification/README.md#build-and-replay) for each parser it generates. The [Lean checker](verification/README.md#what-is-checked) reconstructs the LR tables and checks that optimization preserves [syntax acceptance and rejection](verification/Grammar.md#syntax-recognition) under the declared conflict policy. It verifies [DFS order and termination](verification/README.md#ordered-syntax-paths) for each start and every finite input. On request it also [bounds the depth of each logical LR stack](verification/README.md#optional-logical-stack-bound). These guarantees cover syntax before user actions and recovery.
+Install the [Lean checker](verification/README.md#install-the-checker) with the CLI or download it from [Releases](https://github.com/ehwan/RustyLR/releases).
 
-On Linux x86-64 (glibc) and Windows x64, run `rustylr checker install` after `cargo install rustylr` when a matching binary release is available. The CLI and Cargo build scripts find the checker without a Lean installation or a change to `PATH`. Use `rustylr checker status` to see the selected executable. See [checker setup and source builds](verification/README.md#install-the-checker) for other platforms and unreleased versions.
+```sh
+rustylr checker install
+```
 
-The CLI and Cargo build scripts automatically run `rustylr-check` during generation, including [the parse of the grammar file](verification/Frontend.md) and [ambiguity replay](verification/README.md#ambiguity-replay). Use `--require-verification` in CI to fail if the checker is missing. The generated parser needs no checker and `parse()` does no extra work.
+When the checker is available, the CLI and Cargo build scripts run it automatically during parser generation. It verifies that optimizations preserve [which inputs the parser accepts](verification/Grammar.md#syntax-recognition) and that [depth-first search](verification/README.md#ordered-syntax-paths) tries alternatives in LR table order and terminates on every finite input. These guarantees cover syntax before Rust actions and error recovery.
 
-Use [`--require-path-equivalence`](verification/Paths.md#compare-syntax-paths-for-every-input) to compare syntax path counts and ordered builder choices with the unoptimized grammar for every start and input, including ambiguous inputs.
-
-Use [`--require-action-contract FILE`](verification/Actions.md#check-all-productions-without-an-input) to check a separate specification of pure actions and merge operators for all original parse trees. Arbitrary Rust callbacks remain outside the proof. For an individual application input, [record and check a path witness](verification/Paths.md#check-one-path).
-
-To require **at most one accepting LR path** per start and complete input, use [`--require-unique`](verification/Uniqueness.md). Optimized builds must also prove preservation from `%optimize none;`. An incomplete proof fails the build.
+At runtime, `parse()` needs no checker. With the [`witness` feature](RUNTIME.md#recording-syntax-witnesses), `parse_with_witness()` records the choices behind the first result and `parse_all_with_witness()` records them for each result. The checker can [replay those choices](verification/Paths.md#check-one-path) to confirm they lead to a valid parse of your input.
 
 ## Diagnostics
 
